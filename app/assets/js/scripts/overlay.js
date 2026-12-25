@@ -15,14 +15,20 @@ function isOverlayVisible(){
 
 let overlayHandlerContent
 
+// A focused button or link already acts on Enter, so the default button must not run too.
+function isAnsweredByFocus(e){
+    return e.key === 'Enter' && e.target.closest?.('button, a') != null
+}
+
 /**
  * Overlay keydown handler for a non-dismissable overlay.
  * 
  * @param {KeyboardEvent} e The keydown event.
  */
 function overlayKeyHandler (e){
+    if(isAnsweredByFocus(e)) return
     if(e.key === 'Enter' || e.key === 'Escape'){
-        document.getElementById(overlayHandlerContent).getElementsByClassName('overlayKeybindEnter')[0].click()
+        document.getElementById(overlayHandlerContent).getElementsByClassName('overlayKeybindEnter')[0]?.click()
     }
 }
 /**
@@ -31,8 +37,9 @@ function overlayKeyHandler (e){
  * @param {KeyboardEvent} e The keydown event.
  */
 function overlayKeyDismissableHandler (e){
+    if(isAnsweredByFocus(e)) return
     if(e.key === 'Enter'){
-        document.getElementById(overlayHandlerContent).getElementsByClassName('overlayKeybindEnter')[0].click()
+        document.getElementById(overlayHandlerContent).getElementsByClassName('overlayKeybindEnter')[0]?.click()
     } else if(e.key === 'Escape'){
         document.getElementById(overlayHandlerContent).getElementsByClassName('overlayKeybindEsc')[0].click()
     }
@@ -76,8 +83,9 @@ function toggleOverlay(toggleState, dismissable = false, content = 'overlayConte
     bindOverlayKeys(toggleState, content, dismissable)
     if(toggleState){
         document.getElementById('main').setAttribute('overlay', true)
-        // Make things untabbable.
-        $('#main *').attr('tabindex', '-1')
+        // No focus, clicks or keys behind the dialog. inert drops focus only at the next frame.
+        document.getElementById('main').inert = true
+        document.activeElement?.blur()
         $('#' + content).parent().children().hide()
         $('#' + content).show()
         if(dismissable){
@@ -95,8 +103,7 @@ function toggleOverlay(toggleState, dismissable = false, content = 'overlayConte
         })
     } else {
         document.getElementById('main').removeAttribute('overlay')
-        // Make things tabbable.
-        $('#main *').removeAttr('tabindex')
+        document.getElementById('main').inert = false
         $('#overlayContainer').fadeOut({
             duration: 250,
             start: () => {

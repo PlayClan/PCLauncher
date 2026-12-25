@@ -865,7 +865,7 @@ function parseModulesForUI(mdls, submodules, servConf){
                             </div>
                         </div>
                         <label class="toggleSwitch" reqmod>
-                            <input type="checkbox" checked>
+                            <input type="checkbox" checked disabled>
                             <span class="toggleSwitchSlider"></span>
                         </label>
                     </div>

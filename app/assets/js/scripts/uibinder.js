@@ -60,6 +60,19 @@ function getCurrentView(){
     return currentView
 }
 
+// Chromium's background-image transition can flash a blank or half-drawn frame, so each
+// picture is decoded first and then faded in as its own layer.
+async function setBackground(index){
+    const next = new Image()
+    next.className = 'launcherBackground'
+    next.src = `assets/images/backgrounds/${index}.png`
+    await next.decode()
+    const previous = document.querySelectorAll('.launcherBackground')
+    document.body.append(next)
+    await next.animate({ opacity: [0, 1] }, { duration: 1000, easing: 'ease' }).finished
+    previous.forEach(layer => layer.remove())
+}
+
 async function showMainUI(data){
 
     if(!isDev){
@@ -75,10 +88,16 @@ async function showMainUI(data){
     }, 250)
     setTimeout(() => {
         document.getElementById('frameBar').style.backgroundColor = 'rgba(0, 0, 0, 0.5)'
-        document.body.style.backgroundImage = `url('assets/images/backgrounds/${document.body.getAttribute('bkid')}.png')`
+        let background = Number(document.body.getAttribute('bkid'))
+        setBackground(background)
         setInterval(() => {
-            document.body.style.backgroundImage = `url('assets/images/backgrounds/${Math.floor(Math.random() * document.body.getAttribute('maxpic'))}.png')`
-        }, 15000);
+            // A hidden window draws no frames, so there is nothing to fade.
+            if(document.hidden) return
+            // Any picture except the one on screen.
+            const count = Number(document.body.getAttribute('maxpic'))
+            background = (background + 1 + Math.floor(Math.random() * (count - 1))) % count
+            setBackground(background)
+        }, 15000)
         $('#main').show()
 
         const isLoggedIn = Object.keys(ConfigManager.getAuthAccounts()).length > 0

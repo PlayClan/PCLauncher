@@ -313,7 +313,6 @@ server_selection_button.onclick = async e => {
 const refreshPlayClanStatus = async function(){
     loggerLanding.info('Refreshing PlayClan Statuses..')
 
-    let status = 'grey'
     let tooltipEssentialHTML = ''
     
     let statuses
@@ -362,8 +361,9 @@ const refreshPlayClanStatus = async function(){
         return { service, isOnline: false, players: 'Offline' }
     }))
 
-    let greenCount = 0
-    let greyCount = 0
+    // Green when any server answers, grey when there is nothing to judge, otherwise red.
+    let status = pings.some(ping => ping.isOnline) ? 'green'
+        : pings.every(ping => ping.service.status === 'grey') ? 'grey' : 'red'
 
     for(const { service, isOnline, players } of pings){
 
@@ -372,24 +372,6 @@ const refreshPlayClanStatus = async function(){
             <span class="mojangStatusName">${service.name ?? "..."}</span>
             <span class="mojangStatusPlayers">${players}</span>
         </div>`
-        
-        if(isOnline){
-            status = 'green'
-        } else {
-            if(service.status === 'grey'){
-                ++greyCount
-            }
-            ++greenCount
-        }
-
-    }
-
-    if(greenCount === statuses.length){
-        if(greyCount === statuses.length){
-            status = 'grey'
-        } else {
-            status = 'green'
-        }
     }
 
     // Force red if API is offline
@@ -1015,6 +997,9 @@ let isAnimating = false
  * 
  * @param {boolean} up True to slide up, otherwise false. 
  */
+// Matches --slide in launcher.css.
+const SLIDE_MS = 1000
+
 function slide_(up){
     const lCUpper = document.querySelector('#landingContainer > #upper')
     const lCLLeft = document.querySelector('#landingContainer > #lower > #left')
@@ -1042,11 +1027,11 @@ function slide_(up){
                 newsBtn.style.transition = 'none'
             }
             newsGlideCount--
-        }, 2000)
+        }, SLIDE_MS)
     } else {
         setTimeout(() => {
             newsGlideCount--
-        }, 2000)
+        }, SLIDE_MS)
         landingContainer.style.background = null
         lCLCenter.style.transition = null
         newsBtn.style.transition = null
@@ -1079,8 +1064,8 @@ function slideShop(down){
         //date.toLocaleDateString('en-US', {month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: 'numeric'})
         //landingContainer.style.background = 'rgba(29, 29, 29, 0.55)'
         landingContainer.style.background = 'rgba(0, 0, 0, 0.50)'
-        $('#shopButtonText').fadeOut(500, function() {
-            $('#shopButtonText').text(Lang.queryJS('shop.close')).fadeIn(500)
+        $('#shopButtonText').fadeOut(SLIDE_MS / 2, function() {
+            $('#shopButtonText').text(Lang.queryJS('shop.close')).fadeIn(SLIDE_MS / 2)
         })
     } else {
         landingContainer.style.background = null
@@ -1091,8 +1076,8 @@ function slideShop(down){
         lCLCenter.style.top = '0px'
         lCLRight.style.top = '0px'
         shopBtn.style.top = '10px'
-        $('#shopButtonText').fadeOut(500, function() {
-            $('#shopButtonText').text(Lang.queryJS('shop.open')).fadeIn(500)
+        $('#shopButtonText').fadeOut(SLIDE_MS / 2, function() {
+            $('#shopButtonText').text(Lang.queryJS('shop.open')).fadeIn(SLIDE_MS / 2)
         })
     }
 }
@@ -1166,13 +1151,9 @@ async function loadShop(page) {
         shopRequestOrAlert({ type: 'request', data: 'permission', permission: 'playclan.kinezet' })
     ])
     const registerTime = new Date(data.data.request.create_date)
-    const year = registerTime.getFullYear().toString().length == 1 ? '0' + registerTime.getFullYear() : registerTime.getFullYear()
-    const month = registerTime.getMonth().toString().length == 1 ? '0' + (registerTime.getMonth() + 1) : registerTime.getMonth() + 1
-    const day = registerTime.getDate().toString().length == 1 ? '0' + registerTime.getDate() : registerTime.getDate()
-    const hours = registerTime.getHours().toString().length == 1 ? '0' + registerTime.getHours() : registerTime.getHours()
-    const minutes = registerTime.getMinutes().toString().length == 1 ? '0' + registerTime.getMinutes() : registerTime.getMinutes()
-    const seconds = registerTime.getSeconds().toString().length == 1 ? '0' + registerTime.getSeconds() : registerTime.getSeconds()
-    const register = year + "-" + month + "-" + day + " " + hours + ":" + minutes + ":" + seconds
+    const pad = value => String(value).padStart(2, '0')
+    const register = `${registerTime.getFullYear()}-${pad(registerTime.getMonth() + 1)}-${pad(registerTime.getDate())} `
+        + `${pad(registerTime.getHours())}:${pad(registerTime.getMinutes())}:${pad(registerTime.getSeconds())}`
     let shopHTML = `
     <div class="shopContent">
         <div class="shop">
@@ -1189,10 +1170,10 @@ async function loadShop(page) {
                 <p>${Lang.queryJS('shop.balance')}: ${data.data.request.playcoin} PlayCoin</p>
             </div>
             <div class="shopDiv" style="width: 20rem">
-                <span class="shopMenu${page == 'profil' ? ' active' : ''}">${Lang.queryJS('shop.profile')}</span>
-                <span class="shopMenu${page == 'beallitasok' ? ' active' : ''}">${Lang.queryJS('shop.settings')}</span>
-                <span class="shopMenu${page == 'kinezet' ? ' active' : ''}">${Lang.queryJS('shop.appearance')}</span>
-                <span class="shopMenu${page == 'playcoin' ? ' active' : ''}">${Lang.queryJS('shop.send')}</span>
+                <button type="button" class="shopMenu${page == 'profil' ? ' active' : ''}">${Lang.queryJS('shop.profile')}</button>
+                <button type="button" class="shopMenu${page == 'beallitasok' ? ' active' : ''}">${Lang.queryJS('shop.settings')}</button>
+                <button type="button" class="shopMenu${page == 'kinezet' ? ' active' : ''}">${Lang.queryJS('shop.appearance')}</button>
+                <button type="button" class="shopMenu${page == 'playcoin' ? ' active' : ''}">${Lang.queryJS('shop.send')}</button>
             </div>
         </div>
         <div class="shop left">
@@ -1843,7 +1824,7 @@ document.getElementById('newsButton').onclick = () => {
             $('#landingContainer *').attr('tabindex', '-1')
             $('#newsContainer, #newsContainer *, #lower, #lower #center *').removeAttr('tabindex')
             if(newsAlertShown){
-                $('#newsButtonAlert').fadeOut(2000)
+                $('#newsButtonAlert').fadeOut(SLIDE_MS)
                 newsAlertShown = false
                 ConfigManager.setNewsCacheDismissed(true)
                 ConfigManager.save()
@@ -2031,6 +2012,11 @@ async function initNews(){
  * open the news UI.
  */
 document.addEventListener('keydown', (e) => {
+    if(e.key === 'Escape' && !isAnimating && !isOverlayVisible() && getCurrentView() === VIEWS.landing){
+        const open = shopActive ? 'shopButton' : newsActive ? 'newsButton' : eventsActive ? 'eventsButton' : null
+        if(open) document.getElementById(open).click()
+        return
+    }
     if(newsActive){
         if(e.key === 'ArrowRight' || e.key === 'ArrowLeft'){
             document.getElementById(e.key === 'ArrowRight' ? 'newsNavigateRight' : 'newsNavigateLeft').click()
@@ -2243,7 +2229,7 @@ document.getElementById('eventsButton').onclick = async () => {
     eventsActive = !eventsActive
     setTimeout(() => {
         isAnimating = false
-    }, 2000)
+    }, SLIDE_MS)
 }
 
 function slideEvents(right){
@@ -2256,15 +2242,15 @@ function slideEvents(right){
     const landingContainer = document.getElementById('landingContainer')
     const eventsContainer = document.querySelector('#landingContainer > #eventsContainer')
 
-    eventsContainer.style.transition = 'right 2s ease'
+    eventsContainer.style.transition = 'right var(--slide) ease'
     eventsContainer.style.overflowY = 'hidden'
 
     if(right){
-        lCUpper.style.transition = 'left 2s ease'
-        lCLLeft.style.transition = 'left 2s ease'
-        lCLCenter.style.transition = 'left 2s ease'
-        lCLRight.style.transition = 'left 2s ease'
-        eventsBtn.style.transition = 'left 2s ease'
+        lCUpper.style.transition = 'left var(--slide) ease'
+        lCLLeft.style.transition = 'left var(--slide) ease'
+        lCLCenter.style.transition = 'left var(--slide) ease'
+        lCLRight.style.transition = 'left var(--slide) ease'
+        eventsBtn.style.transition = 'left var(--slide) ease'
 
         landingContainer.style.background = 'rgba(0, 0, 0, 0.50)'
         eventsContainer.style.right = '0'
@@ -2277,14 +2263,14 @@ function slideEvents(right){
             if (eventsActive) {
                 eventsContainer.style.overflowY = 'scroll'
             }
-        }, 2000)
+        }, SLIDE_MS)
     } else {
         eventsContainer.style.overflowY = 'hidden'
-        lCUpper.style.transition = 'left 2s ease'
-        lCLLeft.style.transition = 'left 2s ease'
-        lCLCenter.style.transition = 'left 2s ease'
-        lCLRight.style.transition = 'left 2s ease'
-        eventsBtn.style.transition = 'left 2s ease'
+        lCUpper.style.transition = 'left var(--slide) ease'
+        lCLLeft.style.transition = 'left var(--slide) ease'
+        lCLCenter.style.transition = 'left var(--slide) ease'
+        lCLRight.style.transition = 'left var(--slide) ease'
+        eventsBtn.style.transition = 'left var(--slide) ease'
 
         landingContainer.style.background = null
         lCUpper.style.left = '0'
@@ -2296,13 +2282,13 @@ function slideEvents(right){
 
         setTimeout(() => {
             if (!eventsActive) {
-                lCUpper.style.transition = 'top 2s ease'
-                lCLLeft.style.transition = 'top 2s ease'
-                lCLCenter.style.transition = 'top 2s ease'
-                lCLRight.style.transition = 'top 2s ease'
-                eventsBtn.style.transition = 'top 2s ease'
+                lCUpper.style.transition = 'top var(--slide) ease'
+                lCLLeft.style.transition = 'top var(--slide) ease'
+                lCLCenter.style.transition = 'top var(--slide) ease'
+                lCLRight.style.transition = 'top var(--slide) ease'
+                eventsBtn.style.transition = 'top var(--slide) ease'
             }
-        }, 2000)
+        }, SLIDE_MS)
     }
 }
 

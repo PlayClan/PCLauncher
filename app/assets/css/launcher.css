@@ -1,6 +1,11 @@
 /* Github Code Highlighting. */
 @import "../../../node_modules/github-syntax-dark/lib/github-dark.css";
 
+/* How long the shop, news and events panels take to slide. SLIDE_MS in landing.js matches it. */
+:root {
+    --slide: 1s;
+}
+
 /*******************************************************************************
  *                                                                             *
  * Fonts                                                                       *
@@ -1537,7 +1542,7 @@ body, button {
     text-align: left;
     margin: 5px 0px;
     padding: 0px 20px;
-    color: grey;
+    color: #b0b0b0;
     cursor: pointer;
     outline: none;
     transition: 0.25s ease;
@@ -1763,8 +1768,12 @@ body, button {
     border-radius: 50px;
     box-sizing: border-box;
 }
+/* Hidden to the eye, still reachable by keyboard. */
 .toggleSwitch input {
-    display:none;
+    position: absolute;
+    opacity: 0;
+    width: 0;
+    height: 0;
 }
 .toggleSwitchSlider {
     position: absolute;
@@ -2870,14 +2879,14 @@ input:checked + .toggleSwitchSlider:before {
 #landingContainer {
     height: 100%;
     position: relative;
-    transition: background 2s ease;
+    transition: background var(--slide) ease;
     overflow: hidden;
 }
 
 /* Upper content container. */
 #landingContainer > #upper {
     position: relative;
-    transition: top 2s ease;
+    transition: top var(--slide) ease;
     top: 0px;
     height: 77%;
     display: flex;
@@ -2907,7 +2916,7 @@ input:checked + .toggleSwitchSlider:before {
 }
 #landingContainer > #lower > #left {
     position: relative;
-    transition: top 2s ease;
+    transition: top var(--slide) ease;
     top: 0px;
     height: 100%;
     width: 33%;
@@ -2958,7 +2967,7 @@ input:checked + .toggleSwitchSlider:before {
 
 #landingContainer > #lower > #center {
     position: relative;
-    transition: top 2s ease;
+    transition: top var(--slide) ease;
     top: 0px;
     height: 100%;
     width: 34%;
@@ -2968,12 +2977,12 @@ input:checked + .toggleSwitchSlider:before {
 #landingContainer > #lower > #center #content {
     position: relative;
     z-index: 500;
-    transition: top 2s ease;
+    transition: top var(--slide) ease;
     top: 10px;
 }
 #landingContainer > #lower > #right {
     position: relative;
-    transition: top 2s ease;
+    transition: top var(--slide) ease;
     top: 0px;
     height: 100%;
     width: 33%;
@@ -2992,7 +3001,7 @@ input:checked + .toggleSwitchSlider:before {
     top: 100%;
     height: 100%;
     width: 100%;
-    transition: top 2s ease;
+    transition: top var(--slide) ease;
     display: flex;
     align-items: flex-end;
     justify-content: center;
@@ -3003,7 +3012,7 @@ input:checked + .toggleSwitchSlider:before {
     bottom: 100%;
     height: 100%;
     width: 100%;
-    transition: bottom 2s ease;
+    transition: bottom var(--slide) ease;
     display: flex;
     align-items: center;
     justify-content: center;
@@ -3078,8 +3087,8 @@ input:checked + .toggleSwitchSlider:before {
 }
 
 .shopDiv .warning {
-    color: #e43030;
-    background: rgba(164, 117, 117, 0.25);
+    color: #ff9a9a;
+    background: rgba(90, 24, 24, 0.6);
 }
 
 .shopHeader {
@@ -3096,6 +3105,9 @@ input:checked + .toggleSwitchSlider:before {
 }
 
 .shopMenu {
+    background: none;
+    color: inherit;
+    font: inherit;
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -4298,7 +4310,7 @@ input:checked + .toggleSwitchSlider:before {
     position: relative;
     display: inline-block;
     top: 10px;
-    transition: top 2s ease 0s;
+    transition: top var(--slide) ease 0s;
 }
 #shopButton {
     background: none;
@@ -5203,4 +5215,34 @@ input:checked + .toggleSwitchSlider:before {
 
 #updateAvailableOverlay:hover #updateAvailableText {
     text-shadow: 0px 0px 15px rgba(255, 255, 255, 0.8), 0px 0px 10px #000;
+}
+
+/*******************************************************************************
+ *                                                                             *
+ * Keyboard focus and small fixes                                              *
+ *                                                                             *
+ ******************************************************************************/
+
+/* A ring for keyboard users on controls that had no visible focus. */
+#eventsButton:focus-visible,
+.mediaURL:focus-visible,
+#newsArticleComments:focus-visible,
+.settingsNavItem:focus-visible,
+.shopMenu:focus-visible,
+.toggleSwitch input:focus-visible + .toggleSwitchSlider {
+    outline: 2px solid rgba(255, 255, 255, 0.75);
+    outline-offset: 3px;
+}
+
+/* The selected language on the first run screen. */
+#languageButtonHU[aria-pressed="true"],
+#languageButtonEN[aria-pressed="true"] {
+    border-color: white;
+    background: rgba(255, 255, 255, 0.12);
+}
+
+/* Keep the bottom bar labels on one line at the smallest window size. */
+#server_status_wrapper,
+#mojangStatusWrapper {
+    white-space: nowrap;
 }
