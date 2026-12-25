@@ -11,6 +11,10 @@ const remote                         = require('@electron/remote')
 const isDev                          = require('./assets/js/isdev')
 const { LoggerUtil }                 = require('helios-core')
 const Lang                           = require('./assets/js/langloader')
+const FEATURES                       = require('./assets/js/features')
+
+// launcher.css hides the controls of every switched off feature.
+document.documentElement.dataset.off = Object.keys(FEATURES).filter(name => !FEATURES[name]).join(' ')
 
 const loggerUICore             = LoggerUtil.getLogger('UICore')
 const loggerAutoUpdater        = LoggerUtil.getLogger('AutoUpdater')

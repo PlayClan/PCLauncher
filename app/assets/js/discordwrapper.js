@@ -4,6 +4,7 @@ const { LoggerUtil } = require('helios-core')
 const logger = LoggerUtil.getLogger('DiscordWrapper')
 
 const { Client } = require('discord-rpc-patch')
+const FEATURES = require('./features')
 
 let client
 let activity
@@ -15,11 +16,13 @@ exports.initRPC = function(genSettings, servSettings, initialDetails = Lang.quer
         state: servSettings.shortId,
         largeImageKey: servSettings.largeImageKey,
         largeImageText: servSettings.largeImageText + " v" + remote.app.getVersion(),
-        smallImageKey: "https://playclan.net/shop/player_skin?nev=" + ConfigManager.getSelectedAccount().username + "&time=" + Date.now(),
+        smallImageKey: ConfigManager.getSelectedAccount().type === 'microsoft'
+            ? "https://mc-heads.net/head/" + ConfigManager.getSelectedAccount().uuid
+            : "https://playclan.net/shop/player_skin?nev=" + ConfigManager.getSelectedAccount().username + "&time=" + Date.now(),
         smallImageText: ConfigManager.getSelectedAccount().username,
         startTimestamp: new Date().getTime(),
         instance: false,
-        buttons: [
+        buttons: !FEATURES.socialLinks ? undefined : [
             {
                 label: Lang.queryJS('discord.discord'),
                 url: 'https://discord.gg/uahcEgvKgX',

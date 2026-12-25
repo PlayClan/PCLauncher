@@ -10,6 +10,7 @@ const path                  = require('path')
 const { ipcRenderer }       = require('electron')
 
 const ConfigManager            = require('./configmanager')
+const FEATURES              = require('./features')
 
 const logger = LoggerUtil.getLogger('ProcessBuilder')
 
@@ -333,7 +334,7 @@ class ProcessBuilder {
     }
 
     _processAutoConnectArg(args){
-        if(ConfigManager.getAutoConnect() && this.server.rawServer.autoconnect){
+        if(FEATURES.serverConnect && ConfigManager.getAutoConnect() && this.server.rawServer.autoconnect){
             if(mcVersionAtLeast('1.20', this.server.rawServer.minecraftVersion)){
                 args.push('--quickPlayMultiplayer')
                 args.push(`${this.server.hostname}:${this.server.port}`)

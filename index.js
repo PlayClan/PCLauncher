@@ -12,6 +12,7 @@ const semver                            = require('semver')
 const { pathToFileURL }                 = require('url')
 const { AZURE_CLIENT_ID, MSFT_OPCODE, MSFT_REPLY_TYPE, MSFT_ERROR, PC_OPCODE, PC_REPLY_TYPE, PC_ERROR, SHELL_OPCODE } = require('./app/assets/js/ipcconstants')
 const LangLoader                        = require('./app/assets/js/langloader')
+const FEATURES                          = require('./app/assets/js/features')
 const electronAppUniversalProtocolClient = require('electron-app-universal-protocol-client').default;
 const http                              = require('http');
 
@@ -317,6 +318,9 @@ async function createWindow() {
     win.on('closed', () => {
         win = null
     })
+
+    // The local web server only receives PlayClan sign-ins.
+    if(!FEATURES.playClanLogin) return
 
     // Create the HTTP server
     const server = http.createServer((req, res) => {

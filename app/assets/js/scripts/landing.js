@@ -166,7 +166,7 @@ document.getElementById('launch_button').addEventListener('click', async e => {
 })
 
 function onLaunchConfirmed(){
-    if (ConfigManager.getAutoConnect() && !ConfigManager.getAutoConnectAsked()) {
+    if (FEATURES.serverConnect && ConfigManager.getAutoConnect() && !ConfigManager.getAutoConnectAsked()) {
         setOverlayContent(
             Lang.queryJS('landing.autoConnectTitle'),
             Lang.queryJS('landing.autoConnectContent'),
@@ -194,30 +194,57 @@ function onLaunchConfirmed(){
 
 async function launchGame() {
     try {
-        if (validateSelectedAccount()) {
-            const server = (await DistroAPI.getDistribution()).getServerById(ConfigManager.getSelectedServer())
-            const jExe = ConfigManager.getJavaExecutable(ConfigManager.getSelectedServer())
-            if(jExe == null){
-                await asyncSystemScan(server.effectiveJavaOptions)
-            } else {
-    
-                setLaunchDetails(Lang.queryJS('landing.pleaseWait'))
-                toggleLaunchArea(true)
-                setLaunchPercentage(0, 100)
-    
-                const details = await validateSelectedJvm(ensureJavaDirIsRoot(jExe), server.effectiveJavaOptions.supported)
-                if(details != null){
-                    loggerLanding.info('Jvm Details', details)
-                    await dlAsync()
-    
-                } else {
-                    await asyncSystemScan(server.effectiveJavaOptions)
-                }
-            }
+        // The game reads the token when it starts, so the renewal has to finish first.
+        setLaunchEnabled(false)
+        const session = await validateSelectedAccount().finally(() => setLaunchEnabled(true))
+        if(session === 'valid') {
+            await startGame()
+        } else if(session === 'offline') {
+            setOverlayContent(
+                Lang.queryJS('landing.offlineSessionTitle'),
+                Lang.queryJS('landing.offlineSessionContent'),
+                Lang.queryJS('landing.launchAnyway'),
+                Lang.queryJS('landing.cancel')
+            )
+            setOverlayHandler(() => {
+                toggleOverlay(false, false)
+                startGame().catch(showLaunchError)
+            })
+            setDismissHandler(() => {
+                toggleOverlay(false, false)
+            })
+            toggleOverlay(true, true)
         }
+        // 'expired' has already asked the user to sign in again.
     } catch(err) {
-        loggerLanding.error('Unhandled error in during launch process.', err)
-        showLaunchFailure(Lang.queryJS('landing.errorStartupTitle'), Lang.queryJS('landing.errorConsole'))
+        showLaunchError(err)
+    }
+}
+
+function showLaunchError(err){
+    loggerLanding.error('Unhandled error in during launch process.', err)
+    showLaunchFailure(Lang.queryJS('landing.errorStartupTitle'), Lang.queryJS('landing.errorConsole'))
+}
+
+async function startGame() {
+    const server = (await DistroAPI.getDistribution()).getServerById(ConfigManager.getSelectedServer())
+    const jExe = ConfigManager.getJavaExecutable(ConfigManager.getSelectedServer())
+    if(jExe == null){
+        await asyncSystemScan(server.effectiveJavaOptions)
+    } else {
+
+        setLaunchDetails(Lang.queryJS('landing.pleaseWait'))
+        toggleLaunchArea(true)
+        setLaunchPercentage(0, 100)
+
+        const details = await validateSelectedJvm(ensureJavaDirIsRoot(jExe), server.effectiveJavaOptions.supported)
+        if(details != null){
+            loggerLanding.info('Jvm Details', details)
+            await dlAsync()
+
+        } else {
+            await asyncSystemScan(server.effectiveJavaOptions)
+        }
     }
 }
 
@@ -286,7 +313,6 @@ function updateSelectedAccount(authUser){
         user_text.innerHTML = username
     }
 }
-validateSelectedAccount()
 updateSelectedAccount(ConfigManager.getSelectedAccount())
 
 // Bind selected server
@@ -311,6 +337,7 @@ server_selection_button.onclick = async e => {
 
 // Update PlayClan Status Color
 const refreshPlayClanStatus = async function(){
+    if(!FEATURES.serverStatus) return
     loggerLanding.info('Refreshing PlayClan Statuses..')
 
     let tooltipEssentialHTML = ''
@@ -397,6 +424,7 @@ const refreshPlayClanStatus = async function(){
 }
 
 const refreshServerStatus = async (fade = false) => {
+    if(!FEATURES.serverStatus) return
     loggerLanding.info('Refreshing Server Status')
     const serv = (await DistroAPI.getDistribution()).getServerById(ConfigManager.getSelectedServer())
 
@@ -2154,6 +2182,7 @@ ipcRenderer.on('join-server', (event, server) => {
 })
 
 function joinServer(server) {
+    if(!FEATURES.serverConnect) return
     const accLen = Object.keys(ConfigManager.getAuthAccounts()).length
     if (accLen >= 1) {
         if (isGameRunning) {
@@ -2347,4 +2376,4 @@ function displayEvents(events) {
 }
 
 // Initialize events
-fetchEvents()
+if(FEATURES.events) fetchEvents()

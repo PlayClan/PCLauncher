@@ -2,6 +2,7 @@ const fs   = require('fs-extra')
 const { LoggerUtil } = require('helios-core')
 const os   = require('os')
 const path = require('path')
+const FEATURES = require('./features')
 
 const logger = LoggerUtil.getLogger('ConfigManager')
 
@@ -155,6 +156,12 @@ exports.load = function(){
             exports.save()
         }
     }
+    // A saved PlayClan account cannot be selected while PlayClan login is off.
+    const usable = exports.getAuthAccounts()
+    if(config.selectedAccount != null && usable[config.selectedAccount] == null){
+        config.selectedAccount = Object.keys(usable)[0] ?? null
+        exports.save()
+    }
     logger.info('Successfully Loaded')
 }
 
@@ -303,7 +310,11 @@ exports.setSelectedServer = function(serverID){
  * @returns {Array.<Object>} An array of each stored authenticated account.
  */
 exports.getAuthAccounts = function(){
-    return config.authenticationDatabase
+    if(FEATURES.playClanLogin){
+        return config.authenticationDatabase
+    }
+    // PlayClan accounts stay saved, but are not offered.
+    return Object.fromEntries(Object.entries(config.authenticationDatabase).filter(([, account]) => account.type !== 'playclan'))
 }
 
 /**
@@ -419,7 +430,7 @@ exports.removeAuthAccount = function(uuid){
     if(config.authenticationDatabase[uuid] != null){
         delete config.authenticationDatabase[uuid]
         if(config.selectedAccount === uuid){
-            const keys = Object.keys(config.authenticationDatabase)
+            const keys = Object.keys(exports.getAuthAccounts())
             if(keys.length > 0){
                 config.selectedAccount = keys[0]
             } else {

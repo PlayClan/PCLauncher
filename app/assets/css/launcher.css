@@ -5246,3 +5246,25 @@ input:checked + .toggleSwitchSlider:before {
 #mojangStatusWrapper {
     white-space: nowrap;
 }
+
+/*******************************************************************************
+ *                                                                             *
+ * Switched off features (see assets/js/features.js)                           *
+ *                                                                             *
+ ******************************************************************************/
+
+[data-off~="playClanLogin"] #loginOptionPlayClan,
+[data-off~="playClanLogin"] .settingsAuthAccountTypeContainer:has(#settingsAddPlayClanAccount),
+[data-off~="shop"] #shopButton,
+[data-off~="events"] #eventsButtonContainer,
+[data-off~="serverStatus"] #server_status_wrapper,
+[data-off~="serverStatus"] #lower #left .bot_divider,
+[data-off~="serverStatus"] #mojangStatusWrapper,
+[data-off~="serverStatus"] #apiOfflineOverlay,
+[data-off~="socialLinks"] #externalMedia,
+[data-off~="socialLinks"] #internalMedia + .mediaDivider,
+[data-off~="socialLinks"] #settingsAboutSupportButton,
+[data-off~="serverConnect"] .settingsFieldContainer:has(input[cValue="AutoConnect"]),
+[data-off~="serverConnect"] .settingsFieldContainer:has(input[cValue="AllowIPProtection"]) {
+    display: none !important;
+}

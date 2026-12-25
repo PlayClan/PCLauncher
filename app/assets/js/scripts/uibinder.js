@@ -102,11 +102,11 @@ async function showMainUI(data){
 
         const isLoggedIn = Object.keys(ConfigManager.getAuthAccounts()).length > 0
 
-        // If this is enabled in a development environment we'll get ratelimited.
-        // The relaunch frequency is usually far too high.
-        if(!isDev && isLoggedIn){
+        if(isLoggedIn){
             validateSelectedAccount()
         }
+        // Keep the sign-in fresh while the launcher stays open. Does nothing until it is due.
+        setInterval(validateSelectedAccount, 30 * 60 * 1000)
 
         if(ConfigManager.isFirstLaunch()){
             ConfigManager.setLauncherVersion(remote.app.getVersion())
@@ -384,11 +384,14 @@ function mergeModConfiguration(o, n, nReq = false){
     return n
 }
 
+/**
+ * @returns {Promise.<'valid'|'expired'|'offline'>} See AuthManager.validateSelected.
+ */
 async function validateSelectedAccount(){
     const selectedAcc = ConfigManager.getSelectedAccount()
     if(selectedAcc != null){
         const val = await AuthManager.validateSelected()
-        if(!val){
+        if(val === 'expired'){
             ConfigManager.removeAuthAccount(selectedAcc.uuid)
             ConfigManager.save()
             const accLen = Object.keys(ConfigManager.getAuthAccounts()).length
@@ -454,12 +457,10 @@ async function validateSelectedAccount(){
                 }
             })
             toggleOverlay(true, accLen > 0)
-            return false
-        } else {
-            return true
         }
+        return val
     } else {
-        return true
+        return 'valid'
     }
 }
 

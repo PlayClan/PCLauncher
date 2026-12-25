@@ -12,7 +12,7 @@
 const ConfigManager          = require('./configmanager')
 const { LoggerUtil }         = require('helios-core')
 const { RestResponseStatus } = require('helios-core/common')
-const { MicrosoftAuth, microsoftErrorDisplayable, MicrosoftErrorCode } = require('helios-core/microsoft')
+const { MicrosoftAuth, MicrosoftErrorCode } = require('helios-core/microsoft')
 const { AZURE_CLIENT_ID }    = require('./ipcconstants')
 const { v5: uuidv5 }         = require('uuid');
 
@@ -20,7 +20,13 @@ const log = LoggerUtil.getLogger('AuthManager')
 
 // Functions
 
-const AUTH_MODE = { FULL: 0, MS_REFRESH: 1, MC_REFRESH: 2 }
+const AUTH_MODE = { FULL: 0, MS_REFRESH: 1 }
+
+// The Minecraft token lasts a day. Renew once less than this is left, so a game starts with a long session.
+const RENEW_MARGIN_MS = 12 * 60 * 60 * 1000
+const RENEW_TIMEOUT_MS = 15000
+// Renewals in progress by uuid. Startup, the timer and the launch button all ask.
+const renewals = new Map()
 
 exports.isAPIUnavailable = false
 
@@ -30,43 +36,41 @@ exports.isAPIUnavailable = false
  * 
  * AUTH_MODE.FULL = Full authorization for a new account.
  * AUTH_MODE.MS_REFRESH = Full refresh authorization.
- * AUTH_MODE.MC_REFRESH = Refresh of the MC token, reusing the MS token.
  * 
- * @param {string} entryCode FULL-AuthCode. MS_REFRESH=refreshToken, MC_REFRESH=accessToken
+ * @param {string} entryCode FULL-AuthCode. MS_REFRESH=refreshToken
  * @param {*} authMode The auth mode.
- * @returns An object with all auth data. AccessToken object will be null when mode is MC_REFRESH.
+ * @returns An object with all auth data. Rejects with { code, signInAgain }, where signInAgain
+ * is true when Microsoft no longer accepts the saved sign-in.
  */
 async function fullMicrosoftAuthFlow(entryCode, authMode) {
     try {
 
-        let accessTokenRaw
-        let accessToken
-        if(authMode !== AUTH_MODE.MC_REFRESH) {
-            const accessTokenResponse = await MicrosoftAuth.getAccessToken(entryCode, authMode === AUTH_MODE.MS_REFRESH, AZURE_CLIENT_ID)
-            if(accessTokenResponse.responseStatus === RestResponseStatus.ERROR) {
-                return Promise.reject(microsoftErrorDisplayable(accessTokenResponse.microsoftErrorCode))
-            }
-            accessToken = accessTokenResponse.data
-            accessTokenRaw = accessToken.access_token
-        } else {
-            accessTokenRaw = entryCode
+        const accessTokenResponse = await MicrosoftAuth.getAccessToken(entryCode, authMode === AUTH_MODE.MS_REFRESH, AZURE_CLIENT_ID)
+        if(accessTokenResponse.responseStatus === RestResponseStatus.ERROR) {
+            const reason = accessTokenResponse.error?.response?.body?.error
+            return Promise.reject({
+                code: accessTokenResponse.microsoftErrorCode,
+                signInAgain: reason === 'invalid_grant' || reason === 'interaction_required'
+            })
         }
-        
+        const accessToken = accessTokenResponse.data
+        const accessTokenRaw = accessToken.access_token
+
         const xblResponse = await MicrosoftAuth.getXBLToken(accessTokenRaw)
         if(xblResponse.responseStatus === RestResponseStatus.ERROR) {
-            return Promise.reject(microsoftErrorDisplayable(xblResponse.microsoftErrorCode))
+            return Promise.reject({ code: xblResponse.microsoftErrorCode })
         }
         const xstsResonse = await MicrosoftAuth.getXSTSToken(xblResponse.data)
         if(xstsResonse.responseStatus === RestResponseStatus.ERROR) {
-            return Promise.reject(microsoftErrorDisplayable(xstsResonse.microsoftErrorCode))
+            return Promise.reject({ code: xstsResonse.microsoftErrorCode })
         }
         const mcTokenResponse = await MicrosoftAuth.getMCAccessToken(xstsResonse.data)
         if(mcTokenResponse.responseStatus === RestResponseStatus.ERROR) {
-            return Promise.reject(microsoftErrorDisplayable(mcTokenResponse.microsoftErrorCode))
+            return Promise.reject({ code: mcTokenResponse.microsoftErrorCode })
         }
         const mcProfileResponse = await MicrosoftAuth.getMCProfile(mcTokenResponse.data.access_token)
         if(mcProfileResponse.responseStatus === RestResponseStatus.ERROR) {
-            return Promise.reject(microsoftErrorDisplayable(mcProfileResponse.microsoftErrorCode))
+            return Promise.reject({ code: mcProfileResponse.microsoftErrorCode })
         }
         return {
             accessToken,
@@ -78,7 +82,7 @@ async function fullMicrosoftAuthFlow(entryCode, authMode) {
         }
     } catch(err) {
         log.error(err)
-        return Promise.reject(microsoftErrorDisplayable(MicrosoftErrorCode.UNKNOWN))
+        return Promise.reject({ code: MicrosoftErrorCode.UNKNOWN })
     }
 }
 
@@ -195,66 +199,56 @@ exports.addPlayClanAccount = async function(authCode) {
 }
 
 /**
- * Validate the selected account with Microsoft's authserver. If the account is not valid,
- * we will attempt to refresh the access token and update that value. If that fails, a
- * new login will be required.
+ * Get new tokens with the saved refresh token. Every renewal also returns a new refresh token,
+ * so the sign-in keeps working as long as the launcher is used.
  * 
- * @returns {Promise.<boolean>} Promise which resolves to true if the access token is valid,
- * otherwise false.
+ * @returns {Promise.<'valid'|'expired'|'offline'>} 'expired' means the user has to sign in again.
+ * 'offline' means the renewal failed for now and the Minecraft token is out of date.
+ */
+async function renewMicrosoftAccount(account){
+    const now = Date.now()
+    let timer
+    try {
+        const res = await Promise.race([
+            fullMicrosoftAuthFlow(account.microsoft.refresh_token, AUTH_MODE.MS_REFRESH),
+            new Promise((_resolve, reject) => timer = setTimeout(reject, RENEW_TIMEOUT_MS, new Error('Renewal timed out.')))
+        ])
+        ConfigManager.updateMicrosoftAuthAccount(
+            account.uuid,
+            res.mcToken.access_token,
+            res.accessToken.access_token,
+            res.accessToken.refresh_token,
+            calculateExpiryDate(now, res.accessToken.expires_in),
+            calculateExpiryDate(now, res.mcToken.expires_in)
+        )
+        ConfigManager.save()
+        return 'valid'
+    } catch(err) {
+        if(err.signInAgain) {
+            return 'expired'
+        }
+        log.warn('Unable to renew the Microsoft sign-in, will try again later.', err)
+        return Date.now() < account.expiresAt ? 'valid' : 'offline'
+    } finally {
+        clearTimeout(timer)
+    }
+}
+
+/**
+ * Validate the selected Microsoft account, renewing its tokens when the Minecraft token
+ * is close to its end.
+ * 
+ * @returns {Promise.<'valid'|'expired'|'offline'>}
  */
 async function validateSelectedMicrosoftAccount(){
     const current = ConfigManager.getSelectedAccount()
-    const now = new Date().getTime()
-    const mcExpiresAt = current.expiresAt
-    const mcExpired = now >= mcExpiresAt
-
-    if(!mcExpired) {
-        return true
+    if(Date.now() < current.expiresAt - RENEW_MARGIN_MS) {
+        return 'valid'
     }
-
-    // MC token expired. Check MS token.
-
-    const msExpiresAt = current.microsoft.expires_at
-    const msExpired = now >= msExpiresAt
-
-    if(msExpired) {
-        // MS expired, do full refresh.
-        try {
-            const res = await fullMicrosoftAuthFlow(current.microsoft.refresh_token, AUTH_MODE.MS_REFRESH)
-
-            ConfigManager.updateMicrosoftAuthAccount(
-                current.uuid,
-                res.mcToken.access_token,
-                res.accessToken.access_token,
-                res.accessToken.refresh_token,
-                calculateExpiryDate(now, res.accessToken.expires_in),
-                calculateExpiryDate(now, res.mcToken.expires_in)
-            )
-            ConfigManager.save()
-            return true
-        } catch(_err) {
-            return false
-        }
-    } else {
-        // Only MC expired, use existing MS token.
-        try {
-            const res = await fullMicrosoftAuthFlow(current.microsoft.access_token, AUTH_MODE.MC_REFRESH)
-
-            ConfigManager.updateMicrosoftAuthAccount(
-                current.uuid,
-                res.mcToken.access_token,
-                current.microsoft.access_token,
-                current.microsoft.refresh_token,
-                current.microsoft.expires_at,
-                calculateExpiryDate(now, res.mcToken.expires_in)
-            )
-            ConfigManager.save()
-            return true
-        }
-        catch(_err) {
-            return false
-        }
+    if(!renewals.has(current.uuid)) {
+        renewals.set(current.uuid, renewMicrosoftAccount(current).finally(() => renewals.delete(current.uuid)))
     }
+    return renewals.get(current.uuid)
 }
 
 async function validateSelectedPlayClanAccount(){
@@ -345,8 +339,7 @@ async function validateSelectedPlayClanAccount(){
 /**
  * Validate the selected auth account.
  * 
- * @returns {Promise.<boolean>} Promise which resolves to true if the access token is valid,
- * otherwise false.
+ * @returns {Promise.<'valid'|'expired'|'offline'>}
  */
 exports.validateSelected = async function(){
     const current = ConfigManager.getSelectedAccount()
@@ -354,7 +347,7 @@ exports.validateSelected = async function(){
     if(current.type === 'microsoft') {
         return await validateSelectedMicrosoftAccount()
     } else if(current.type === 'playclan') {
-        return await validateSelectedPlayClanAccount()
+        return await validateSelectedPlayClanAccount() ? 'valid' : 'expired'
     }
     
 }
