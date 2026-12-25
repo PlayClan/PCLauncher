@@ -330,15 +330,10 @@ async function createWindow() {
         }
         if (req.url.startsWith('/login?token=')) {
             const data = req.url.split('/login?')[1].split('&');
-            const token = data[0].split('=')[1];
-            const sso = data[1].split('=')[1];
-            const session = data[2].split('=')[1];
+            const session = data[2]?.split('=')[1];
 
-            let isTokenValid = true;
-
-            if (session !== loginSession) {
-                isTokenValid = false;
-            }
+            // loginSession stays empty until a login has been started.
+            const isTokenValid = loginSession !== '' && session === loginSession;
 
             const favicon = fs.readFileSync(path.join(__dirname, 'app', 'assets', 'images', 'SealCircle.ico'));
 
@@ -417,7 +412,7 @@ async function createWindow() {
                     ipcEventStored.reply(PC_OPCODE.REPLY_LOGIN, PC_REPLY_TYPE.SUCCESS, queryMap, pcAuthViewSuccess)
                 }, 500);
             } else {
-                ipcEventStored.reply(PC_OPCODE.REPLY_LOGIN, PC_REPLY_TYPE.ERROR, PC_ERROR.NOT_FINISHED, pcAuthViewOnClose)
+                ipcEventStored?.reply(PC_OPCODE.REPLY_LOGIN, PC_REPLY_TYPE.ERROR, PC_ERROR.NOT_FINISHED, pcAuthViewOnClose)
             }
             return;
         } else {

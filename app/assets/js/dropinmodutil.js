@@ -251,7 +251,7 @@ exports.addShaderpacks = function(files, instanceDir) {
 
     for(let f of files) {
         if(SHADER_REGEX.exec(f.name) != null) {
-            fs.moveSync(f.path, path.join(p, f.name))
+            fs.moveSync(webUtils.getPathForFile(f), path.join(p, f.name))
         }
     }
 

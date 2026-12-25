@@ -347,29 +347,25 @@ const refreshPlayClanStatus = async function(){
         </div>`
     }
     
-    greenCount = 0
-    greyCount = 0
-
-    for(let i=0; i<statuses.length; i++){
-        const service = statuses[i]
-
-        let isOnline = false
-        let players = "Offline"
-
+    // Ping all servers at once so offline ones don't add up their timeouts.
+    // Array.from tolerates an API error object in place of the list.
+    const pings = await Promise.all(Array.from(statuses, async service => {
         try {
             const response = await getServerStatus(47, service.ip, service.port)
-            if (response.players.max == 0) {
-                players = "Offline"
-                isOnline = false
-            } else {
-                players = (response.players.online ?? 0) + '/' + (response.players.max ?? 0)
-                isOnline = true
+            if (response.players.max != 0) {
+                return { service, isOnline: true, players: (response.players.online ?? 0) + '/' + (response.players.max ?? 0) }
             }
         } catch (err) {
-            isOnline = false
             loggerLanding.warn('Unable to refresh server status, assuming offline.')
             loggerLanding.debug(err)
         }
+        return { service, isOnline: false, players: 'Offline' }
+    }))
+
+    let greenCount = 0
+    let greyCount = 0
+
+    for(const { service, isOnline, players } of pings){
 
         tooltipEssentialHTML += `<div class="mojangStatusContainer">
             <span class="mojangStatusIcon" style="color: ${MojangRestAPI.statusToHex(isOnline ? "green" : "red")};">&#8226;</span>
@@ -1004,6 +1000,7 @@ const nELoadSpan                    = document.getElementById('nELoadSpan')
 let shopActive = false
 let shopPage = "profil"
 let selectedSkinFile = null
+let magicTimer
 
 // News slide caches.
 let newsActive = false
@@ -1110,150 +1107,48 @@ async function digestMessage(str) {
     return hashHex
 }
 
-async function requestShopData(token) {
+// POST the given form fields to the shop API as the selected account.
+async function shopRequest(fields) {
     const formData = new FormData()
-    formData.append('type', 'request')
-    formData.append('data', 'all')
-
-    const fullData = await fetch('https://playclan.net/shop/api', {
-        method: "POST",
-        body: formData,
-        headers: {
-            'Authorization': `Bearer ${token}`
-        }
-    }).then(response => {
-        return response.json()
-    }).then(data => {
-        return data
-    }).catch(err => {
-        console.log(err)
-        showLaunchFailure(Lang.queryJS('shop.errorData'), Lang.queryJS('shop.errorConsole'))
-    })
-
-    return fullData
-}
-
-async function requestShopFriends(token) {
-    const formData = new FormData()
-    formData.append('type', 'request')
-    formData.append('data', 'friends')
-
-    const fullData = await fetch('https://playclan.net/shop/api', {
-        method: "POST",
-        body: formData,
-        headers: {
-            'Authorization': `Bearer ${token}`
-        }
-    }).then(response => {
-        return response.json()
-    }).then(data => {
-        return data
-    }).catch(err => {
-        console.log(err)
-        showLaunchFailure(Lang.queryJS('shop.errorData'), Lang.queryJS('shop.errorConsole'))
-    })
-
-    return fullData
-}
-
-async function requestHasPermission(token) {
-    const formData = new FormData()
-    formData.append('type', 'request')
-    formData.append('data', 'permission')
-    formData.append('permission', 'playclan.kinezet')
-
-    const fullData = await fetch('https://playclan.net/shop/api', {
-        method: "POST",
-        body: formData,
-        headers: {
-            'Authorization': `Bearer ${token}`
-        }
-    }).then(response => {
-        return response.json()
-    }).then(data => {
-        return data
-    }).catch(err => {
-        console.log(err)
-        showLaunchFailure(Lang.queryJS('shop.errorData'), Lang.queryJS('shop.errorConsole'))
-    })
-
-    return fullData
-}
-
-async function updateSpecificSetting(token, data, data1, value1, data2, value2) {
-    const formData = new FormData()
-    formData.append('type', 'update')
-    formData.append('data', data)
-    formData.append(data1, value1)
-    if (data2 != null) {
-        formData.append(data2, value2)
+    for (const [name, value] of Object.entries(fields)) {
+        formData.append(name, value)
     }
-
-    const fullData = await fetch('https://playclan.net/shop/api', {
-        method: "POST",
+    const response = await fetch('https://playclan.net/shop/api', {
+        method: 'POST',
         body: formData,
         headers: {
-            'Authorization': `Bearer ${token}`
+            'Authorization': `Bearer ${ConfigManager.getSelectedAccount().accessToken}`
         }
-    }).then(response => {
-        return response.json()
-    }).then(data => {
-        return data
-    }).catch(err => {
-        console.log(err)
-        showLaunchFailure(Lang.queryJS('shop.errorData'), Lang.queryJS('shop.errorConsole'))
     })
-
-    return fullData
+    return response.json()
 }
 
-async function checkExistingPlayer(token, player) {
-    const formData = new FormData()
-    formData.append('type', 'request')
-    formData.append('data', 'exists')
-    formData.append('player', player)
-
-    const fullData = await fetch('https://playclan.net/shop/api', {
-        method: "POST",
-        body: formData,
-        headers: {
-            'Authorization': `Bearer ${token}`
-        }
-    }).then(response => {
-        return response.json()
-    }).then(data => {
-        return data
-    }).catch(err => {
+// Same, but failures are shown to the user and resolve to undefined.
+function shopRequestOrAlert(fields) {
+    return shopRequest(fields).catch(err => {
         console.log(err)
         showLaunchFailure(Lang.queryJS('shop.errorData'), Lang.queryJS('shop.errorConsole'))
     })
-
-    return fullData
 }
 
-async function sendPC(token, player, playcoin) {
-    const formData = new FormData()
-    formData.append('type', 'update')
-    formData.append('data', 'sendpc')
-    formData.append('player', player)
-    formData.append('playcoin', playcoin)
+async function saveAppearance(setting, fields) {
+    const callback = await shopRequestOrAlert({ type: 'update', data: setting, ...fields })
+    if (callback.data.update.callback == 'success') {
+        showLaunchFailure(Lang.queryJS('shop.updateAppearanceSuccess'), Lang.queryJS('shop.updateAppearanceSuccessDesc'))
+    } else if (callback.data.update.callback == 'limit') {
+        showLaunchFailure(Lang.queryJS('shop.updateAppearanceError'), Lang.queryJS('shop.updateAppearanceErrorCharDesc') + ' ' + callback.data.update.limit)
+    } else {
+        showLaunchFailure(Lang.queryJS('shop.updateAppearanceError'), Lang.queryJS('shop.updateAppearanceErrorCharDesc'))
+    }
+}
 
-    const fullData = await fetch('https://playclan.net/shop/api', {
-        method: "POST",
-        body: formData,
-        headers: {
-            'Authorization': `Bearer ${token}`
-        }
-    }).then(response => {
-        return response.json()
-    }).then(data => {
-        return data
-    }).catch(err => {
-        console.log(err)
-        showLaunchFailure(Lang.queryJS('shop.errorData'), Lang.queryJS('shop.errorConsole'))
-    })
-
-    return fullData
+async function updateProtectedIp(ip, successHeader, errorHeader) {
+    const data = await shopRequest({ type: 'update', data: 'ip', ip })
+    if (data.data.update) {
+        showLaunchFailure(Lang.queryJS(successHeader), Lang.queryJS('shop.ipProtSuccessDesc'))
+    } else {
+        showLaunchFailure(Lang.queryJS(errorHeader), Lang.queryJS('shop.ipProtErrorDesc'))
+    }
 }
 
 function getPlaytimeHour(playtime) {
@@ -1265,9 +1160,11 @@ function getPlaytimeMinute(playtime) {
 }
 
 async function loadShop(page) {
-    const data = await requestShopData(ConfigManager.getSelectedAccount().accessToken)
-    const friends = await requestShopFriends(ConfigManager.getSelectedAccount().accessToken)
-    const kinezetPermission = await requestHasPermission(ConfigManager.getSelectedAccount().accessToken)
+    const [data, friends, kinezetPermission] = await Promise.all([
+        shopRequestOrAlert({ type: 'request', data: 'all' }),
+        shopRequestOrAlert({ type: 'request', data: 'friends' }),
+        shopRequestOrAlert({ type: 'request', data: 'permission', permission: 'playclan.kinezet' })
+    ])
     const registerTime = new Date(data.data.request.create_date)
     const year = registerTime.getFullYear().toString().length == 1 ? '0' + registerTime.getFullYear() : registerTime.getFullYear()
     const month = registerTime.getMonth().toString().length == 1 ? '0' + (registerTime.getMonth() + 1) : registerTime.getMonth() + 1
@@ -1580,110 +1477,21 @@ async function loadShop(page) {
     }
 
     document.getElementById("ipProtectionCurrent").onclick = async () => {
-        const ipFormData = new FormData()
-        ipFormData.append('type', 'request')
-        ipFormData.append('data', 'ip')
-
-        const ipResponse = await fetch('https://playclan.net/shop/api', {
-            method: "POST",
-            body: ipFormData,
-            headers: {
-                'Authorization': `Bearer ${ConfigManager.getSelectedAccount().accessToken}`
-            }
-        }).then(response => {
-            return response.json()
-        }).then(data => {
-            return data
-        })
-
-        const ipUpdateFormData = new FormData()
-        ipUpdateFormData.append('type', 'update')
-        ipUpdateFormData.append('data', 'ip')
-        ipUpdateFormData.append('ip', ipResponse.response["token-ip"]);
-
-        const data = await fetch('https://playclan.net/shop/api', {
-            method: "POST",
-            body: ipUpdateFormData,
-            headers: {
-                'Authorization': `Bearer ${ConfigManager.getSelectedAccount().accessToken}`
-            }
-        }).then(response => {
-            return response.json()
-        }).then(data => {
-            return data
-        })
-
-        if (data.data.update) {
-            showLaunchFailure(Lang.queryJS('shop.ipProtSuccessHeader'), Lang.queryJS('shop.ipProtSuccessDesc'))
-        } else {
-            showLaunchFailure(Lang.queryJS('shop.ipProtErrorHeader'), Lang.queryJS('shop.ipProtErrorDesc'))
-        }
+        const ipResponse = await shopRequest({ type: 'request', data: 'ip' })
+        await updateProtectedIp(ipResponse.response["token-ip"], 'shop.ipProtSuccessHeader', 'shop.ipProtErrorHeader')
     }
 
     document.getElementById("ipProtectionOther").onclick = async () => {
         $("#ipProtectionOtherRow").slideToggle("slow")
     }
 
-    document.getElementById("ipProtectionOtherSubmit").onclick = async () => {
-        const ipUpdateFormData = new FormData()
-        ipUpdateFormData.append('type', 'update')
-        ipUpdateFormData.append('data', 'ip')
-        ipUpdateFormData.append('ip', document.getElementById("ipProtectionInput").value);
+    document.getElementById("ipProtectionOtherSubmit").onclick = () =>
+        updateProtectedIp(document.getElementById("ipProtectionInput").value, 'shop.ipProtSuccessHeader', 'shop.ipProtErrorHeader')
 
-        const data = await fetch('https://playclan.net/shop/api', {
-            method: "POST",
-            body: ipUpdateFormData,
-            headers: {
-                'Authorization': `Bearer ${ConfigManager.getSelectedAccount().accessToken}`
-            }
-        }).then(response => {
-            return response.json()
-        }).then(data => {
-            return data
-        })
+    document.getElementById("ipProtectionDelete").onclick = () =>
+        updateProtectedIp('', 'shop.ipProtSuccessDeleteHeader', 'shop.ipProtErrorDeleteHeader')
 
-        if (data.data.update) {
-            showLaunchFailure(Lang.queryJS('shop.ipProtSuccessHeader'), Lang.queryJS('shop.ipProtSuccessDesc'))
-        } else {
-            showLaunchFailure(Lang.queryJS('shop.ipProtErrorHeader'), Lang.queryJS('shop.ipProtErrorDesc'))
-        }
-    }
-
-    document.getElementById("ipProtectionDelete").onclick = async () => {
-        const ipUpdateFormData = new FormData()
-        ipUpdateFormData.append('type', 'update')
-        ipUpdateFormData.append('data', 'ip')
-        ipUpdateFormData.append('ip', '');
-
-        const data = await fetch('https://playclan.net/shop/api', {
-            method: "POST",
-            body: ipUpdateFormData,
-            headers: {
-                'Authorization': `Bearer ${ConfigManager.getSelectedAccount().accessToken}`
-            }
-        }).then(response => {
-            return response.json()
-        }).then(data => {
-            return data
-        })
-
-        if (data.data.update) {
-            showLaunchFailure(Lang.queryJS('shop.ipProtSuccessDeleteHeader'), Lang.queryJS('shop.ipProtSuccessDesc'))
-        } else {
-            showLaunchFailure(Lang.queryJS('shop.ipProtErrorDeleteHeader'), Lang.queryJS('shop.ipProtErrorDesc'))
-        }
-    }
-
-    for(let ele of document.getElementsByClassName('settingsSelectContainer')) {
-        const selectedDiv = ele.getElementsByClassName('settingsSelectSelected')[0]
-
-        selectedDiv.onclick = (e) => {
-            e.stopPropagation()
-            closeSettingsSelect(e.target)
-            e.target.nextElementSibling.toggleAttribute('hidden')
-            e.target.classList.toggle('select-arrow-active')
-        }
-    }
+    bindSettingsSelect()
 
     document.addEventListener('click', closeSettingsSelect)
 
@@ -1809,9 +1617,10 @@ async function loadShop(page) {
 
         function runMagic() {
             $('.magic').text(getMagic)
-                window.setTimeout(runMagic, 60)
-            }
-            runMagic()
+            magicTimer = window.setTimeout(runMagic, 60)
+        }
+        window.clearTimeout(magicTimer)
+        runMagic()
 
         function resetFormat(match) {
             addClose
@@ -1822,8 +1631,8 @@ async function loadShop(page) {
             append = '</span>' + append
         }
 
-        function setUdvozloHangOptions(arr, selected){
-            const cont = document.getElementById('shopUdvozloHangSelectOptions')
+        function setShopSelectOptions(name, arr, selected, onSelect){
+            const cont = document.getElementById(`shop${name}SelectOptions`)
             cont.innerHTML = ''
             for(let opt of arr) {
                 const d = document.createElement('DIV')
@@ -1831,7 +1640,7 @@ async function loadShop(page) {
                 d.setAttribute('value', opt.fullName)
                 if(opt.fullName === selected) {
                     d.setAttribute('selected', '')
-                    document.getElementById('shopUdvozloHangSelectSelected').innerHTML = opt.name
+                    document.getElementById(`shop${name}SelectSelected`).innerHTML = opt.name
                 }
                 d.addEventListener('click', function(e) {
                     this.parentNode.previousElementSibling.innerHTML = this.innerHTML
@@ -1840,83 +1649,26 @@ async function loadShop(page) {
                     }
                     this.setAttribute('selected', '')
                     closeSettingsSelect()
-                })
-                cont.appendChild(d)
-            }
-        }
-        
-        function setKilepoHangOptions(arr, selected){
-            const cont = document.getElementById('shopKilepoHangSelectOptions')
-            cont.innerHTML = ''
-            for(let opt of arr) {
-                const d = document.createElement('DIV')
-                d.innerHTML = opt.name
-                d.setAttribute('value', opt.fullName)
-                if(opt.fullName === selected) {
-                    d.setAttribute('selected', '')
-                    document.getElementById('shopKilepoHangSelectSelected').innerHTML = opt.name
-                }
-                d.addEventListener('click', function(e) {
-                    this.parentNode.previousElementSibling.innerHTML = this.innerHTML
-                    for(let sib of this.parentNode.children){
-                        sib.removeAttribute('selected')
-                    }
-                    this.setAttribute('selected', '')
-                    closeSettingsSelect()
-                })
-                cont.appendChild(d)
-            }
-        }
-        
-        function setChatSzinOptions(arr, selected){
-            const cont = document.getElementById('shopChatSzinSelectOptions')
-            cont.innerHTML = ''
-            for(let opt of arr) {
-                const d = document.createElement('DIV')
-                d.innerHTML = opt.name
-                d.setAttribute('value', opt.fullName)
-                if(opt.fullName === selected) {
-                    d.setAttribute('selected', '')
-                    document.getElementById('shopChatSzinSelectSelected').innerHTML = opt.name
-                }
-                d.addEventListener('click', function(e) {
-                    this.parentNode.previousElementSibling.innerHTML = this.innerHTML
-                    for(let sib of this.parentNode.children){
-                        sib.removeAttribute('selected')
-                    }
-                    this.setAttribute('selected', '')
-                    closeSettingsSelect()
-                    renderShopChatSzinSelectSelected()
+                    onSelect?.()
                 })
                 cont.appendChild(d)
             }
         }
 
-        setUdvozloHangOptions(
-            [
-                {fullName: 'off', name: Lang.queryJS('shop.aSoundOff')},
-                {fullName: 'block.wooden_door.open', name: Lang.queryJS('shop.aSoundDoor')},
-                {fullName: 'block.wooden_trapdoor.open', name: Lang.queryJS('shop.aSoundTrapdoor')},
-                {fullName: 'entity.experience_orb.pickup', name: Lang.queryJS('shop.aSoundXp')},
-                {fullName: 'entity.player.levelup', name: Lang.queryJS('shop.aSoundLevelup')},
-                {fullName: 'entity.item.pickup', name: Lang.queryJS('shop.aSoundItem')},
-            ],
-            data.data.request.udvozlo_hang
-        )
+        const soundOptions = [
+            {fullName: 'off', name: Lang.queryJS('shop.aSoundOff')},
+            {fullName: 'block.wooden_door.open', name: Lang.queryJS('shop.aSoundDoor')},
+            {fullName: 'block.wooden_trapdoor.open', name: Lang.queryJS('shop.aSoundTrapdoor')},
+            {fullName: 'entity.experience_orb.pickup', name: Lang.queryJS('shop.aSoundXp')},
+            {fullName: 'entity.player.levelup', name: Lang.queryJS('shop.aSoundLevelup')},
+            {fullName: 'entity.item.pickup', name: Lang.queryJS('shop.aSoundItem')},
+        ]
 
-        setKilepoHangOptions(
-            [
-                {fullName: 'off', name: Lang.queryJS('shop.aSoundOff')},
-                {fullName: 'block.wooden_door.open', name: Lang.queryJS('shop.aSoundDoor')},
-                {fullName: 'block.wooden_trapdoor.open', name: Lang.queryJS('shop.aSoundTrapdoor')},
-                {fullName: 'entity.experience_orb.pickup', name: Lang.queryJS('shop.aSoundXp')},
-                {fullName: 'entity.player.levelup', name: Lang.queryJS('shop.aSoundLevelup')},
-                {fullName: 'entity.item.pickup', name: Lang.queryJS('shop.aSoundItem')},
-            ],
-            data.data.request.kilepo_hang
-        )
+        setShopSelectOptions('UdvozloHang', soundOptions, data.data.request.udvozlo_hang)
+        setShopSelectOptions('KilepoHang', soundOptions, data.data.request.kilepo_hang)
 
-        setChatSzinOptions(
+        setShopSelectOptions(
+            'ChatSzin',
             [
                 {fullName: '0', name: Lang.queryJS('shop.aBlack')},
                 {fullName: '1', name: Lang.queryJS('shop.aDarkBlue')},
@@ -1935,7 +1687,8 @@ async function loadShop(page) {
                 {fullName: 'e', name: Lang.queryJS('shop.aYellow')},
                 {fullName: 'f', name: Lang.queryJS('shop.aWhite')},
             ],
-            data.data.request.chat_szin
+            data.data.request.chat_szin,
+            renderShopChatSzinSelectSelected
         )
 
         renderKinezetPrefixSuffixText()
@@ -1943,136 +1696,35 @@ async function loadShop(page) {
         renderKinezetKilepoUzenetText()
         renderShopChatSzinSelectSelected()
 
-        document.getElementById("kinezetRangSubmit").onclick = async () => {
-            const rang = document.getElementById("kinezetRangText").value.trim()
-            const callback = await updateSpecificSetting(ConfigManager.getSelectedAccount().accessToken, 'rang', 'rang', rang)
-            if (callback.data.update.callback == "success") {
-                showLaunchFailure(Lang.queryJS('shop.updateAppearanceSuccess'), Lang.queryJS('shop.updateAppearanceSuccessDesc'))
-            } else if (callback.data.update.callback == "limit") {
-                showLaunchFailure(Lang.queryJS('shop.updateAppearanceError'), Lang.queryJS('shop.updateAppearanceErrorCharDesc') + ' ' + callback.data.update.limit)
-            } else {
-                showLaunchFailure(Lang.queryJS('shop.updateAppearanceError'), Lang.queryJS('shop.updateAppearanceErrorCharDesc'))
-            }
-        }
+        document.getElementById("kinezetRangSubmit").onclick = () =>
+            saveAppearance('rang', { rang: document.getElementById("kinezetRangText").value.trim() })
 
-        document.getElementById("kinezetPrefixSubmit").onclick = async () => {
-            const prefix = document.getElementById("kinezetPrefixText").value.trim()
-            const suffix = document.getElementById("kinezetSuffixText").value.trim()
-            const callback = await updateSpecificSetting(ConfigManager.getSelectedAccount().accessToken, 'prefixsuffix', 'prefix', prefix, 'suffix', suffix)
-            if (callback.data.update.callback == "success") {
-                showLaunchFailure(Lang.queryJS('shop.updateAppearanceSuccess'), Lang.queryJS('shop.updateAppearanceSuccessDesc'))
-            } else if (callback.data.update.callback == "limit") {
-                showLaunchFailure(Lang.queryJS('shop.updateAppearanceError'), Lang.queryJS('shop.updateAppearanceErrorCharDesc') + ' ' + callback.data.update.limit)
-            } else {
-                showLaunchFailure(Lang.queryJS('shop.updateAppearanceError'), Lang.queryJS('shop.updateAppearanceErrorCharDesc'))
-            }
-        }
+        document.getElementById("kinezetPrefixSubmit").onclick = () => saveAppearance('prefixsuffix', {
+            prefix: document.getElementById("kinezetPrefixText").value.trim(),
+            suffix: document.getElementById("kinezetSuffixText").value.trim()
+        })
 
-        document.getElementById("kinezetUdvozloUzenetSubmit").onclick = async () => {
-            const udvozloUzenetEleje = document.getElementById("kinezetUdvozloUzenetElejeText").value.trim()
-            const udvozloUzenetVege = document.getElementById("kinezetUdvozloUzenetVegeText").value.trim()
-            const callback = await updateSpecificSetting(ConfigManager.getSelectedAccount().accessToken, 'udvozlouzenet', 'udvozlouzenet', udvozloUzenetEleje + "<nevem>" + udvozloUzenetVege)
-            if (callback.data.update.callback == "success") {
-                showLaunchFailure(Lang.queryJS('shop.updateAppearanceSuccess'), Lang.queryJS('shop.updateAppearanceSuccessDesc'))
-            } else if (callback.data.update.callback == "limit") {
-                showLaunchFailure(Lang.queryJS('shop.updateAppearanceError'), Lang.queryJS('shop.updateAppearanceErrorCharDesc') + ' ' + callback.data.update.limit)
-            } else {
-                showLaunchFailure(Lang.queryJS('shop.updateAppearanceError'), Lang.queryJS('shop.updateAppearanceErrorCharDesc'))
-            }
-        }
+        document.getElementById("kinezetUdvozloUzenetSubmit").onclick = () => saveAppearance('udvozlouzenet', {
+            udvozlouzenet: document.getElementById("kinezetUdvozloUzenetElejeText").value.trim() + "<nevem>" + document.getElementById("kinezetUdvozloUzenetVegeText").value.trim()
+        })
 
-        document.getElementById("kinezetKilepoUzenetSubmit").onclick = async () => {
-            const kilepoUzenetEleje = document.getElementById("kinezetKilepoUzenetElejeText").value.trim()
-            const kilepoUzenetVege = document.getElementById("kinezetKilepoUzenetVegeText").value.trim()
-            const callback = await updateSpecificSetting(ConfigManager.getSelectedAccount().accessToken, 'kilepouzenet', 'kilepouzenet', kilepoUzenetEleje + "<nevem>" + kilepoUzenetVege)
-            if (callback.data.update.callback == "success") {
-                showLaunchFailure(Lang.queryJS('shop.updateAppearanceSuccess'), Lang.queryJS('shop.updateAppearanceSuccessDesc'))
-            } else if (callback.data.update.callback == "limit") {
-                showLaunchFailure(Lang.queryJS('shop.updateAppearanceError'), Lang.queryJS('shop.updateAppearanceErrorCharDesc') + ' ' + callback.data.update.limit)
-            } else {
-                showLaunchFailure(Lang.queryJS('shop.updateAppearanceError'), Lang.queryJS('shop.updateAppearanceErrorCharDesc'))
-            }
-        }
+        document.getElementById("kinezetKilepoUzenetSubmit").onclick = () => saveAppearance('kilepouzenet', {
+            kilepouzenet: document.getElementById("kinezetKilepoUzenetElejeText").value.trim() + "<nevem>" + document.getElementById("kinezetKilepoUzenetVegeText").value.trim()
+        })
 
-        document.getElementById("kinezetUdvozloHangSubmit").onclick = async () => {
-            const udvozloHang = getSelectedDropdown("shopUdvozloHangSelectOptions")
-            const callback = await updateSpecificSetting(ConfigManager.getSelectedAccount().accessToken, 'udvozlohang', 'udvozlohang', udvozloHang)
-            if (callback.data.update.callback == "success") {
-                showLaunchFailure(Lang.queryJS('shop.updateAppearanceSuccess'), Lang.queryJS('shop.updateAppearanceSuccessDesc'))
-            } else if (callback.data.update.callback == "limit") {
-                showLaunchFailure(Lang.queryJS('shop.updateAppearanceError'), Lang.queryJS('shop.updateAppearanceErrorCharDesc') + ' ' + callback.data.update.limit)
-            } else {
-                showLaunchFailure(Lang.queryJS('shop.updateAppearanceError'), Lang.queryJS('shop.updateAppearanceErrorCharDesc'))
-            }
-        }
+        document.getElementById("kinezetUdvozloHangSubmit").onclick = () =>
+            saveAppearance('udvozlohang', { udvozlohang: getSelectedDropdown("shopUdvozloHangSelectOptions") })
 
-        document.getElementById("kinezetKilepoHangSubmit").onclick = async () => {
-            const kilepoHang = getSelectedDropdown("shopKilepoHangSelectOptions")
-            const callback = await updateSpecificSetting(ConfigManager.getSelectedAccount().accessToken, 'kilepohang', 'kilepohang', kilepoHang)
-            if (callback.data.update.callback == "success") {
-                showLaunchFailure(Lang.queryJS('shop.updateAppearanceSuccess'), Lang.queryJS('shop.updateAppearanceSuccessDesc'))
-            } else if (callback.data.update.callback == "limit") {
-                showLaunchFailure(Lang.queryJS('shop.updateAppearanceError'), Lang.queryJS('shop.updateAppearanceErrorCharDesc') + ' ' + callback.data.update.limit)
-            } else {
-                showLaunchFailure(Lang.queryJS('shop.updateAppearanceError'), Lang.queryJS('shop.updateAppearanceErrorCharDesc'))
-            }
-        }
+        document.getElementById("kinezetKilepoHangSubmit").onclick = () =>
+            saveAppearance('kilepohang', { kilepohang: getSelectedDropdown("shopKilepoHangSelectOptions") })
 
-        document.getElementById("kinezetChatSzinSubmit").onclick = async () => {
-            const chatSzin = getSelectedDropdown("shopChatSzinSelectOptions")
-            const callback = await updateSpecificSetting(ConfigManager.getSelectedAccount().accessToken, 'chatszin', 'chatszin', chatSzin)
-            if (callback.data.update.callback == "success") {
-                showLaunchFailure(Lang.queryJS('shop.updateAppearanceSuccess'), Lang.queryJS('shop.updateAppearanceSuccessDesc'))
-            } else if (callback.data.update.callback == "limit") {
-                showLaunchFailure(Lang.queryJS('shop.updateAppearanceError'), Lang.queryJS('shop.updateAppearanceErrorCharDesc') + ' ' + callback.data.update.limit)
-            } else {
-                showLaunchFailure(Lang.queryJS('shop.updateAppearanceError'), Lang.queryJS('shop.updateAppearanceErrorCharDesc'))
-            }
-        }
+        document.getElementById("kinezetChatSzinSubmit").onclick = () =>
+            saveAppearance('chatszin', { chatszin: getSelectedDropdown("shopChatSzinSelectOptions") })
 
-        document.getElementById("kinezetRangReset").onclick = async () => {
-            const callback = await updateSpecificSetting(ConfigManager.getSelectedAccount().accessToken, 'rang', 'rang', '')
-            if (callback.data.update.callback == "success") {
-                showLaunchFailure(Lang.queryJS('shop.updateAppearanceSuccess'), Lang.queryJS('shop.updateAppearanceSuccessDesc'))
-            } else if (callback.data.update.callback == "limit") {
-                showLaunchFailure(Lang.queryJS('shop.updateAppearanceError'), Lang.queryJS('shop.updateAppearanceErrorCharDesc') + ' ' + callback.data.update.limit)
-            } else {
-                showLaunchFailure(Lang.queryJS('shop.updateAppearanceError'), Lang.queryJS('shop.updateAppearanceErrorCharDesc'))
-            }
-        }
-
-        document.getElementById("kinezetPrefixReset").onclick = async () => {
-            const callback = await updateSpecificSetting(ConfigManager.getSelectedAccount().accessToken, 'prefixsuffix', 'prefix', '', 'suffix', '')
-            if (callback.data.update.callback == "success") {
-                showLaunchFailure(Lang.queryJS('shop.updateAppearanceSuccess'), Lang.queryJS('shop.updateAppearanceSuccessDesc'))
-            } else if (callback.data.update.callback == "limit") {
-                showLaunchFailure(Lang.queryJS('shop.updateAppearanceError'), Lang.queryJS('shop.updateAppearanceErrorCharDesc') + ' ' + callback.data.update.limit)
-            } else {
-                showLaunchFailure(Lang.queryJS('shop.updateAppearanceError'), Lang.queryJS('shop.updateAppearanceErrorCharDesc'))
-            }
-        }
-
-        document.getElementById("kinezetUdvozloUzenetReset").onclick = async () => {
-            const callback = await updateSpecificSetting(ConfigManager.getSelectedAccount().accessToken, 'udvozlouzenet', 'udvozlouzenet', '')
-            if (callback.data.update.callback == "success") {
-                showLaunchFailure(Lang.queryJS('shop.updateAppearanceSuccess'), Lang.queryJS('shop.updateAppearanceSuccessDesc'))
-            } else if (callback.data.update.callback == "limit") {
-                showLaunchFailure(Lang.queryJS('shop.updateAppearanceError'), Lang.queryJS('shop.updateAppearanceErrorCharDesc') + ' ' + callback.data.update.limit)
-            } else {
-                showLaunchFailure(Lang.queryJS('shop.updateAppearanceError'), Lang.queryJS('shop.updateAppearanceErrorCharDesc'))
-            }
-        }
-
-        document.getElementById("kinezetKilepoUzenetReset").onclick = async () => {
-            const callback = await updateSpecificSetting(ConfigManager.getSelectedAccount().accessToken, 'kilepouzenet', 'kilepouzenet', '')
-            if (callback.data.update.callback == "success") {
-                showLaunchFailure(Lang.queryJS('shop.updateAppearanceSuccess'), Lang.queryJS('shop.updateAppearanceSuccessDesc'))
-            } else if (callback.data.update.callback == "limit") {
-                showLaunchFailure(Lang.queryJS('shop.updateAppearanceError'), Lang.queryJS('shop.updateAppearanceErrorCharDesc') + ' ' + callback.data.update.limit)
-            } else {
-                showLaunchFailure(Lang.queryJS('shop.updateAppearanceError'), Lang.queryJS('shop.updateAppearanceErrorCharDesc'))
-            }
-        }
+        document.getElementById("kinezetRangReset").onclick = () => saveAppearance('rang', { rang: '' })
+        document.getElementById("kinezetPrefixReset").onclick = () => saveAppearance('prefixsuffix', { prefix: '', suffix: '' })
+        document.getElementById("kinezetUdvozloUzenetReset").onclick = () => saveAppearance('udvozlouzenet', { udvozlouzenet: '' })
+        document.getElementById("kinezetKilepoUzenetReset").onclick = () => saveAppearance('kilepouzenet', { kilepouzenet: '' })
     }
 
     document.getElementById("playcoinPlayer").onkeyup = (e) => {
@@ -2085,7 +1737,7 @@ async function loadShop(page) {
     document.getElementById("playcoinPlayerCheck").onclick = async () => {
         const check = document.getElementById("playcoinPlayer")
         if (check.value.length >= 3 && check.value.length <= 16) {
-            const callback = await checkExistingPlayer(ConfigManager.getSelectedAccount().accessToken, check.value)
+            const callback = await shopRequestOrAlert({ type: 'request', data: 'exists', player: check.value })
             if (callback.data.request == 1) {
                 check.classList.remove('error')
                 check.classList.add('success')
@@ -2102,7 +1754,7 @@ async function loadShop(page) {
         const check = document.getElementById("playcoinPlayer")
         const player = document.getElementById("playcoinPlayer").value
         const playcoin = document.getElementById("playcoinValue").value
-        const callback = await sendPC(ConfigManager.getSelectedAccount().accessToken, player, playcoin)
+        const callback = await shopRequestOrAlert({ type: 'update', data: 'sendpc', player, playcoin })
         check.classList.remove('error')
         check.classList.remove('success')
         document.getElementById("playcoinSend").disabled = true
@@ -2117,18 +1769,6 @@ async function loadShop(page) {
     }
 
     document.getElementById('shopRefresh').onclick = async () => loadShop(shopPage)
-}
-
-function closeSettingsSelect(el){
-    for(let ele of document.getElementsByClassName('settingsSelectContainer')) {
-        const selectedDiv = ele.getElementsByClassName('settingsSelectSelected')[0]
-        const optionsDiv = ele.getElementsByClassName('settingsSelectOptions')[0]
-
-        if(!(selectedDiv === el)) {
-            selectedDiv.classList.remove('select-arrow-active')
-            optionsDiv.setAttribute('hidden', '')
-        }
-    }
 }
 
 function getSelectedDropdown(id) {
