@@ -19,6 +19,12 @@ const http                              = require('http');
 // Setup Lang
 LangLoader.setupLanguage()
 
+// One launcher at a time: a second launch hands over to the open one and quits.
+const isFirstInstance = app.requestSingleInstanceLock()
+if(!isFirstInstance) {
+    app.quit()
+}
+
 let isUpdateDownloaded = false
 let localWebServerPort = 0
 let loginSession = '';
@@ -448,13 +454,29 @@ ipcMain.on('hide-window', () => {
     }
 })
 
-ipcMain.on('show-window', () => {
+// Bring the launcher back, whether it is covered, minimized or hidden while the game runs.
+function showWindow() {
+    if (win.isMinimized()) {
+        win.restore()
+    }
     win.show()
     win.focus()
     if (process.platform === 'darwin') {
         app.dock.show()
     } else {
         win.setSkipTaskbar(false)
+    }
+}
+
+ipcMain.on('show-window', showWindow)
+
+app.on('second-instance', () => {
+    if (win) {
+        // A crashed page stays open but dead, so load it again.
+        if (win.webContents.isCrashed()) {
+            win.reload()
+        }
+        showWindow()
     }
 })
 
@@ -573,6 +595,9 @@ ipcMain.on('game-state', (event, arg) => {
 })
 
 app.on('ready', async () => {
+    if (!isFirstInstance) {
+        return
+    }
     createWindow()
     createMenu()
 
@@ -599,5 +624,7 @@ app.on('activate', () => {
     // dock icon is clicked and there are no other windows open.
     if (win === null) {
         createWindow()
+    } else if (win && !win.isVisible()) {
+        showWindow()
     }
 })

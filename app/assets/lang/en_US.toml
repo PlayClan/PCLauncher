@@ -86,6 +86,9 @@ refresh = "(F5 to refresh)"
 shaders = "Shaderpacks"
 shadersDesc = "Enable or disable shaders. Please note, shaders will only run smoothly on powerful setups. You may add custom packs here."
 shadersSelect = "Select shaderpack"
+resourcepacks = "Resource packs"
+resourcepacksDesc = "Add your own packs here, then turn them on in the game under Options, Resource Packs. You can drop .zip files on the button."
+addResourcepacks = "+ Add resource packs"
 
 [ejs.settings.java]
 header = "Java settings"

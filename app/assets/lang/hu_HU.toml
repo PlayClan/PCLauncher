@@ -86,6 +86,9 @@ refresh = "(F5 az újratöltéshez)"
 shaders = "Shadercsomagok"
 shadersDesc = "Shadercsomagok engedélyezése vagy letiltása. Kérjük, vegye figyelembe, hogy a shaderek csak erős gépek esetén működnek zökkenőmentesen. Itt egyedi csomagokat adhat hozzá."
 shadersSelect = "Shadercsomag választása"
+resourcepacks = "Textúracsomagok"
+resourcepacksDesc = "Itt adhatja hozzá saját textúracsomagjait, majd a játék Beállítások menüjében kapcsolhatja be őket. A .zip fájlokat a gombra is húzhatja."
+addResourcepacks = "+ Textúracsomagok hozzáadása"
 
 [ejs.settings.java]
 header = "Java beállítások"

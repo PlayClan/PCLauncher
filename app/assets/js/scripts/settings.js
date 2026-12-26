@@ -1042,34 +1042,45 @@ function bindDropinModsRemoveButton(){
 }
 
 /**
+ * Make a button open a folder on click and accept files dropped on it.
+ * 
+ * @param {HTMLButtonElement} button The button.
+ * @param {() => string} folder Returns the folder to open.
+ * @param {(files: FileList) => any} onDrop Handles the dropped files.
+ */
+function bindFolderDropButton(button, folder, onDrop){
+    button.onclick = () => {
+        const p = folder()
+        DropinModUtil.validateDir(p)
+        shell.openPath(p)
+    }
+    button.ondragenter = e => {
+        e.dataTransfer.dropEffect = 'move'
+        button.setAttribute('drag', '')
+        e.preventDefault()
+    }
+    button.ondragover = e => {
+        e.preventDefault()
+    }
+    button.ondragleave = () => {
+        button.removeAttribute('drag')
+    }
+    button.ondrop = async e => {
+        button.removeAttribute('drag')
+        e.preventDefault()
+        await onDrop(e.dataTransfer.files)
+    }
+}
+
+/**
  * Bind functionality to the file system button for the selected
  * server configuration.
  */
 function bindDropinModFileSystemButton(){
-    const fsBtn = document.getElementById('settingsDropinFileSystemButton')
-    fsBtn.onclick = () => {
-        DropinModUtil.validateDir(CACHE_SETTINGS_MODS_DIR)
-        shell.openPath(CACHE_SETTINGS_MODS_DIR)
-    }
-    fsBtn.ondragenter = e => {
-        e.dataTransfer.dropEffect = 'move'
-        fsBtn.setAttribute('drag', '')
-        e.preventDefault()
-    }
-    fsBtn.ondragover = e => {
-        e.preventDefault()
-    }
-    fsBtn.ondragleave = e => {
-        fsBtn.removeAttribute('drag')
-    }
-
-    fsBtn.ondrop = async e => {
-        fsBtn.removeAttribute('drag')
-        e.preventDefault()
-
-        DropinModUtil.addDropinMods(e.dataTransfer.files, CACHE_SETTINGS_MODS_DIR)
+    bindFolderDropButton(document.getElementById('settingsDropinFileSystemButton'), () => CACHE_SETTINGS_MODS_DIR, async files => {
+        DropinModUtil.addDropinMods(files, CACHE_SETTINGS_MODS_DIR)
         await reloadDropinMods()
-    }
+    })
 }
 
 /**
@@ -1106,6 +1117,7 @@ document.addEventListener('keydown', async (e) => {
             await reloadDropinMods()
             saveShaderpackSettings()
             await resolveShaderpacksForUI()
+            resolveResourcepacksForUI()
         }
     }
     if(getCurrentView() === VIEWS.settings){
@@ -1178,32 +1190,29 @@ function saveShaderpackSettings(){
 }
 
 function bindShaderpackButton() {
-    const spBtn = document.getElementById('settingsShaderpackButton')
-    spBtn.onclick = () => {
-        const p = path.join(CACHE_SETTINGS_INSTANCE_DIR, 'shaderpacks')
-        DropinModUtil.validateDir(p)
-        shell.openPath(p)
-    }
-    spBtn.ondragenter = e => {
-        e.dataTransfer.dropEffect = 'move'
-        spBtn.setAttribute('drag', '')
-        e.preventDefault()
-    }
-    spBtn.ondragover = e => {
-        e.preventDefault()
-    }
-    spBtn.ondragleave = e => {
-        spBtn.removeAttribute('drag')
-    }
-
-    spBtn.ondrop = async e => {
-        spBtn.removeAttribute('drag')
-        e.preventDefault()
-
-        DropinModUtil.addShaderpacks(e.dataTransfer.files, CACHE_SETTINGS_INSTANCE_DIR)
+    bindFolderDropButton(document.getElementById('settingsShaderpackButton'), () => path.join(CACHE_SETTINGS_INSTANCE_DIR, 'shaderpacks'), async files => {
+        DropinModUtil.addShaderpacks(files, CACHE_SETTINGS_INSTANCE_DIR)
         saveShaderpackSettings()
         await resolveShaderpacksForUI()
-    }
+    })
+}
+
+// Resource packs. The game chooses which are active, so the launcher only adds and lists them.
+
+function resolveResourcepacksForUI(){
+    const rows = DropinModUtil.scanForResourcepacks(CACHE_SETTINGS_INSTANCE_DIR).map(name => {
+        const row = document.createElement('div')
+        row.textContent = name
+        return row
+    })
+    document.getElementById('settingsResourcepackContent').replaceChildren(...rows)
+}
+
+function bindResourcepackButton() {
+    bindFolderDropButton(document.getElementById('settingsResourcepackButton'), () => path.join(CACHE_SETTINGS_INSTANCE_DIR, 'resourcepacks'), files => {
+        DropinModUtil.addResourcepacks(files, CACHE_SETTINGS_INSTANCE_DIR)
+        resolveResourcepacksForUI()
+    })
 }
 
 function setLanguageOptions(arr, selected){
@@ -1377,9 +1386,11 @@ async function prepareModsTab(first){
     await resolveModsForUI()
     await resolveDropinModsForUI()
     await resolveShaderpacksForUI()
+    resolveResourcepacksForUI()
     bindDropinModsRemoveButton()
     bindDropinModFileSystemButton()
     bindShaderpackButton()
+    bindResourcepackButton()
     bindModsToggleSwitch()
     await loadSelectedServerOnModsTab()
 }

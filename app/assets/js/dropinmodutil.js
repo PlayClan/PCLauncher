@@ -9,10 +9,11 @@ const { SHELL_OPCODE } = require('./ipcconstants')
 const MOD_REGEX = /^(.+(jar|zip|litemod))(?:\.(disabled))?$/
 const DISABLED_EXT = '.disabled'
 
-const SHADER_REGEX = /^(.+)\.zip$/
+const ZIP_REGEX = /^(.+)\.zip$/
 const SHADER_OPTION = /shaderPack=(.+)/
 const SHADER_TOGGLE = /enableShaders=(.+)/
 const SHADER_DIR = 'shaderpacks'
+const RESOURCEPACK_DIR = 'resourcepacks'
 const SHADER_CONFIG_FORGE = 'oculus.properties'
 const SHADER_CONFIG_FABRIC = 'iris.properties'
 
@@ -163,7 +164,7 @@ exports.scanForShaderpacks = function(instanceDir){
     if(fs.existsSync(shaderDir)){
         let modCandidates = fs.readdirSync(shaderDir)
         for(let file of modCandidates){
-            const match = SHADER_REGEX.exec(file)
+            const match = ZIP_REGEX.exec(file)
             if(match != null){
                 packsDiscovered.push({
                     fullName: match[0],
@@ -240,21 +241,50 @@ exports.setEnabledShaderpack = function(instanceDir, pack, usingFabricLoader){
 }
 
 /**
+ * Move dropped .zip packs into a folder. A pack whose name is already there stays where it is.
+ * 
+ * @param {FileList} files The files to add.
+ * @param {string} dir The pack folder.
+ */
+function addPacks(files, dir) {
+    exports.validateDir(dir)
+
+    for(let f of files) {
+        const target = path.join(dir, f.name)
+        if(ZIP_REGEX.test(f.name) && !fs.existsSync(target)) {
+            fs.moveSync(webUtils.getPathForFile(f), target)
+        }
+    }
+}
+
+/**
  * Add shaderpacks.
  * 
  * @param {FileList} files The files to add.
  * @param {string} instanceDir The path to the server instance directory.
  */
 exports.addShaderpacks = function(files, instanceDir) {
+    addPacks(files, path.join(instanceDir, SHADER_DIR))
+}
 
-    const p = path.join(instanceDir, SHADER_DIR)
+/**
+ * Add resource packs.
+ * 
+ * @param {FileList} files The files to add.
+ * @param {string} instanceDir The path to the server instance directory.
+ */
+exports.addResourcepacks = function(files, instanceDir) {
+    addPacks(files, path.join(instanceDir, RESOURCEPACK_DIR))
+}
 
-    exports.validateDir(p)
-
-    for(let f of files) {
-        if(SHADER_REGEX.exec(f.name) != null) {
-            fs.moveSync(webUtils.getPathForFile(f), path.join(p, f.name))
-        }
-    }
-
+/**
+ * List the installed resource packs, both .zip files and unpacked folders.
+ * 
+ * @param {string} instanceDir The path to the server instance directory.
+ * @returns {string[]} Their file names.
+ */
+exports.scanForResourcepacks = function(instanceDir) {
+    const dir = path.join(instanceDir, RESOURCEPACK_DIR)
+    if(!fs.existsSync(dir)) return []
+    return fs.readdirSync(dir).filter(name => ZIP_REGEX.test(name) || fs.existsSync(path.join(dir, name, 'pack.mcmeta')))
 }

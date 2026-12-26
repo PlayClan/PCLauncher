@@ -2102,14 +2102,16 @@ input:checked + .toggleSwitchSlider:before {
 /* Mod elements sub-containers. */
 #settingsReqModsContainer,
 #settingsOptModsContainer,
-#settingsDropinModsContainer {
+#settingsDropinModsContainer,
+#settingsShadersContainer {
     padding-bottom: 25px;
 }
 
 /* Main content containers for mod elements. */
 #settingsReqModsContent,
 #settingsOptModsContent,
-#settingsDropinModsContent {
+#settingsDropinModsContent,
+#settingsResourcepackContent {
     font-size: 12px;
     background: rgba(0, 0, 0, 0.25);
     border-radius: 3px;
@@ -2197,7 +2199,8 @@ input:checked + .toggleSwitchSlider:before {
 }
 
 /* Button to open the mods folder for drop-in mods. */
-#settingsDropinFileSystemButton {
+#settingsDropinFileSystemButton,
+#settingsResourcepackButton {
     background: rgba(0, 0, 0, 0.25);
     border: 1px solid rgba(126, 126, 126, 0.57);
     border-radius: 3px;
@@ -2212,12 +2215,16 @@ input:checked + .toggleSwitchSlider:before {
 }
 #settingsDropinFileSystemButton:hover,
 #settingsDropinFileSystemButton:focus,
-#settingsDropinFileSystemButton[drag] {
+#settingsDropinFileSystemButton[drag],
+#settingsResourcepackButton:hover,
+#settingsResourcepackButton:focus,
+#settingsResourcepackButton[drag] {
     background: rgba(54, 54, 54, 0.25);
     text-shadow: 0px 0px 20px white;
 }
 /* Refresh instructions on the file system button. */
-#settingsDropinRefreshNote {
+#settingsDropinRefreshNote,
+#settingsResourcepackRefreshNote {
     font-size: 10px;
     pointer-events: none;
 }
@@ -2245,12 +2252,19 @@ input:checked + .toggleSwitchSlider:before {
 }
 
 /* Shaderpack settings description. */
-#settingsShaderpackDesc {
+#settingsShaderpackDesc,
+#settingsResourcepackDesc {
     font-size: 10px;
     margin: 10px 0px;
     color: lightgrey;
     font-weight: bold;
     width: 89%;
+}
+
+/* Installed resource packs. */
+#settingsResourcepackContent > div {
+    padding: 8px 50px;
+    overflow-wrap: anywhere;
 }
 
 /* Wrapper container. */
