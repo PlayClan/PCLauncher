@@ -97,6 +97,8 @@ function toggleLaunchArea(loading){
         shopButton.disabled = false
         image_seal.disabled = false
     }
+    // No second launch from the server list while this one is being prepared.
+    document.getElementById('serversList').inert = loading
 }
 
 /**
@@ -153,7 +155,17 @@ function setLaunchEnabled(val){
 }
 
 // Bind launch button
-document.getElementById('launch_button').addEventListener('click', async e => {
+document.getElementById('launch_button').addEventListener('click', () => requestLaunch())
+
+/** The server the current launch joins, set by Quick join. */
+let joinTarget = null
+
+/**
+ * Launch the game, asking first when one is already running.
+ *
+ * @param {{hostname: string, port: number}|null} join The server to join, if any.
+ */
+function requestLaunch(join = null){
     loggerLanding.info('Launching game..')
     if(isGameRunning){
         setOverlayContent(
@@ -165,18 +177,19 @@ document.getElementById('launch_button').addEventListener('click', async e => {
         setOverlayExtras({ tone: 'warning' })
         setOverlayHandler(() => {
             toggleOverlay(false, false)
-            launchGame()
+            launchGame(join)
         })
         setDismissHandler(() => {
             toggleOverlay(false, false)
         })
         toggleOverlay(true, true)
     } else {
-        launchGame()
+        launchGame(join)
     }
-})
+}
 
-async function launchGame() {
+async function launchGame(join = null) {
+    joinTarget = join
     try {
         // The game reads the token when it starts, so the renewal has to finish first.
         setLaunchEnabled(false)
@@ -979,7 +992,7 @@ async function dlAsync(login = true) {
             return
         }
 
-        let pb = new ProcessBuilder(serv, versionData, modLoaderData, authUser, remote.app.getVersion())
+        let pb = new ProcessBuilder(serv, versionData, modLoaderData, authUser, remote.app.getVersion(), joinTarget)
         setLaunchDetails(Lang.queryJS('landing.launching'))
 
         // const SERVER_JOINED_REGEX = /\[.+\]: \[CHAT\] [a-zA-Z0-9_]{1,16} joined the game/
@@ -2346,7 +2359,8 @@ document.getElementById('eventsButton').onclick = async () => {
         $('#eventsContainer *').attr('tabindex', '-1')
     } else {
 
-        fetchEvents(true)
+        if(FEATURES.events) fetchEvents(true)
+        else showServers()
 
         $('#landingContainer *').attr('tabindex', '-1')
         $('#eventsContainer, #eventsContainer *').removeAttr('tabindex')
@@ -2371,6 +2385,9 @@ function slideEvents(right){
 
     eventsContainer.style.transition = 'right var(--slide) ease'
     eventsContainer.style.overflowY = 'hidden'
+
+    // Nothing on the panel takes focus while it is off the screen.
+    eventsContainer.inert = !right
 
     if(right){
         lCUpper.style.transition = 'left var(--slide) ease'

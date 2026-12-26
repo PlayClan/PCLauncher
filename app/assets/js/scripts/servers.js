@@ -1,0 +1,390 @@
+/**
+ * The server list behind the button under the seal, and Quick join.
+ *
+ * What the list says is untrusted and this window has Node access, so it is only ever set as text.
+ */
+const ServerBrowser = require('./assets/js/serverbrowser')
+
+const loggerServers = LoggerUtil.getLogger('ServerBrowser')
+const serversList = document.getElementById('serversList')
+const serversSummary = document.getElementById('serversSummary')
+const playerTotal = document.getElementById('player_total')
+// The list is asked for again once it is this old, on opening and while the panel stays open.
+const SERVERS_FRESH_MS = 60000
+// With the list closed only the total on the bottom bar uses it, which may be older.
+const TOTAL_FRESH_MS = 300000
+let loading = null
+// The site's front page starts with fifteen too.
+const SERVERS_AT_FIRST = 15
+let allServersShown = false
+let frontPage = null
+let checkedAt = 0
+// A refresh redraws only what changed, so whatever is open, scrolled or loaded stays as it was.
+const rowsById = new Map()
+const sectionsByName = new Map()
+let topSection
+
+const serverText = (key, placeHolders) => Lang.queryJS(`servers.${key}`, placeHolders)
+
+async function showServers(){
+    if(!frontPage || Date.now() - checkedAt >= SERVERS_FRESH_MS){
+        if(!frontPage) serversList.replaceChildren(...skeletonRows(6))
+        await loadFrontPage()
+        // An older list is better than none.
+        if(!frontPage){
+            serversList.replaceChildren(el('div', { className: 'serversMessage' },
+                el('p', { textContent: serverText('error') }),
+                modButton(serverText('retry'), showServers)))
+            return
+        }
+    }
+    renderServers(await installedVersions())
+}
+
+const totalPlayers = servers => servers.reduce((sum, server) => sum + server.players, 0)
+
+/** Asks the site once however many are waiting, and puts the new total on the bottom bar. */
+function loadFrontPage(){
+    // Set before the answer, so a failing or slow site is not asked again at once.
+    checkedAt = Date.now()
+    loading ??= ServerBrowser.fetchFrontPage(userAgent)
+        .then(page => {
+            frontPage = page
+            playerTotal.textContent = totalPlayers(page.servers)
+            playerTotal.parentElement.title = serverText('playersSource')
+        })
+        .catch(err => loggerServers.warn('Could not load the server list', err))
+        .finally(() => loading = null)
+    return loading
+}
+
+// While the window can be seen, the open list and the bottom bar's total keep themselves current.
+setInterval(() => {
+    if(FEATURES.events || document.hidden) return
+    const age = Date.now() - checkedAt
+    if(eventsActive){
+        if(age >= SERVERS_FRESH_MS) showServers()
+    } else if(age >= TOTAL_FRESH_MS){
+        loadFrontPage()
+    }
+}, 5000)
+if(!FEATURES.events) loadFrontPage()
+
+async function installedVersions(){
+    const distro = await DistroAPI.getDistribution()
+    return {
+        distro,
+        versions: distro.servers.map(serv => serv.rawServer.minecraftVersion),
+        selected: distro.getServerById(ConfigManager.getSelectedServer())?.rawServer.minecraftVersion
+    }
+}
+
+function renderServers({ versions, selected }){
+    const { servers, featured, highlights, slots } = frontPage
+    const join = server => ({ server, selected, version: ServerBrowser.pickVersion(server, versions) })
+    const listed = new Map(servers.map(server => [server.id, server]))
+
+    serversSummary.textContent = serverText('summary', {
+        players: totalPlayers(servers),
+        servers: servers.length
+    })
+
+    // An event or a highlight can only be joined through its server's entry in the list.
+    const events = featured.filter(event => listed.has(event.serverId))
+        .map(event => ({ event, joining: join(listed.get(event.serverId)) }))
+    const picks = highlights.map(highlight => ({ highlight, joining: join(listed.get(highlight.id) ?? highlight) }))
+    keepChildren(serversList, [
+        events.length && changedSection('events', events.map(({ event, joining }) => [event, joinKey(joining)]), () =>
+            serverSection(serverText('featured'), 'serverEvents', events.map(({ event, joining }) => eventCard(event, joining)))),
+        picks.length && changedSection('highlights', [slots, picks.map(({ highlight, joining }) => [highlight, joinKey(joining)])], () =>
+            serverSection(`${serverText('highlights')} ${picks.length}/${slots}`, 'serverHighlights',
+                picks.map(({ highlight, joining }) => highlightCard(highlight, joining)))),
+        servers.length
+            ? topServers(servers, join)
+            : el('p', { className: 'serversMessage', textContent: serverText('empty') })
+    ].filter(Boolean))
+}
+
+/** Makes these the element's children, without touching the ones already in place. */
+function keepChildren(parent, children){
+    children.forEach((child, index) => {
+        const there = parent.children[index] ?? null
+        if(there === child) return
+        // Moving, unlike inserting again, keeps the focus and how far a box is scrolled.
+        if(child.parentNode === parent) parent.moveBefore(child, there)
+        else parent.insertBefore(child, there)
+    })
+    while(parent.children.length > children.length) parent.lastElementChild.remove()
+}
+
+/** Calls `draw` only when what it draws from differs from the last time. */
+function redrawer(){
+    const drawn = {}
+    return (part, from, draw) => {
+        const key = JSON.stringify(from)
+        if(drawn[part] === key) return
+        drawn[part] = key
+        draw()
+    }
+}
+
+/** Everything a join button and its dialog are made from. */
+const joinKey = ({ server, version, selected }) => [server.host, server.port, server.name, server.version, version, selected]
+
+function changedSection(name, from, draw){
+    const key = JSON.stringify(from)
+    if(sectionsByName.get(name)?.key !== key) sectionsByName.set(name, { key, element: draw() })
+    return sectionsByName.get(name).element
+}
+
+/** The best ranked servers, and the rest when asked for. */
+function topServers(servers, join){
+    if(!topSection){
+        const element = serverSection(serverText('all'), 'serverRows', [])
+        const more = modButton('', async () => {
+            allServersShown = true
+            renderServers(await installedVersions())
+        })
+        more.classList.add('serversMore')
+        topSection = { element, rows: element.lastElementChild, more }
+    }
+    const { element, rows, more } = topSection
+    const shown = allServersShown ? servers : servers.slice(0, SERVERS_AT_FIRST)
+    keepChildren(rows, shown.map((server, index) => {
+        if(!rowsById.has(server.id)) rowsById.set(server.id, serverRow())
+        const row = rowsById.get(server.id)
+        row.update(join(server), index + 1)
+        return row.element
+    }))
+    if(shown.length < servers.length){
+        more.textContent = serverText('showAll', { count: servers.length })
+        keepChildren(element, [...[...element.children].filter(child => child !== more), more])
+    } else {
+        more.remove()
+    }
+    return element
+}
+
+function serverSection(title, className, cards){
+    return el('section', {},
+        el('h3', { className: 'serversHeading', textContent: title }),
+        el('div', { className }, ...cards))
+}
+
+/** A banner from the site, which takes no room if it cannot be loaded. */
+function serverBanner(url){
+    if(!url) return null
+    const img = el('img', { className: 'serverBanner', src: url, alt: '', loading: 'lazy', draggable: false })
+    img.onerror = () => img.remove()
+    return img
+}
+
+const serverAddress = server => server.port === 25565 ? server.host : `${server.host}:${server.port}`
+
+/** The join button. The version is only named when it is not the selected one. */
+function joinColumn({ server, version, selected }){
+    const note = !version ? serverText('noMatch') : version !== selected && serverText('with', { version })
+    return el('div', { className: 'serverJoin' }, ...[
+        modButton(serverText('join'), () => quickJoin(server, version)),
+        note && el('span', { className: 'modSub', textContent: note })
+    ].filter(Boolean))
+}
+
+/** "Dec 19 – Jan 17" from the site's "2026-12-19 11:00:00". */
+function eventDates({ start, end }){
+    const locale = ConfigManager.getLanguage().replace('_', '-')
+    const day = value => {
+        const date = new Date(value.replace(' ', 'T'))
+        return Number.isNaN(date.getTime()) ? '' : date.toLocaleDateString(locale, { month: 'short', day: 'numeric' })
+    }
+    const from = day(start), to = day(end)
+    return to && to !== from ? `${from} – ${to}` : from
+}
+
+function eventCard(event, joining){
+    return el('article', { className: 'serverEvent', title: event.description },
+        serverBanner(event.banner),
+        el('div', { className: 'serverEventBody' },
+            el('div', { className: 'modMain' },
+                el('span', { className: 'serverName', textContent: event.title }),
+                el('span', { className: 'modSub', textContent: `${event.serverName} · ${eventDates(event)}` })),
+            joinColumn(joining)))
+}
+
+function highlightCard(server, joining){
+    return el('article', { className: 'serverHighlight' },
+        modIcon(server.icon, server.name),
+        el('div', { className: 'modMain' },
+            el('span', { className: 'modName', textContent: server.name, title: server.name }),
+            el('span', { className: 'modSub', textContent: `${serverText('players', { players: server.players, max: server.maxPlayers })} · ${serverText('until', { time: server.until.slice(11, 16) })}` })),
+        joinColumn(joining))
+}
+
+/** One line per server. Everything else opens under it. */
+function serverRow(){
+    let server
+    const redraw = redrawer()
+    const rank = el('span', { className: 'serverRank' })
+    let icon = el('span')
+    const title = el('div', { className: 'serverTitle' })
+    const meta = el('span')
+    const ad = el('div', { className: 'serverAd' })
+    let join = el('div')
+    const chevron = el('button', { className: 'serverChevron', ariaLabel: serverText('details'), title: serverText('details') })
+    chevron.setAttribute('aria-expanded', 'false')
+    const head = el('div', { className: 'serverRowTop' },
+        rank, icon, el('div', { className: 'modMain' }, title, meta), ad, join, chevron)
+
+    const summary = el('div')
+    const details = el('div', { className: 'serverDetails', hidden: true }, summary, el('div'))
+    const element = el('article', { className: 'serverRow' }, head, details)
+    // Player counts are not in the summary, so they alone do not redraw it.
+    const drawSummary = () => redraw('summary', { ...server, players: 0, maxPlayers: 0 },
+        () => summary.replaceChildren(...serverSummary(server)))
+
+    // The whole line opens the server, except where it has its own button.
+    head.onclick = e => {
+        if(e.target !== chevron && e.target.closest('button')) return
+        drawSummary()
+        toggleDetails(server, element, details, chevron)
+    }
+
+    const update = (joining, place) => {
+        server = joining.server
+        rank.textContent = place
+        redraw('icon', [server.icon, server.name], () => {
+            const next = modIcon(server.icon, server.name)
+            icon.replaceWith(next)
+            icon = next
+        })
+        redraw('title', [server.name, server.event], () => title.replaceChildren(...[
+            el('span', { className: 'serverName', textContent: server.name, title: server.name }),
+            server.event && el('span', { className: 'serverBadge', textContent: serverText('eventBadge'), title: server.event.title })
+        ].filter(Boolean)))
+        const players = server.online
+            ? serverText('players', { players: server.players, max: server.maxPlayers })
+            : serverText('offline')
+        meta.className = `serverMeta${server.online ? '' : ' serverDown'}`
+        meta.textContent = [players, server.modes.slice(0, 2).join(', '), server.rating && `\u2605 ${server.rating.toFixed(1)}`].filter(Boolean).join('  \u00b7  ')
+        redraw('ad', server.banner, () => ad.replaceChildren(...[serverBanner(server.banner)].filter(Boolean)))
+        redraw('join', joinKey(joining), () => {
+            const next = joinColumn(joining)
+            join.replaceWith(next)
+            join = next
+        })
+        element.toggleAttribute('offline', !server.online)
+        if(!details.hidden) drawSummary()
+    }
+    return { element, update }
+}
+
+/** What the list already says about a server, shown when its line is opened. */
+function serverSummary(server){
+    const facts = [
+        `♥ ${server.votes} ${serverText('votes')}`,
+        server.rating && `★ ${server.rating.toFixed(1)} (${server.reviews} ${serverText('reviews')})`,
+        server.uptime && serverText('uptime', { uptime: server.uptime })
+    ].filter(Boolean)
+    const tags = [
+        server.version,
+        server.engine && !server.version.toLowerCase().includes(server.engine.toLowerCase()) && server.engine,
+        ...server.modes,
+        server.original && serverText('original'),
+        server.modded && serverText('modded'),
+        server.crossplay && 'Crossplay',
+        server.bedrock && 'Bedrock'
+    ].filter(Boolean)
+    return [
+        serverBanner(server.banner),
+        el('div', { className: 'serverFacts' },
+            el('span', { className: 'serverAddress', textContent: serverAddress(server) }),
+            ...facts.map(textContent => el('span', { textContent }))),
+        el('div', { className: 'serverTags' }, ...tags.map(textContent => el('span', { textContent }))),
+        server.event && el('div', { className: 'serverCardEvent' },
+            el('strong', { textContent: server.event.title }),
+            el('span', { textContent: eventDates(server.event) }),
+            el('p', { textContent: server.event.description }))
+    ].filter(Boolean)
+}
+
+/** The description as plain text. A parsed document runs no script and loads no picture. */
+function plainText(html){
+    const marked = html.replace(/<br\s*\/?>|<\/(p|li|h\d|div)>/gi, '$&\n')
+    const { body } = new DOMParser().parseFromString(marked, 'text/html')
+    body.querySelectorAll('script, style').forEach(node => node.remove())
+    return body.textContent.replace(/\n\s*\n\s*/g, '\n\n').trim()
+}
+
+async function toggleDetails(server, row, box, button){
+    box.hidden = !box.hidden
+    button.setAttribute('aria-expanded', String(!box.hidden))
+    row.classList.toggle('open', !box.hidden)
+    if(box.hidden || box.dataset.loaded) return
+    const page = box.lastElementChild
+    page.replaceChildren(el('span', { className: 'modLine modLoading' }))
+    try {
+        const info = await ServerBrowser.fetchDetails(userAgent, server.id)
+        const link = (href, label) => href && el('a', { href, textContent: label })
+        page.replaceChildren(...[
+            el('p', { className: 'serverDescription', textContent: plainText(info.description) || serverText('noDescription') }),
+            el('div', { className: 'serverFacts' }, ...[
+                info.record > 0 && el('span', { textContent: serverText('record', { count: info.record }) }),
+                info.since && el('span', { textContent: serverText('since', { date: info.since }) }),
+                link(info.website, serverText('website')),
+                link(info.discord, 'Discord')
+            ].filter(Boolean))
+        ])
+        box.dataset.loaded = 'true'
+    } catch(err) {
+        loggerServers.warn('Could not load the server details', err)
+        // Opening it again asks again.
+        page.replaceChildren(el('p', { textContent: serverText('detailsError') }))
+    }
+}
+
+/** Whether a launch is being prepared, when a second one must not start. */
+function launchBusy(){
+    return launch_details.style.display === 'flex'
+        || (document.getElementById('launch_button').disabled && ConfigManager.getSelectedServer() != null)
+}
+
+/** Says which server and which Minecraft version before anything starts. */
+async function quickJoin(server, version){
+    if(launchBusy()) return
+    const { distro, versions, selected } = await installedVersions()
+    // With no version that matches the server, the newest is offered and the player decides.
+    const wanted = version ?? ServerBrowser.newest(versions)
+
+    const join = () => {
+        const target = wanted === selected
+            ? distro.getServerById(ConfigManager.getSelectedServer())
+            : distro.servers.find(serv => serv.rawServer.minecraftVersion === wanted)
+        const serv = target ?? distro.getMainServer()
+        if(serv.rawServer.id !== ConfigManager.getSelectedServer()) updateSelectedServer(serv)
+        // Back to the landing screen, where the launch shows its progress.
+        if(eventsActive) document.getElementById('eventsButton').click()
+        requestLaunch({ hostname: server.host, port: server.port })
+    }
+
+    setOverlayContent(
+        serverText(version ? 'confirmTitle' : 'mismatchTitle'),
+        serverText(version ? 'confirm' : 'mismatch'),
+        serverText(version ? 'confirmJoin' : 'joinAnyway'),
+        serverText('cancel'))
+    setOverlayExtras({
+        tone: version ? 'info' : 'warning',
+        items: [
+            [serverText('server'), server.name],
+            !version && [serverText('serverVersion'), server.version],
+            [serverText('gameVersion'), wanted]
+        ].filter(Boolean)
+    })
+    setOverlayHandler(() => {
+        toggleOverlay(false, false)
+        join()
+    })
+    setDismissHandler(() => {
+        toggleOverlay(false, false)
+    })
+    toggleOverlay(true, true)
+}

@@ -3971,11 +3971,19 @@ input:checked + .toggleSwitchSlider:before {
 }
 
 /* Shortcuts in the bottom left corner, shown while the server status is off. */
+#landingShortcuts .bot_label {
+    font-size: 11px;
+}
+#landingShortcuts #player_total {
+    font-size: 12px;
+    color: #c4c4c4;
+}
 #landingShortcuts {
     display: none;
 }
 [data-off~="serverStatus"] #landingShortcuts {
     display: flex;
+    align-items: center;
 }
 /* The row is wider than its column at the smallest window: start near the edge and stay above the middle column. */
 [data-off~="serverStatus"] #landingContainer > #lower > #left {
@@ -4011,8 +4019,24 @@ input:checked + .toggleSwitchSlider:before {
     text-shadow: none;
 }
 
-/* Span which displays the player count of the selected server. */
-#player_count {
+/* The player total in place of the server status, in the same style. */
+#landingPlayers {
+    display: flex;
+    align-items: center;
+    padding-left: 6px;
+    white-space: nowrap;
+}
+/* The bottom bar's divider, with more room around it to set the total apart from the links. */
+.landingDivider {
+    width: 2px;
+    height: 25px;
+    margin: 0px 16px;
+    background: rgba(107, 105, 105, 0.7);
+}
+
+/* Span which displays the player count of the selected server, or of all of them. */
+#player_count,
+#player_total {
     color: #949494;
     font-size: 11px;
     font-weight: 900;
@@ -5245,6 +5269,299 @@ input:checked + .toggleSwitchSlider:before {
 #eventRefresh:hover, #eventRefresh:active {
     filter: drop-shadow(0px 0px 20px #fff);
 }
+
+/* The server list shares the events panel. The button that closes it sits 35vh less the edge
+   in from the right (see slideEvents), so the room kept for it follows the window's height. */
+#serversContent {
+    padding: 24px calc(35vh - var(--edge) + 28px) 32px 24px;
+}
+#serversHeader,
+#serversList {
+    max-width: 860px;
+}
+#serversHeader h2 {
+    margin: 0;
+    font-size: 26px;
+}
+#serversSource {
+    margin: 4px 0 0;
+    font-size: 12px;
+    color: #c4c4c4;
+}
+#serversSource a {
+    color: white;
+    font-family: 'Avenir Medium';
+}
+#serversSummary:not(:empty)::before {
+    content: '·';
+    margin: 0 8px;
+}
+#serversList {
+    transition: opacity 0.25s ease;
+}
+#serversList[inert] {
+    opacity: 0.5;
+}
+.serversMessage {
+    text-align: center;
+}
+.serversHeading {
+    font-size: 11px;
+    font-weight: 900;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    color: #d8d8d8;
+    margin: 26px 0 10px;
+    text-shadow: 0px 0px 20px black;
+}
+.serverEvents,
+.serverHighlights {
+    display: grid;
+    gap: 10px;
+}
+.serverEvents {
+    grid-template-columns: repeat(auto-fill, minmax(360px, 1fr));
+}
+.serverHighlights {
+    grid-template-columns: repeat(auto-fill, minmax(360px, 1fr));
+}
+.serverEvent,
+.serverHighlight,
+.serverRow {
+    background: rgba(0, 0, 0, 0.45);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    border-radius: 6px;
+    min-width: 0;
+}
+.serverEvent {
+    overflow: hidden;
+}
+.serverEvent .serverBanner {
+    width: 100%;
+    border-radius: 0;
+}
+.serverEventBody,
+.serverHighlight {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 9px 12px;
+}
+.serverName {
+    font-family: 'Avenir Medium';
+    font-size: 14px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.serverRows {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+.serverRow {
+    transition: background 0.2s ease, border-color 0.2s ease;
+}
+.serverRow:hover,
+.serverRow.open {
+    background: rgba(0, 0, 0, 0.6);
+    border-color: rgba(255, 255, 255, 0.3);
+}
+.serverRow[offline] .modIcon {
+    filter: grayscale(100%);
+}
+.serverRowTop {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 9px 10px;
+    cursor: pointer;
+}
+.serverRank {
+    width: 20px;
+    flex-shrink: 0;
+    text-align: center;
+    color: #8c8c8c;
+    font-size: 12px;
+    font-weight: 900;
+}
+.serverRow .modIcon {
+    width: 40px;
+    height: 40px;
+}
+.serverTitle {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+}
+.serverBadge {
+    flex-shrink: 0;
+    font-size: 9px;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+    padding: 0 6px;
+    border-radius: 3px;
+    background: rgba(240, 185, 90, 0.2);
+    color: #f0c46a;
+}
+.serverMeta {
+    font-size: 11px;
+    color: #b0b0b0;
+    white-space: pre;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.serverMeta::before {
+    content: '';
+    display: inline-block;
+    width: 6px;
+    height: 6px;
+    margin-right: 6px;
+    border-radius: 50%;
+    background: #62c554;
+    vertical-align: 1px;
+}
+.serverDown::before {
+    background: #d9534f;
+}
+.serverRow .modMain {
+    min-width: 220px;
+}
+/* The server's own banner, at half size, in the same place on every line. It gives way before
+   the name does. */
+.serverAd {
+    flex: 0 1 234px;
+    min-width: 0;
+}
+.serverAd .serverBanner {
+    width: 100%;
+}
+/* With nothing to show there, or with the banner in the opened details, the name gets the room. */
+.serverAd:empty,
+.serverRow.open .serverAd {
+    display: none;
+}
+.serverJoin {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 2px;
+    flex-shrink: 0;
+    width: 96px;
+}
+.serverChevron {
+    flex-shrink: 0;
+    width: 26px;
+    height: 26px;
+    background: none;
+    border: none;
+    color: #c4c4c4;
+    cursor: pointer;
+    border-radius: 3px;
+}
+.serverChevron::before {
+    content: '';
+    display: block;
+    width: 7px;
+    height: 7px;
+    margin: -3px auto 0;
+    border: solid currentColor;
+    border-width: 0 2px 2px 0;
+    transform: rotate(45deg);
+    transition: transform 0.2s ease;
+}
+.serverRow.open .serverChevron::before {
+    transform: translateY(4px) rotate(225deg);
+}
+.serverChevron:hover,
+.serverChevron:focus-visible {
+    background: rgba(255, 255, 255, 0.15);
+    color: white;
+}
+.serverBanner {
+    display: block;
+    max-width: 100%;
+    height: auto;
+    aspect-ratio: 468 / 60;
+    object-fit: cover;
+    border-radius: 3px;
+}
+.serversMore {
+    display: block;
+    margin: 12px auto 0;
+}
+.serverDetails {
+    margin: 0 14px 0 94px;
+    padding: 12px 0 14px;
+    border-top: 1px solid rgba(255, 255, 255, 0.12);
+    font-size: 12px;
+}
+.serverDetails .serverBanner {
+    width: 468px;
+    margin-bottom: 10px;
+}
+.serverFacts,
+.serverTags {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+}
+.serverFacts {
+    gap: 4px 16px;
+    color: #b5b5b5;
+}
+.serverFacts a {
+    color: white;
+}
+.serverAddress {
+    color: white;
+    user-select: text;
+}
+.serverTags {
+    gap: 5px;
+    margin: 8px 0;
+}
+.serverTags span {
+    font-size: 10px;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    padding: 1px 7px;
+    border-radius: 3px;
+    background: rgba(255, 255, 255, 0.1);
+}
+.serverCardEvent {
+    margin: 10px 0;
+    padding: 8px 10px;
+    border-radius: 4px;
+    background: rgba(240, 185, 90, 0.12);
+    color: #f0d39a;
+}
+.serverCardEvent span {
+    margin-left: 10px;
+    color: #c9ae78;
+}
+.serverCardEvent p {
+    margin: 4px 0 0;
+    color: #d5d5d5;
+    line-height: 1.45;
+}
+.serverDescription {
+    margin: 10px 0;
+    max-height: 160px;
+    overflow-y: auto;
+    white-space: pre-line;
+    line-height: 1.55;
+    color: #d5d5d5;
+    user-select: text;
+}
+.serverDescription::-webkit-scrollbar {
+    width: 2px;
+}
+.serverDescription::-webkit-scrollbar-thumb {
+    background: rgba(255, 255, 255, 0.4);
+}
+
 /* Update Available Overlay Styles */
 #updateAvailableOverlay {
     position: absolute;
@@ -5310,7 +5627,10 @@ input:checked + .toggleSwitchSlider:before {
 [data-off~="playClanLogin"] #loginOptionPlayClan,
 [data-off~="playClanLogin"] .settingsAuthAccountTypeContainer:has(#settingsAddPlayClanAccount),
 [data-off~="shop"] #shopButton,
-[data-off~="events"] #eventsButtonContainer,
+[data-off~="events"] .whenEvents,
+[data-off~="events"] #eventsContent,
+:root:not([data-off~="events"]) .whenServers,
+:root:not([data-off~="events"]) #serversContent,
 [data-off~="serverStatus"] #server_status_wrapper,
 [data-off~="serverStatus"] #lower #left .bot_divider,
 [data-off~="serverStatus"] #mojangStatusWrapper,

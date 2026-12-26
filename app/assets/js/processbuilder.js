@@ -27,7 +27,8 @@ const logger = LoggerUtil.getLogger('ProcessBuilder')
 
 class ProcessBuilder {
 
-    constructor(distroServer, vanillaManifest, modManifest, authUser, launcherVersion){
+    constructor(distroServer, vanillaManifest, modManifest, authUser, launcherVersion, join = null){
+        this.join = join
         this.gameDir = path.join(ConfigManager.getInstanceDirectory(), distroServer.rawServer.id)
         this.commonDir = ConfigManager.getCommonDirectory()
         this.server = distroServer
@@ -352,15 +353,18 @@ class ProcessBuilder {
     }
 
     _processAutoConnectArg(args){
-        if(FEATURES.serverConnect && ConfigManager.getAutoConnect() && this.server.rawServer.autoconnect){
+        // A server picked from the list wins over the distribution's own.
+        const auto = FEATURES.serverConnect && ConfigManager.getAutoConnect() && this.server.rawServer.autoconnect
+        const target = this.join ?? (auto ? this.server : null)
+        if(target){
             if(mcVersionAtLeast('1.20', this.server.rawServer.minecraftVersion)){
                 args.push('--quickPlayMultiplayer')
-                args.push(`${this.server.hostname}:${this.server.port}`)
+                args.push(`${target.hostname}:${target.port}`)
             } else {
                 args.push('--server')
-                args.push(this.server.hostname)
+                args.push(target.hostname)
                 args.push('--port')
-                args.push(this.server.port)
+                args.push(target.port)
             }
         }
     }

@@ -17,7 +17,7 @@
                 <div id="eventsButtonContainer" style="transition: top var(--slide) ease 0s; left: 0px;">
                     <button id="eventsButton">
                         <div id="eventsButtonAlert" style="display: none;"></div>
-                        <span id="eventsButtonText"><span data-lang='landing.eventsButton'></span></span>
+                        <span id="eventsButtonText"><span class="whenEvents" data-lang='landing.eventsButton'></span><span class="whenServers" data-lang='landing.serversButton'></span></span>
                         <svg id="eventsButtonSVG" viewBox="0 0 24.87 13.97" style="transform: rotate(90deg);">
                             <defs>
                                 <style>.arrowLine{fill:none;stroke:#FFF;stroke-width:2px;}</style>
@@ -125,8 +125,12 @@
                 <div id="content">
                     <!-- Fills this corner while the server status is switched off. -->
                     <div id="landingShortcuts">
-                        <button class="landingShortcut bot_label" data-folder=""><span data-lang='settings.minecraft.openGameFolder'></span></button>
-                        <button class="landingShortcut bot_label" data-folder="screenshots"><span data-lang='settings.minecraft.openScreenshots'></span></button>
+                        <!-- Everyone online on the servers mc-szerverek.hu lists, filled in by servers.js. -->
+                        <div id="landingPlayers">
+                            <span class="bot_label" data-lang='landing.players'></span>
+                            <span id="player_total">&ndash;</span>
+                        </div>
+                        <div class="landingDivider"></div>
                         <button class="landingShortcut bot_label" data-tab="settingsNavMods"><span data-lang='settings.navbar.mods'></span></button>
                         <button class="landingShortcut bot_label" data-tab="settingsNavPacks"><span data-lang='settings.navbar.packs'></span></button>
                     </div>
@@ -260,6 +264,17 @@
         <div id="eventsContent">
             <!-- Events content will be dynamically loaded here -->
         </div>
+        <div id="serversContent">
+            <div id="serversHeader">
+                <h2 data-lang='landing.serversButton'></h2>
+                <p id="serversSource">
+                    <span data-lang='landing.serversSource'></span> <a href="https://mc-szerverek.hu">mc-szerverek.hu</a>
+                    <span id="serversSummary"></span>
+                </p>
+            </div>
+            <div id="serversList"></div>
+        </div>
     </div>
     <script src="./assets/js/scripts/landing.js"></script>
+    <script src="./assets/js/scripts/servers.js"></script>
 </div>
