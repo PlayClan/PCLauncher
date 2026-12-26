@@ -367,6 +367,14 @@ async function packFiles(dir){
     await install('shader', serve(zipped('v3', 'Pack_2.zip')), { shipped, replaces: 'Pack.zip' })
     assert.strictEqual(read('shaderpacks/Pack.zip'), 'shipped')
     assert.strictEqual(read('config/iris.properties'), 'shaderPack=Pack_2.zip\n')
+
+    // Going back to a version whose file is still here downloads nothing.
+    assert.strictEqual(await install('shader', {}, { shipped, replaces: 'Pack_2.zip', existing: 'Pack.zip' }), 'Pack.zip')
+    assert.strictEqual(read('config/iris.properties'), 'shaderPack=Pack.zip\n')
+    assert.ok(!fs.existsSync(at('shaderpacks/Pack_2.zip')))
+    assert.deepStrictEqual(trashed.splice(0), ['Pack_2.zip'])
+    fs.outputFileSync(at('shaderpacks/Pack_2.zip'), 'v3')
+    fs.outputFileSync(at('config/iris.properties'), 'shaderPack=Pack_2.zip\n')
     assert.deepStrictEqual(trashed, [])
 
     // Never written over, not even before the first start has downloaded it.

@@ -74,12 +74,13 @@ function repoint(instanceDir, kind, from, to){
 /**
  * Download one version of a pack into its folder. With `replaces`, the new file takes
  * over from that one: the game is pointed at it and the old file goes to the trash,
- * unless the distribution would only download it again.
+ * unless the distribution would only download it again. With `existing`, a file already
+ * in the folder is that version and nothing is downloaded.
  *
- * @param {{shipped: Set<string>, replaces?: string, trash: (file: string) => Promise<boolean>}} options
+ * @param {{shipped: Set<string>, replaces?: string, existing?: string, trash: (file: string) => Promise<boolean>}} options
  * @returns {Promise<string>} The name the pack was saved under.
  */
-async function install(client, instanceDir, kind, version, { shipped, replaces = null, trash }){
+async function install(client, instanceDir, kind, version, { shipped, replaces = null, existing = null, trash }){
     const { folder } = PACK_KINDS[kind]
     const dir = path.join(instanceDir, folder)
     const staging = path.join(instanceDir, STAGING)
@@ -89,12 +90,15 @@ async function install(client, instanceDir, kind, version, { shipped, replaces =
     }
     await fs.emptyDir(staging)
     try {
-        const staged = await client.download(primaryFile(version), staging, 'zip')
-        // The pack's own names are taken even before the first start has downloaded them.
-        const name = freeName(n => (n !== replaces || keep) && (shipped.has(`${folder}/${n}`) || fs.existsSync(path.join(dir, n))),
-            path.basename(staged), version.version_number)
-        if(name === replaces) await remove(name)
-        await fs.move(staged, path.join(dir, name))
+        let name = existing
+        if(name == null){
+            const staged = await client.download(primaryFile(version), staging, 'zip')
+            // The pack's own names are taken even before the first start has downloaded them.
+            name = freeName(n => (n !== replaces || keep) && (shipped.has(`${folder}/${n}`) || fs.existsSync(path.join(dir, n))),
+                path.basename(staged), version.version_number)
+            if(name === replaces) await remove(name)
+            await fs.move(staged, path.join(dir, name))
+        }
         if(replaces != null && name !== replaces){
             // Iris keeps a shader's settings beside it.
             const settings = path.join(dir, `${replaces}.txt`)

@@ -45,6 +45,17 @@ Modrinth's dependency list is not enough. The newest `sodium` lists no dependenc
 
 The launcher runs the same check when the player presses **Play**. It offers to revert an update, turn a mod on or off, or download a missing library. The player can also start without changes, or cancel. A jar the launcher cannot read is left out of the check and never blocks a launch.
 
+## Picking a version
+
+The player can pick any version Modrinth marks for this game version, older ones included.
+
+- An installed mod or pack shows its version as a button. A search result has **Versions** beside **Install**.
+- The list also shows the installed version, and for a shader or texture pack the distribution's version, when Modrinth does not mark it for this game version.
+- **Install** and **Update** still take the newest version that fits.
+- A picked mod version that clashes with another mod goes in only if the player confirms. The check before launch runs as before.
+- Picking the pack's own version of a mod removes the override. Picking a pack file that is still on disk downloads nothing.
+- A picked older version is not pinned. **Update all** moves it to the newest again.
+
 ## A newer Fabric Loader
 
 A pack ships one loader version, and newer mods can ask for a newer one. When an update is held back for that reason, the Mods tab offers the newest stable loader from `meta.fabricmc.net`.

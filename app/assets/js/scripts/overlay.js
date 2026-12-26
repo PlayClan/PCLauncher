@@ -154,8 +154,10 @@ function setOverlayContent(title, description, acknowledge, dismiss = Lang.query
  * @param {string} [extras.detail] Technical text, such as an error.
  * @param {string} [extras.option] Label of a tick box, read with isOverlayOptionTicked.
  * @param {boolean} [extras.busy] Work is running. Shows a moving bar and takes the buttons away.
+ * @param {{value: string, label: string, detail?: string}[]} [extras.choices] One is picked, read with overlayChoice.
+ * @param {string} [extras.chosen] The value picked to begin with.
  */
-function setOverlayExtras({ tone = 'info', items = [], detail = '', option = '', busy = false } = {}){
+function setOverlayExtras({ tone = 'info', items = [], detail = '', option = '', busy = false, choices = [], chosen = '' } = {}){
     const dialog = document.getElementById('overlayContent')
     dialog.dataset.tone = tone
     dialog.toggleAttribute('data-busy', busy)
@@ -164,6 +166,17 @@ function setOverlayExtras({ tone = 'info', items = [], detail = '', option = '',
     const cell = (tag, text) => Object.assign(document.createElement(tag), { textContent: text })
     list.replaceChildren(...items.flatMap(([label, value]) => [cell('dt', label), cell('dd', value)]))
     list.hidden = items.length === 0
+
+    const picks = document.getElementById('overlayChoices')
+    picks.replaceChildren(...choices.map(choice => {
+        const radio = Object.assign(document.createElement('input'), { type: 'radio', name: 'overlayChoice', value: choice.value, checked: choice.value === chosen })
+        const text = document.createElement('span')
+        text.append(cell('b', choice.label), cell('small', choice.detail ?? ''))
+        const row = document.createElement('label')
+        row.append(radio, text)
+        return row
+    }))
+    picks.hidden = choices.length === 0
 
     const detailBox = document.getElementById('overlayDetail')
     detailBox.textContent = detail
@@ -179,6 +192,10 @@ function setOverlayExtras({ tone = 'info', items = [], detail = '', option = '',
         setOverlayHandler(() => {})
         setDismissHandler(() => {})
     }
+}
+
+function overlayChoice(){
+    return document.querySelector('#overlayChoices input:checked')?.value
 }
 
 function isOverlayOptionTicked(){

@@ -155,18 +155,18 @@ function packRow(item, selected){
     const name = item.cached?.title ?? item.name
     const loading = !item.cached && !item.art && ((packView.checking && item.isFile) || Boolean(packView.waiting?.has(item.cacheId)))
     const version = item.current?.version_number
+    const step = rowSteps.get(item.path)
     const source = modText(item.shipped ? 'sourcePack' : 'sourceAdded')
     const about = [
         modIcon(item.cached?.icon ?? item.art, name, loading),
         el('div', { className: 'modMain' },
             el('span', { className: 'modName', textContent: name }),
             el('span', { className: 'modSub' },
-                version,
+                version && (step ? version : versionButton(version, button => choosePackVersion(item, button))),
                 item.update && el('span', { className: 'modNewer', textContent: ` → ${item.update.version_number}` }),
                 `${version ? ' · ' : ''}${source}`),
             item.description && el('span', { className: 'modSub', textContent: item.description }))
     ]
-    const step = rowSteps.get(item.path)
     const actions = step ? [stepLabel(step)] : [
         item.update && modButton(modText('update'), () => updatePacks([item.key])),
         // The pack's own files would only be downloaded again.
@@ -263,6 +263,30 @@ async function runPackTask(task){
     }
 }
 
+async function choosePackVersion(item, button){
+    const { ctx, items } = packView
+    // Marks the versions the distribution brings.
+    const shipped = await Promise.all(items.filter(i => i.kind === item.kind && i.shipped && i.isFile).map(i => sha1Of(i.path)))
+    const name = item.cached?.title ?? item.name
+    const here = items.filter(i => i === item || (i.shipped && i.current?.project_id === item.current.project_id)).map(i => i.current)
+    const version = await pickVersion(button, { name, project: item.current.project_id,
+        loader: PackStore.PACK_KINDS[item.kind].loader, gameVersion: ctx.gameVersion, installed: item.current.id, shipped, here })
+    if(!version || version.id === item.current.id) return
+    // Going back to a version that is still here needs no download.
+    const existing = items.find(i => i.kind === item.kind && i.current?.id === version.id)?.file
+    runPackTask(async () => {
+        rowSteps.set(item.path, 'downloading')
+        packLine = modText('downloading', { n: 1, total: 1, name })
+        renderPacks()
+        try {
+            await PackStore.install(modrinth, ctx.instanceDir, item.kind, version, { shipped: ctx.shipped, replaces: item.file, existing, trash: trashFile })
+        } finally {
+            rowSteps.clear()
+            packLine = ''
+        }
+    })
+}
+
 function updatePacks(keys){
     return runPackTask(async () => {
         // Read once: switching versions meanwhile must not swap the list underneath.
@@ -305,11 +329,10 @@ async function packNeeds(ctx, version){
     return projects.map(p => [p.title, ''])
 }
 
-function installPack(hit){
-    const kind = packKind
+function installPack(hit, picked, kind = packKind){
     return runPackTask(async () => {
         const { ctx } = packView
-        const version = Modrinth.preferredVersion(await modrinth.projectVersions(hit.project_id, PackStore.PACK_KINDS[kind].loader, ctx.gameVersion))
+        const version = picked ?? Modrinth.preferredVersion(await modrinth.projectVersions(hit.project_id, PackStore.PACK_KINDS[kind].loader, ctx.gameVersion))
         if(!version) return modDialog(modText('errorTitle'), packText('noVersion'))
         await PackStore.install(modrinth, ctx.instanceDir, kind, version, { shipped: ctx.shipped, trash: trashFile })
         // The new file has to be identified before the results can say it is installed.
@@ -339,7 +362,13 @@ const packBrowser = createBrowser('pack', {
         }
     },
     installed: () => new Map(packView.items.filter(i => i.current).map(i => [i.current.project_id, true])),
-    install: installPack
+    install: hit => installPack(hit),
+    choose: async (hit, button) => {
+        const kind = packKind
+        const version = await pickVersion(button, { name: hit.title, project: hit.project_id,
+            loader: PackStore.PACK_KINDS[kind].loader, gameVersion: packView.ctx.gameVersion })
+        if(version) installPack(hit, version, kind)
+    }
 })
 
 byId('packTabInstalled').onclick = () => selectPane('pack', 'Installed', packBrowser)

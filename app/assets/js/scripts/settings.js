@@ -903,7 +903,8 @@ document.addEventListener('keydown', async (e) => {
         }
     }
     if(getCurrentView() === VIEWS.settings){
-        if(e.key === 'Escape'){
+        // With a dialog open, Escape closes the dialog only. This listener runs before the dialog's own.
+        if(e.key === 'Escape' && !isOverlayVisible()){
             fullSettingsSave()
             switchView(getCurrentView(), VIEWS.landing)
         }
