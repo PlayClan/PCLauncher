@@ -24,7 +24,7 @@ eventsButton = "Események"
 updateAvailable = "Frissítés elérhető"
 errorStartupVersionNotFound = "Az automatikus indításhoz kiválasztott verzió nem található. Az automatikus indítás ki lett kapcsolva."
 offlineTitle = "A PLAYCLAN API JELENLEG NEM ELÉRHETŐ - OFFLINE MÓD"
-offlineContent = "Néhány funkció korlátozott lehet. Ellenőrizd a státuszt ide kattintva."
+offlineContent = "A játék a gépen már meglévő fájlokkal indul."
 cancel = "Indítás megszakítása"
 
 [ejs.login]
@@ -63,6 +63,10 @@ microsoft = "Microsoft"
 microsoftAdd = "+ Microsoft fiók hozzáadása"
 
 [ejs.settings.minecraft]
+folders = "Játékmappák"
+foldersDesc = "A főképernyőn kiválasztott verzió világai, képernyőképei és beállításai."
+openGameFolder = "Játékmappa"
+openScreenshots = "Képernyőképek"
 header = "Minecraft beállítások"
 desc = "A játék indításával kapcsolatos beállítások."
 resolution = "Játék felbontása"
@@ -168,6 +172,9 @@ desc = "A PlayClan Launcher új verzióra frissült! Itt találhatók a legfriss
 close = "Bezárás"
 
 [js.landing]
+crashTitle = "A Minecraft váratlanul leállt"
+crashContent = "A játék magától leállt ({code}). A naplófájlból kiderül, mi történt."
+crashShowLog = "Napló megmutatása"
 updateAvailable = "Frissítés elérhető v{v} - Kattints a telepítéshez"
 gameRunningTitle = "A játék már fut"
 gameRunningContent = "Egy Minecraft példány már fut. Biztosan indítani akarsz egy másikat?"
@@ -357,6 +364,14 @@ successTitle = "Sikeres bejelentkezés"
 successDesc = "Most már bezárhatod ezt az ablakot."
 
 [js.settings]
+noProfileTitle = "Nem található Minecraft profil"
+noProfileDesc = "Ezen a Microsoft fiókon nincs meg a Minecraft: Java Edition, vagy még nincs játékosneved. Jelentkezz be egyszer a minecraft.net oldalon vagy a hivatalos launcherben, majd próbáld újra."
+noXboxAccountTitle = "Nincs Xbox profil"
+noXboxAccountDesc = "Ehhez a Microsoft fiókhoz nem tartozik Xbox profil. Jelentkezz be egyszer a minecraft.net oldalon a létrehozásához, majd próbáld újra."
+xboxBannedTitle = "Az Xbox Live nem elérhető"
+xboxBannedDesc = "Az Xbox Live nem elérhető a fiók országában vagy régiójában."
+childAccountTitle = "Egy felnőttnek jóvá kell hagynia a fiókot"
+childAccountDesc = "Ez egy gyermekfiók. Egy felnőttnek hozzá kell adnia egy Microsoft családi csoporthoz, mielőtt be lehetne jelentkezni."
 errorHeader = "Valami hiba történt"
 errorMicrosoftLogin = "A Microsoft hitelesítés sikertelen. Kérlek próbáld újra."
 errorPlayClanLogin = "A PlayClan hitelesítés sikertelen. Kérlek próbáld újra."

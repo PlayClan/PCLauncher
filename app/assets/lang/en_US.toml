@@ -24,7 +24,7 @@ eventsButton = "Events"
 updateAvailable = "Update available"
 errorStartupVersionNotFound = "The version selected for startup launch could not be found. Auto-launch has been disabled."
 offlineTitle = "PLAYCLAN API IS CURRENTLY UNAVAILABLE - OFFLINE MODE"
-offlineContent = "Some features may be limited. Check the status by clicking here."
+offlineContent = "The game starts with the files already on this computer."
 cancel = "Cancel the launch"
 
 [ejs.login]
@@ -63,6 +63,10 @@ microsoft = "Microsoft"
 microsoftAdd = "+ Add Microsoft account"
 
 [ejs.settings.minecraft]
+folders = "Game folders"
+foldersDesc = "Worlds, screenshots and settings of the version selected on the main screen."
+openGameFolder = "Game folder"
+openScreenshots = "Screenshots"
 header = "Minecraft settings"
 desc = "Settings related to starting the game."
 resolution = "Game resolution"
@@ -168,6 +172,9 @@ desc = "PlayClan Launcher has been updated to the newest version! Here you can f
 close = "Close"
 
 [js.landing]
+crashTitle = "Minecraft closed unexpectedly"
+crashContent = "The game stopped on its own ({code}). The log file shows what happened."
+crashShowLog = "Show Log"
 updateAvailable = "Update available v{v} - Click to install"
 gameRunningTitle = "Game already running"
 gameRunningContent = "An instance of Minecraft is already running. Are you sure you want to launch another?"
@@ -358,6 +365,14 @@ successTitle = "Login successful"
 successDesc = "You can now close this window."
 
 [js.settings]
+noProfileTitle = "No Minecraft profile found"
+noProfileDesc = "This Microsoft account does not own Minecraft: Java Edition, or has no player name yet. Sign in once at minecraft.net or with the official launcher, then try again."
+noXboxAccountTitle = "No Xbox profile"
+noXboxAccountDesc = "This Microsoft account has no Xbox profile. Sign in once at minecraft.net to create one, then try again."
+xboxBannedTitle = "Xbox Live is not available"
+xboxBannedDesc = "Xbox Live is not available in this account's country or region."
+childAccountTitle = "An adult has to approve this account"
+childAccountDesc = "This is a child account. An adult has to add it to a Microsoft family group before it can sign in."
 errorHeader = "Something went wrong"
 errorMicrosoftLogin = "Microsoft authentication failed. Please try again."
 errorPlayClanLogin = "PlayClan authentication failed. Please try again."

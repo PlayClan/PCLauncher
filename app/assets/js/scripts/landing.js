@@ -406,18 +406,7 @@ const refreshPlayClanStatus = async function(){
         status = 'red'
     }
 
-    const offlineOverlay = document.getElementById('apiOfflineOverlay')
-    if(offlineOverlay) {
-        if(AuthManager.isAPIUnavailable){
-            offlineOverlay.style.opacity = '1'
-            offlineOverlay.style.transform = 'translateY(0)'
-            offlineOverlay.style.pointerEvents = 'auto'
-        } else {
-            offlineOverlay.style.opacity = '0'
-            offlineOverlay.style.transform = 'translateY(100%)'
-            offlineOverlay.style.pointerEvents = 'none'
-        }
-    }
+    setOfflineNotice(AuthManager.isAPIUnavailable)
     
     document.getElementById('mojangStatusEssentialContainer').innerHTML = tooltipEssentialHTML
     document.getElementById('mojang_status_icon').style.color = MojangRestAPI.statusToHex(status)
@@ -465,6 +454,42 @@ refreshPlayClanStatus()
 let serverStatusListener = setInterval(() => refreshServerStatus(true), 30000)
 // Set refresh rate to once every 30 seconds.
 let playclanStatusListener = setInterval(() => refreshPlayClanStatus(true), 30000)
+
+function setOfflineNotice(visible){
+    const notice = document.getElementById('apiOfflineOverlay')
+    notice.style.opacity = visible ? '1' : '0'
+    notice.style.transform = visible ? 'translateY(0)' : 'translateY(100%)'
+    notice.style.pointerEvents = visible ? 'auto' : 'none'
+}
+
+// Exit codes and signals that mean someone stopped the game, not that it crashed.
+const STOPPED_EXITS = [0, 130, 137, 143, 'SIGINT', 'SIGKILL', 'SIGTERM']
+
+/**
+ * Tell the player the game crashed, with its last output in a file they can open or share.
+ */
+function showGameCrash(serverId, reason, output){
+    const logFile = path.join(ConfigManager.getInstanceDirectory(), serverId, 'logs', 'launcher-crash.log')
+    try {
+        fs.mkdirSync(path.dirname(logFile), { recursive: true })
+        fs.writeFileSync(logFile, output)
+    } catch(err) {
+        loggerLanding.warn('Unable to save the game output.', err)
+    }
+    setOverlayContent(
+        Lang.queryJS('landing.crashTitle'),
+        Lang.queryJS('landing.crashContent', { 'code': reason }),
+        Lang.queryJS('landing.crashShowLog')
+    )
+    setOverlayHandler(() => {
+        shell.showItemInFolder(logFile)
+        toggleOverlay(false)
+    })
+    setDismissHandler(() => {
+        toggleOverlay(false)
+    })
+    toggleOverlay(true, true)
+}
 
 /**
  * Shows an error overlay, toggles off the launch area.
@@ -653,6 +678,8 @@ async function dlAsync(login = true) {
     try {
         distro = await DistroAPI.refreshDistributionOrFallback()
         onDistroRefresh(distro)
+        AuthManager.isAPIUnavailable = !!DistroAPI.remoteUnavailable
+        setOfflineNotice(AuthManager.isAPIUnavailable)
     } catch(err) {
         loggerLaunchSuite.error('Unable to refresh distribution index.', err)
         showLaunchFailure(Lang.queryJS('landing.fatal'), Lang.queryJS('landing.errorConsole'))
@@ -727,12 +754,6 @@ async function dlAsync(login = true) {
         // Skip download if offline
         if(AuthManager.isAPIUnavailable) {
             loggerLaunchSuite.warn('API is offline, skipping download of invalid files.')
-            const offlineOverlay = document.getElementById('apiOfflineOverlay')
-            if(offlineOverlay) {
-                offlineOverlay.style.opacity = '1'
-                offlineOverlay.style.transform = 'translateY(0)'
-                offlineOverlay.style.pointerEvents = 'auto'
-            }
 
             // Create empty provision for latestServerResourcePack.json to prevent game complaints
             try {
@@ -786,12 +807,7 @@ async function dlAsync(login = true) {
                     
                     // Show offline banner if not already visible
                     AuthManager.isAPIUnavailable = true // Force set to true
-                    const offlineOverlay = document.getElementById('apiOfflineOverlay')
-                    if(offlineOverlay) {
-                        offlineOverlay.style.opacity = '1'
-                        offlineOverlay.style.transform = 'translateY(0)'
-                        offlineOverlay.style.pointerEvents = 'auto'
-                    }
+                    setOfflineNotice(true)
                     
                     // Re-enable launch area if it was mistakenly hidden by close handler race condition
                     toggleOverlay(false)
@@ -874,6 +890,9 @@ async function dlAsync(login = true) {
         // const SERVER_JOINED_REGEX = /\[.+\]: \[CHAT\] [a-zA-Z0-9_]{1,16} joined the game/
         const SERVER_JOINED_REGEX = new RegExp(`Sikeres bejelentkez`)
 
+        // Set when a dialog already says what went wrong.
+        let errorExplained = false
+
         const onLoadComplete = () => {
             toggleLaunchArea(false)
             if(hasRPC){
@@ -923,10 +942,12 @@ async function dlAsync(login = true) {
             data = data.trim()
             if(data.indexOf('Could not find or load main class net.minecraft.launchwrapper.Launch') > -1){
                 loggerLaunchSuite.error('Game launch failed, LaunchWrapper was not downloaded properly.')
+                errorExplained = true
                 showLaunchFailure(Lang.queryJS('landing.errorLaunch'), Lang.queryJS('landing.errorLaunchWrapper'))
             }
             if (data.indexOf('Failed to load a library') > -1) {
                 loggerLaunchSuite.error('Game launch failed, failed to load a library.')
+                errorExplained = true
                 setOverlayContent(
                     Lang.queryJS('landing.errorLaunch'),
                     Lang.queryJS('landing.errorLaunchLibrary1') + path.join(ConfigManager.getInstanceDirectory(), serv.rawServer.id) + Lang.queryJS('landing.errorLaunchLibrary2') + path.join(ConfigManager.getCommonDirectory()) + Lang.queryJS('landing.errorLaunchLibrary3'),
@@ -958,6 +979,12 @@ async function dlAsync(login = true) {
             proc.stdout.on('data', tempListener)
             proc.stdout.on('data', gameErrorListener)
 
+            // A Java that never starts writes no Minecraft log, so keep the last output ourselves.
+            let gameOutput = ''
+            const keepOutput = data => { gameOutput = (gameOutput + data).slice(-200000) }
+            proc.stdout.on('data', keepOutput)
+            proc.stderr.on('data', keepOutput)
+
             setLaunchDetails(Lang.queryJS('landing.launched'))
 
             // Init Discord Hook
@@ -979,6 +1006,10 @@ async function dlAsync(login = true) {
                 toggleLaunchArea(false)
                 if (ConfigManager.getAllowLauncherHide()) {
                     ipcRenderer.send('show-window')
+                }
+                const reason = code ?? signal
+                if(!errorExplained && !STOPPED_EXITS.includes(reason)){
+                    showGameCrash(serv.rawServer.id, reason, gameOutput.replaceAll(authUser.accessToken, '**********'))
                 }
             })
 

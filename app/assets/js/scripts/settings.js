@@ -4,6 +4,7 @@ const semver = require('semver')
 
 const DropinModUtil  = require('./assets/js/dropinmodutil')
 const { MSFT_OPCODE, MSFT_REPLY_TYPE, MSFT_ERROR, PC_OPCODE, PC_REPLY_TYPE, PC_ERROR } = require('./assets/js/ipcconstants')
+const { MicrosoftErrorCode } = require('helios-core/microsoft')
 
 const settingsState = {
     invalid: new Set()
@@ -370,6 +371,14 @@ document.getElementById('settingsAddPlayClanAccount').onclick = (e) => {
     })
 }
 
+// Reasons a sign-in fails that the player can act on. Anything else gets the general message.
+const SIGN_IN_ERRORS = {
+    [MicrosoftErrorCode.NO_PROFILE]: 'noProfile',
+    [MicrosoftErrorCode.NO_XBOX_ACCOUNT]: 'noXboxAccount',
+    [MicrosoftErrorCode.XBL_BANNED]: 'xboxBanned',
+    [MicrosoftErrorCode.UNDER_18]: 'childAccount'
+}
+
 // Bind reply for Microsoft Login.
 ipcRenderer.on(MSFT_OPCODE.REPLY_LOGIN, (_, ...arguments_) => {
     if (arguments_[0] === MSFT_REPLY_TYPE.ERROR) {
@@ -441,9 +450,10 @@ ipcRenderer.on(MSFT_OPCODE.REPLY_LOGIN, (_, ...arguments_) => {
                     } else {
                         // Uh oh.
                         msftLoginLogger.error('Unhandled error during login.', displayableError)
+                        const reason = SIGN_IN_ERRORS[displayableError.code]
                         actualDisplayableError = {
-                            title: Lang.queryJS('login.errorTitle'),
-                            desc: Lang.queryJS('login.errorDesc')
+                            title: Lang.queryJS(reason ? `settings.${reason}Title` : 'login.errorTitle'),
+                            desc: Lang.queryJS(reason ? `settings.${reason}Desc` : 'login.errorDesc')
                         }
                     }
 
@@ -1868,3 +1878,12 @@ async function prepareSettings(first = false) {
 
 // Prepare the settings UI on startup.
 //prepareSettings(true)
+
+// Open the selected version's game folder, or a folder inside it.
+Array.from(document.getElementsByClassName('settingsFolderButton')).forEach(button => {
+    button.onclick = () => {
+        const folder = path.join(ConfigManager.getInstanceDirectory(), ConfigManager.getSelectedServer(), button.dataset.folder)
+        DropinModUtil.validateDir(folder)
+        shell.openPath(folder)
+    }
+})
