@@ -317,6 +317,15 @@ exports.getAuthAccounts = function(){
 }
 
 /**
+ * Account names only need their type next to them when a PlayClan account is listed too.
+ *
+ * @returns {boolean} Whether to show the account type.
+ */
+exports.showAccountType = function(){
+    return Object.values(exports.getAuthAccounts()).some(account => account.type === 'playclan')
+}
+
+/**
  * Returns the authenticated account with the given uuid. Value may
  * be null.
  * 

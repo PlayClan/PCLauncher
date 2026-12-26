@@ -367,7 +367,8 @@ function updateSelectedAccount(authUser){
                 document.getElementById('avatarContainer').style.backgroundImage = `url('https://mc-heads.net/body/${authUser.uuid}/right')`
             }
         }
-        user_text.innerHTML = username + "\n(" + (authUser.type == "playclan" ? "PlayClan" : "Microsoft") + ")"
+        const type = authUser.type == "playclan" ? "PlayClan" : "Microsoft"
+        user_text.innerHTML = ConfigManager.showAccountType() ? username + "\n(" + type + ")" : username
     } else {
         user_text.innerHTML = username
     }

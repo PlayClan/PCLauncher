@@ -725,6 +725,27 @@ function convertSecondsToTime(seconds) {
     return `${hours} ${Lang.queryJS('shop.hour')} ${minutes} ${Lang.queryJS('shop.minute')}`
   }
 
+function formatAccountDate(iso){
+    const date = new Date(iso)
+    return iso && !isNaN(date) ? date.toLocaleDateString(ConfigManager.getLanguage().replace('_', '-')) : null
+}
+
+// The extra facts on a Microsoft account card. The name is also the label's language key.
+const ACCOUNT_DETAIL_ROWS = {
+    skinModel: d => d.skinModel && Lang.queryJS(d.skinModel === 'SLIM' ? 'settings.skinSlim' : 'settings.skinClassic'),
+    cape: d => d.cape === '' ? Lang.queryJS('settings.noCape') : d.cape,
+    profileCreated: d => formatAccountDate(d.createdAt),
+    nameChanged: d => d.createdAt && (formatAccountDate(d.nameChangedAt) ?? Lang.queryJS('settings.neverChanged')),
+    nameChange: d => d.nameChangeAllowed != null && Lang.queryJS(d.nameChangeAllowed ? 'settings.nameChangeOpen' : 'settings.nameChangeClosed')
+}
+
+function showAccountDetails(card, details = {}){
+    for(const [name, text] of Object.entries(ACCOUNT_DETAIL_ROWS)) {
+        // textContent, as the cape name comes from the network.
+        card.querySelector(`[data-detail="${name}"]`).textContent = text(details) || '-'
+    }
+}
+
 /**
  * Add auth account elements for each one stored in the authentication database.
  */
@@ -774,14 +795,18 @@ function populateAuthAccounts(){
                     <img class="settingsAuthAccountImage" alt="${acc.displayName}" src="https://mc-heads.net/body/${acc.uuid}/60">
                 </div>
                 <div class="settingsAuthAccountRight">
-                    <div class="settingsAuthAccountDetails">
+                    <div class="settingsAuthAccountDetails settingsAuthAccountDetailsGrid">
                         <div class="settingsAuthAccountDetailPane">
                             <div class="settingsAuthAccountDetailTitle">${Lang.queryJS('settings.playername')}</div>
                             <div class="settingsAuthAccountDetailValue">${acc.displayName}</div>
                         </div>
-                        <div class="settingsAuthAccountDetailPane">
+                        ${Object.keys(ACCOUNT_DETAIL_ROWS).map(name => `<div class="settingsAuthAccountDetailPane">
+                            <div class="settingsAuthAccountDetailTitle">${Lang.queryJS('settings.' + name)}</div>
+                            <div class="settingsAuthAccountDetailValue" data-detail="${name}"></div>
+                        </div>`).join('')}
+                        <div class="settingsAuthAccountDetailPane settingsAuthAccountDetailWide">
                             <div class="settingsAuthAccountDetailTitle">${Lang.queryJS('settings.uuid')}</div>
-                            <div class="settingsAuthAccountDetailValue">${acc.uuid}</div>
+                            <div class="settingsAuthAccountDetailValue">${acc.uuid.replace(/^(.{8})(.{4})(.{4})(.{4})(.{12})$/, '$1-$2-$3-$4-$5')}</div>
                         </div>
                     </div>
                     <div class="settingsAuthAccountActions">
@@ -804,6 +829,13 @@ function populateAuthAccounts(){
 
     settingsCurrentMicrosoftAccounts.innerHTML = microsoftAuthAccountStr
     settingsCurrentPlayClanAccounts.innerHTML = playclanAuthAccountStr
+
+    for(const card of settingsCurrentMicrosoftAccounts.children) {
+        const account = ConfigManager.getAuthAccount(card.getAttribute('uuid'))
+        showAccountDetails(card, account.details)
+        AuthManager.fetchMicrosoftAccountDetails(account)
+            .then(details => showAccountDetails(card, details))
+    }
 }
 
 /**

@@ -1596,6 +1596,8 @@ input:checked + .toggleSwitchSlider:before {
 
 /* Left hand side of an auth account element, for the skin image. */
 .settingsAuthAccountLeft {
+    display: flex;
+    align-items: center;
     padding: 5px 5px 5px 20px;
 }
 
@@ -1620,6 +1622,23 @@ input:checked + .toggleSwitchSlider:before {
 }
 .settingsAuthAccountDetails > *:not(:last-child) {
     margin-bottom: 20px;
+}
+
+/* Two columns, so the extra account facts do not make the card very tall. */
+.settingsAuthAccountDetailsGrid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    align-content: center;
+    gap: 10px 16px;
+    padding: 12px 0;
+}
+.settingsAuthAccountDetails.settingsAuthAccountDetailsGrid > * {
+    margin: 0;
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+.settingsAuthAccountDetails > .settingsAuthAccountDetailWide {
+    grid-column: 1 / -1;
 }
 
 /* Account detail element styles. */
@@ -4630,6 +4649,11 @@ input:checked + .toggleSwitchSlider:before {
 .accountListing[selected] {
     cursor: default;
     opacity: 1.0;
+}
+.accountListing[selected]::after {
+    content: '\2714';
+    position: absolute;
+    right: 16px;
 }
 .accountListing:hover,
 .accountListing:focus {

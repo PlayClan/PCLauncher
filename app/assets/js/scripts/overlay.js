@@ -373,7 +373,7 @@ function populateAccountListings(){
         } else {
             htmlString += `<button class="accountListing" uuid="${accounts[i].uuid}" ${accounts[i].uuid===current.uuid ? 'selected' : ''}>
                 <img src="https://mc-heads.net/head/${accounts[i].uuid}/40">
-                <div class="accountListingName">${accounts[i].displayName} (Microsoft)</div>
+                <div class="accountListingName">${accounts[i].displayName}${ConfigManager.showAccountType() ? ' (Microsoft)' : ''}</div>
             </button>`
         }
     }

@@ -15,6 +15,7 @@ const { RestResponseStatus } = require('helios-core/common')
 const { MicrosoftAuth, MicrosoftErrorCode } = require('helios-core/microsoft')
 const { AZURE_CLIENT_ID }    = require('./ipcconstants')
 const { v5: uuidv5 }         = require('uuid');
+const https                  = require('https')
 
 const log = LoggerUtil.getLogger('AuthManager')
 
@@ -334,6 +335,54 @@ async function validateSelectedPlayClanAccount(){
         }
         return false
     }
+}
+
+// Node's https, since a page request to Mojang would be subject to CORS.
+function getNameChangeInfo(accessToken){
+    return new Promise(resolve => {
+        const headers = { Authorization: `Bearer ${accessToken}` }
+        https.get(`${MicrosoftAuth.MC_PROFILE_ENDPOINT}/namechange`, { headers, timeout: 10000 }, res => {
+            let body = ''
+            res.on('data', chunk => body += chunk)
+            res.on('end', () => {
+                try {
+                    resolve(res.statusCode === 200 ? JSON.parse(body) : null)
+                } catch(err) {
+                    resolve(null)
+                }
+            })
+        }).on('timeout', function(){ this.destroy() }).on('error', () => resolve(null))
+    })
+}
+
+/**
+ * Facts for the account screen. They are kept on the account, so the last known ones
+ * still show while offline or after its session has run out.
+ *
+ * @param {Object} account A stored Microsoft account.
+ * @returns {Promise.<Object>} skinModel, cape ('' for none), createdAt, nameChangedAt, nameChangeAllowed.
+ */
+exports.fetchMicrosoftAccountDetails = async function(account){
+    const [profile, nameChange] = await Promise.all([
+        MicrosoftAuth.getMCProfile(account.accessToken),
+        getNameChangeInfo(account.accessToken)
+    ])
+
+    const details = { ...account.details }
+    if(profile.responseStatus === RestResponseStatus.SUCCESS) {
+        const active = list => list?.find(item => item.state === 'ACTIVE')
+        details.skinModel = active(profile.data.skins)?.variant
+        details.cape = active(profile.data.capes)?.alias ?? ''
+    }
+    if(nameChange != null) {
+        details.createdAt = nameChange.createdAt
+        details.nameChangedAt = nameChange.changedAt
+        details.nameChangeAllowed = nameChange.nameChangeAllowed
+    }
+
+    account.details = details
+    ConfigManager.save()
+    return details
 }
 
 /**
