@@ -213,7 +213,8 @@ async function disk(dir){
     const file = name => ({ filename: name, url: `https://cdn.modrinth.com/${name}`, hashes: { sha512: sha512(name === 'sodium-2.jar' ? newBytes : zoomBytes) } })
     const { client } = fakeClient({
         'sodium-2.jar': () => answer(200, newBytes),
-        'zoom-2.jar': () => answer(200, zoomBytes)
+        'zoom-2.jar': () => answer(200, zoomBytes),
+        'lib-1.jar': () => answer(200, zoomBytes)
     })
 
     const staged = await store.stage(client, instance, [
@@ -235,6 +236,20 @@ async function disk(dir){
     store.prune(instance, [changed])
     assert.deepStrictEqual(store.load(instance), { overrides: {} })
     assert.deepStrictEqual(fs.readdirSync(path.join(instance, 'modrinth-overrides')), [])
+
+    // Going back to the pack's own version: what was downloaded for it is thrown away and
+    // the override goes, while a library it newly needs still arrives.
+    const newer = { item: items.pack, version: version('v2', 'P1', [file('sodium-2.jar')], { version_number: '2.0.0' }) }
+    await store.commit(instance, await store.stage(client, instance, [newer]), { modsDir, trash })
+    const back = await store.stage(client, instance, [
+        { version: version('lib', 'P3', [file('lib-1.jar')]) },
+        { item: items.pack, version: version('v1', 'P1', [file('sodium-2.jar')]) }
+    ])
+    await store.commit(instance, back, { modsDir, trash, toPack: 'g:sodium' })
+    assert.deepStrictEqual(store.load(instance), { overrides: {} })
+    assert.deepStrictEqual(fs.readdirSync(path.join(instance, 'modrinth-overrides')), [])
+    assert.deepStrictEqual(fs.readdirSync(modsDir).sort(), ['lib-1.jar', 'zoom-2.jar.disabled'])
+    assert.ok(fs.existsSync(packJar) && !fs.existsSync(path.join(instance, 'modrinth-staging')))
 }
 
 async function icons(dir){
@@ -376,6 +391,14 @@ async function packFiles(dir){
     fs.outputFileSync(at('shaderpacks/Pack_2.zip'), 'v3')
     fs.outputFileSync(at('config/iris.properties'), 'shaderPack=Pack_2.zip\n')
     assert.deepStrictEqual(trashed, [])
+
+    // A file deleted by hand since it was listed is downloaded again, not pointed at.
+    const again = await install('shader', serve(zipped('v5', 'Gone.zip')), { shipped, replaces: 'Pack_2.zip', existing: 'Gone.zip' })
+    assert.ok(fs.existsSync(at('shaderpacks', again)), 'the game is pointed at a file that is there')
+    assert.deepStrictEqual(trashed.splice(0), ['Pack_2.zip'])
+    fs.removeSync(at('shaderpacks', again))
+    fs.outputFileSync(at('shaderpacks/Pack_2.zip'), 'v3')
+    fs.outputFileSync(at('config/iris.properties'), 'shaderPack=Pack_2.zip\n')
 
     // Never written over, not even before the first start has downloaded it.
     assert.strictEqual(await install('shader', serve(zipped('v4', 'Pack.zip')), { shipped, replaces: 'Pack.zip' }), 'Pack (v4).zip')

@@ -266,7 +266,7 @@ async function runPackTask(task){
 async function choosePackVersion(item, button){
     const { ctx, items } = packView
     // Marks the versions the distribution brings.
-    const shipped = await Promise.all(items.filter(i => i.kind === item.kind && i.shipped && i.isFile).map(i => sha1Of(i.path)))
+    const shipped = items.filter(i => i.kind === item.kind && i.shipped && i.isFile).map(i => i.path)
     const name = item.cached?.title ?? item.name
     const here = items.filter(i => i === item || (i.shipped && i.current?.project_id === item.current.project_id)).map(i => i.current)
     const version = await pickVersion(button, { name, project: item.current.project_id,

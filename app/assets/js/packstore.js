@@ -90,7 +90,8 @@ async function install(client, instanceDir, kind, version, { shipped, replaces =
     }
     await fs.emptyDir(staging)
     try {
-        let name = existing
+        // It may have been deleted by hand since it was listed.
+        let name = existing != null && fs.existsSync(path.join(dir, existing)) ? existing : null
         if(name == null){
             const staged = await client.download(primaryFile(version), staging, 'zip')
             // The pack's own names are taken even before the first start has downloaded them.

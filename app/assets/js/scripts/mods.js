@@ -727,7 +727,7 @@ let picking = false
  * The versions of a project that run here, newest first, in a dialog.
  *
  * @param {HTMLElement} button What was pressed, it shimmers while the list is on its way.
- * @param {Object} of installed is the id of the version in use, shipped the SHA-1s of the pack's own files.
+ * @param {Object} of installed is the id of the version in use, shipped the paths of the pack's own files.
  *   here are versions already on disk. Modrinth may not mark them for this game version, they are listed anyway.
  * @returns {Promise<Object|null>} The picked version.
  */
@@ -735,8 +735,15 @@ async function pickVersion(button, { name, project, loader, gameVersion, install
     if(picking || modBusy || packBusy) return null
     picking = true
     button.classList.add('modLoading')
+    // The list can be slow. It is dropped if the player has moved on by the time it arrives.
+    const place = () => `${getCurrentView() === VIEWS.settings} ${selectedSettingsTab} ${ConfigManager.getSelectedServer()}`
+    const asked = place()
+    const movedOn = () => place() !== asked || isOverlayVisible() || modBusy || packBusy
     try {
         const listed = await modrinth.projectVersions(project, loader, gameVersion)
+        // Hashed here: whatever is awaited before the place is noted goes unnoticed.
+        const shas = await Promise.all(shipped.filter(f => fs.existsSync(f)).map(sha1Of))
+        if(movedOn()) return null
         const versions = [...new Map([...listed, ...here].map(v => [v.id, v])).values()]
             .sort((a, b) => b.date_published.localeCompare(a.date_published))
         if(!versions.length){
@@ -750,7 +757,7 @@ async function pickVersion(button, { name, project, loader, gameVersion, install
                 modText(`type_${v.version_type}`),
                 new Date(v.date_published).toLocaleDateString(ConfigManager.getLanguage().replace('_', '-')),
                 v.id === installed && modText('installed'),
-                shipped.some(sha1 => hasFile(v, sha1)) && modText('sourcePack')
+                shas.some(sha1 => hasFile(v, sha1)) && modText('sourcePack')
             ].filter(Boolean).join(' · ')
         }))
         const id = await new Promise(resolve => {
@@ -768,7 +775,8 @@ async function pickVersion(button, { name, project, loader, gameVersion, install
         })
         return versions.find(v => v.id === id) ?? null
     } catch(err) {
-        modError(err)
+        if(movedOn()) loggerMods.warn('Could not list versions.', err)
+        else modError(err)
         return null
     } finally {
         picking = false
@@ -778,10 +786,10 @@ async function pickVersion(button, { name, project, loader, gameVersion, install
 
 async function chooseModVersion(item, button){
     const { ctx } = modView
-    const packSha = item.kind === 'pack' && fs.existsSync(item.packPath) ? await sha1Of(item.packPath) : null
     const version = await pickVersion(button, { name: rowName(item), project: item.current.project_id,
-        loader: ctx.loader, gameVersion: ctx.gameVersion, installed: item.current.id, shipped: [packSha], here: [item.current] })
+        loader: ctx.loader, gameVersion: ctx.gameVersion, installed: item.current.id, shipped: item.kind === 'pack' ? [item.packPath] : [], here: [item.current] })
     if(!version || version.id === item.current.id) return
+    const packSha = item.kind === 'pack' && fs.existsSync(item.packPath) ? await sha1Of(item.packPath) : null
     runModTask(async () => {
         rowSteps.set(item.path, 'downloading')
         renderInstalled()
@@ -839,8 +847,7 @@ async function putIn(ctx, items, { version, item = null, name, picked, packOwn =
         }
     }
     // The pack's own version is a way back to the pack's file, not a copy of it.
-    await ModStore.commit(ctx.instanceDir, packOwn ? staged.filter(e => !e.item) : staged, { modsDir: ctx.modsDir, trash: trashFile })
-    if(packOwn) await ModStore.revert(ctx.instanceDir, [item.key])
+    await ModStore.commit(ctx.instanceDir, staged, { modsDir: ctx.modsDir, trash: trashFile, toPack: packOwn ? item.key : undefined })
     return true
 }
 
@@ -1061,6 +1068,8 @@ const modBrowser = createBrowser('mod', {
     install: installMod,
     choose: async (hit, button) => {
         const { ctx } = modView
+        // Said before the list, or the version would have to be picked twice.
+        if(readInventory(ctx).some(i => !i.exists)) return offerDownload(ctx.serv.rawServer.id)
         const version = await pickVersion(button, { name: hit.title, project: hit.project_id, loader: ctx.loader, gameVersion: ctx.gameVersion })
         if(version) installMod(hit, version)
     }

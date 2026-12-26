@@ -385,13 +385,16 @@ function checkStaged(items, staged, environment){
  * a crash in between leaves a mod missing, not the same mod twice.
  *
  * @param {Object[]} staged
- * @param {{modsDir: string, trash: (file: string) => Promise<boolean>}} options
+ * @param {{modsDir: string, trash: (file: string) => Promise<boolean>, toPack?: string}} options
+ *   toPack names a pack mod that goes back to the pack's own jar: what was downloaded for
+ *   it was only there to be checked.
  */
-async function commit(instanceDir, staged, { modsDir, trash }){
+async function commit(instanceDir, staged, { modsDir, trash, toPack }){
     try {
         for(const entry of staged){
             const name = path.basename(entry.path)
             const { item } = entry
+            if(toPack && item?.key === toPack) continue
             if(item?.kind === 'pack'){
                 const state = load(instanceDir)
                 const old = state.overrides[item.key]
@@ -414,6 +417,7 @@ async function commit(instanceDir, staged, { modsDir, trash }){
             }
             await fs.move(entry.path, target)
         }
+        if(toPack) revert(instanceDir, [toPack])
     } finally {
         await discard(instanceDir)
     }
