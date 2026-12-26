@@ -366,7 +366,6 @@ loginErrorDesc = "A funkció használatához a PlayClan fiókodba kell bejelentk
 appearanceDesc = "Amennyiben egyedi kinézeted obszcén kifejezést, szerver hirdetést, a személyzet tagjához hasonló megjelenést tartalmaz vagy a neved olvashatatlannak minősül, akkor jogodat a kinézet módosításához elvehetjük és szankcióra számíthatsz anélkül, hogy előzetes figyelmeztetést kapnál."
 
 [js.news]
-loading = "Hírek betöltése"
 comments = "komment"
 writtenby = "Írta: "
 

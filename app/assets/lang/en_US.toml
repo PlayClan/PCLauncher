@@ -367,7 +367,6 @@ loginErrorDesc = "To use this function, you must log in to your PlayClan account
 appearanceDesc = "If your custom appearance contains obscene language, server advertisement, appearance similar to a staff member, or your name is deemed illegible, your right to change your appearance may be revoked and you may be penalized without prior warning."
 
 [js.news]
-loading = "Loading news"
 comments = "comments"
 writtenby = "Written by: "
 

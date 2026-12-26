@@ -127,6 +127,13 @@ function setLaunchPercentage(percent){
 }
 
 /**
+ * A step with no percentage to show. The bar moves until the next percentage is set.
+ */
+function setLaunchWaiting(){
+    launch_progress.removeAttribute('value')
+}
+
+/**
  * Set the value of the OS progress bar and display that on the UI.
  * 
  * @param {number} percent Percentage (0-100)
@@ -278,6 +285,7 @@ async function startGame() {
         setLaunchDetails(Lang.queryJS('landing.pleaseWait'))
         toggleLaunchArea(true)
         setLaunchPercentage(0, 100)
+        setLaunchWaiting()
 
         const details = await validateSelectedJvm(ensureJavaDirIsRoot(jExe), server.effectiveJavaOptions.supported)
         if(details != null){
@@ -573,6 +581,7 @@ async function asyncSystemScan(effectiveJavaOptions, launchAfter = true){
     setLaunchDetails(Lang.queryJS('landing.checkingJava'))
     toggleLaunchArea(true)
     setLaunchPercentage(0, 100)
+    setLaunchWaiting()
 
     const jvmDetails = await discoverBestJvmInstallation(
         ConfigManager.getDataDirectory(),
@@ -675,24 +684,13 @@ async function downloadJava(effectiveJavaOptions, launchAfter = true) {
     remote.getCurrentWindow().setProgressBar(2)
 
     // Wait for extration to complete.
-    const eLStr = Lang.queryJS('landing.extractingJava')
-    let dotStr = ''
-    setLaunchDetails(eLStr)
-    const extractListener = setInterval(() => {
-        if(dotStr.length >= 3){
-            dotStr = ''
-        } else {
-            dotStr += '.'
-        }
-        setLaunchDetails(eLStr + dotStr)
-    }, 750)
+    setLaunchDetails(Lang.queryJS('landing.extractingJava'))
+    setLaunchWaiting()
 
     let newJavaExec
     try {
         newJavaExec = await extractJdk(asset.path)
     } finally {
-        // Also on failure, or the dots keep overwriting the next launch's status text.
-        clearInterval(extractListener)
         // Extraction is over, remove the loading from the OS progress bar.
         remote.getCurrentWindow().setProgressBar(-1)
     }
@@ -758,6 +756,7 @@ async function dlAsync(login = true) {
     setLaunchDetails(Lang.queryJS('landing.verifying'))
     toggleLaunchArea(true)
     setLaunchPercentage(0, 100)
+    setLaunchWaiting()
 
     const fullRepairModule = new FullRepair(
         ConfigManager.getCommonDirectory(),
@@ -908,6 +907,7 @@ async function dlAsync(login = true) {
     if(launch_cancel_button) launch_cancel_button.style.display = 'none'
 
     setLaunchDetails(Lang.queryJS('landing.finalizing'))
+    setLaunchWaiting()
 
     const mojangIndexProcessor = new MojangIndexProcessor(
         ConfigManager.getCommonDirectory(),
@@ -1102,7 +1102,6 @@ const newsArticleAuthor             = document.getElementById('newsArticleAuthor
 const newsArticleComments           = document.getElementById('newsArticleComments')
 const newsNavigationStatus          = document.getElementById('newsNavigationStatus')
 const newsArticleContentScrollable  = document.getElementById('newsArticleContentScrollable')
-const nELoadSpan                    = document.getElementById('nELoadSpan')
 
 //Shop slide
 let shopActive = false
@@ -1964,35 +1963,6 @@ document.getElementById('newsButton').onclick = () => {
 // Array to store article meta.
 let newsArr = null
 
-// News load animation listener.
-let newsLoadingListener = null
-
-/**
- * Set the news loading animation.
- * 
- * @param {boolean} val True to set loading animation, otherwise false.
- */
-function setNewsLoading(val){
-    if(val){
-        const nLStr = Lang.queryJS('news.loading')
-        let dotStr = '..'
-        nELoadSpan.innerHTML = nLStr + dotStr
-        newsLoadingListener = setInterval(() => {
-            if(dotStr.length >= 3){
-                dotStr = ''
-            } else {
-                dotStr += '.'
-            }
-            nELoadSpan.innerHTML = nLStr + dotStr
-        }, 750)
-    } else {
-        if(newsLoadingListener != null){
-            clearInterval(newsLoadingListener)
-            newsLoadingListener = null
-        }
-    }
-}
-
 // Bind retry button.
 newsErrorRetry.onclick = () => {
     $('#newsErrorFailed').fadeOut(250, () => {
@@ -2045,23 +2015,17 @@ function showNewsAlert(){
  */
 async function initNews(){
 
-    setNewsLoading(true)
-
     const news = await loadNews()
 
     newsArr = news?.articles || null
 
     if(newsArr == null){
         // News Loading Failed
-        setNewsLoading(false)
-
         await $('#newsErrorLoading').fadeOut(250).promise()
         await $('#newsErrorFailed').fadeIn(250).promise()
 
     } else if(newsArr.length === 0) {
         // No News Articles
-        setNewsLoading(false)
-
         ConfigManager.setNewsCache({
             date: null,
             content: null,
@@ -2073,8 +2037,6 @@ async function initNews(){
         await $('#newsErrorNone').fadeIn(250).promise()
     } else {
         // Success
-        setNewsLoading(false)
-
         const lN = newsArr[0]
         const cached = ConfigManager.getNewsCache()
         let newHash = await digestMessage(lN.content)

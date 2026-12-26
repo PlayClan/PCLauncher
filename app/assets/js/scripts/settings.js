@@ -1891,6 +1891,8 @@ function populateReleaseNotes(){
                     settingsAboutChangelogButton.href = entry.find('link').attr('href')
                 }
             }
+            // No release has this version's tag. Say so rather than leave the what's new panel loading.
+            if(!versionReleaseNotes.innerHTML) versionReleaseNotes.innerHTML = Lang.queryJS('settings.changelogError')
 
         },
         timeout: 2500
@@ -1932,6 +1934,8 @@ const settingsUpdateActionButton   = document.getElementById('settingsUpdateActi
 function settingsUpdateButtonStatus(text, disabled = false, handler = null){
     settingsUpdateActionButton.innerHTML = text
     settingsUpdateActionButton.disabled = disabled
+    // Disabled means a check or download is running.
+    settingsUpdateActionButton.parentElement.toggleAttribute('busy', disabled)
     if(handler != null){
         settingsUpdateActionButton.onclick = handler
     }

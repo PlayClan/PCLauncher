@@ -81,6 +81,8 @@ if(!isDev){
                 ipcRenderer.send('autoUpdateAction', 'checkForUpdate')
                 break
             case 'realerror':
+                // A failed check or download must not leave the button busy.
+                settingsUpdateButtonStatus(Lang.queryJS('settings.searchForUpdate'))
                 if(info != null && info.code != null){
                     if(info.code === 'ERR_UPDATER_INVALID_RELEASE_FEED'){
                         loggerAutoUpdater.info('No suitable releases found.')
@@ -143,7 +145,7 @@ document.addEventListener('readystatechange', function () {
         loggerUICore.info('UICore Initializing..')
 
         setTimeout(() => {
-            $('#loadCenterText').animate({opacity: 1})
+            $('#loadCenterText, #loadingContainer .loadingBar').animate({opacity: 1})
         }, 100)
 
         // Bind close button.
