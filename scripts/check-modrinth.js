@@ -322,7 +322,7 @@ async function distributionCheck(dir){
 }
 
 async function planning(){
-    const at = (id, date, type = 'release') => ({ id, date_published: date, version_type: type })
+    const at = (id, date, type = 'release') => ({ id, project_id: id[0], date_published: date, version_type: type })
     const items = [{ sha1: 'release' }, { sha1: 'beta' }, { sha1: 'unknown' }, { sha1: 'newest' }]
     const updates = store.planUpdates(items, {
         current: { release: at('r1', '1'), beta: at('b1', '1', 'beta'), newest: at('n2', '2') },
@@ -330,6 +330,17 @@ async function planning(){
         latest: { release: at('r3', '3', 'beta'), beta: at('b2', '2', 'beta') }
     })
     assert.deepStrictEqual(updates.map(u => u.version.id), ['r2', 'b2'], 'no beta for a release, no downgrade')
+
+    // Two copies of one mod share a file name once updated, so only the one in use is offered it.
+    const copy = (sha1, enabled, kind = 'added') => ({ sha1, enabled, kind })
+    const copies = { current: { old: at('m1', '1'), mid: at('m2', '2'), top: at('m3', '3') }, latest: {},
+        releases: { old: at('m3', '3'), mid: at('m3', '3'), top: at('m3', '3') } }
+    const offered = (...list) => store.planUpdates(list, copies).map(u => u.item.sha1)
+    assert.deepStrictEqual(offered(copy('mid', false), copy('old', true)), ['old'], 'the enabled copy')
+    assert.deepStrictEqual(offered(copy('old', false), copy('mid', false)), ['mid'], 'else the newest')
+    assert.deepStrictEqual(offered(copy('old', false), copy('top', true)), [], 'the one in use is up to date')
+    assert.deepStrictEqual(offered(copy('old', true), copy('top', false)), [], 'the newest file is already there, switched off')
+    assert.deepStrictEqual(offered(copy('old', true, 'pack'), copy('top', false)), ['old'], 'a pack mod updates into its own folder')
 
     const need = project => ({ project_id: project, version_id: null, dependency_type: 'required' })
     const lib = version('L1', 'lib', [])
@@ -488,6 +499,10 @@ async function fabric(dir){
     const active = (game = '26.2', pack = '0.19.3') => loader.active(instanceDir, libraryDir, game, pack)
 
     assert.strictEqual(await served().latest('26.2'), '0.20.1', 'stable only')
+    const cut = async () => Object.assign(Readable.from((async function*(){ yield Buffer.from('['); throw new Error('ECONNRESET') })()), { statusCode: 200 })
+    for(const request of [async () => { throw new Error('ENOTFOUND') }, cut]){
+        await rejects(loader.createClient({ userAgent: 'test', request }).latest('26.2'), 'offline')
+    }
     await assert.rejects(install(served({}, true)), /damaged/)
     await assert.rejects(install(served({ arguments: { jvm: ['-XX:OnError=open .'] } })), /not expected/)
     await assert.rejects(install(served({ arguments: { jvm: ['-javaagent:x.jar'] } })), /not expected/)

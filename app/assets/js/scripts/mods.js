@@ -153,7 +153,11 @@ async function identify(items){
 const projectOf = item => item.current?.project_id ?? item.project
 
 function installedProjects(items){
-    return new Map(items.filter(projectOf).map(i => [projectOf(i), { enabled: i.enabled }]))
+    const projects = new Map()
+    for(const item of items.filter(projectOf)){
+        projects.set(projectOf(item), { enabled: item.enabled || Boolean(projects.get(projectOf(item))?.enabled) })
+    }
+    return projects
 }
 
 function setPackValue(mods, key, on){
@@ -188,6 +192,13 @@ function modDialog(title, description, items = []){
     setOverlayExtras({ tone: 'warning', items })
     setOverlayHandler(null)
     toggleOverlay(true)
+}
+
+/** Says so when Minecraft is using these files, which must not change under it. */
+function refuseWhileRunning({ instanceDir }){
+    if(!isGameRunning && !DropinModUtil.isGameAlive(instanceDir)) return false
+    modDialog(Lang.queryJS('landing.gameRunningTitle'), modText('gameRunning'))
+    return true
 }
 
 /* Downloading a version before its first start */
@@ -322,10 +333,15 @@ function askAboutClashes(rows, canFix){
         const tick = byId('overlayOptionCheck')
         tick.onchange = () => byId('overlayAcknowledge').textContent = tick.checked ? modText('playAnyway') : fix
         const answer = choice => {
+            setOverlayReplacedHandler(null)
             tick.onchange = null
             toggleOverlay(false)
             resolve(choice)
         }
+        setOverlayReplacedHandler(() => {
+            tick.onchange = null
+            resolve('cancel')
+        })
         setOverlayHandler(() => answer(canFix && !isOverlayOptionTicked() ? 'fix' : 'play'))
         setDismissHandler(() => answer('cancel'))
         toggleOverlay(true, true)
@@ -370,6 +386,7 @@ async function checkModsBeforeLaunch(serv, attempt = 0){
 
         const choice = await askAboutClashes(rows, actions.length + downloads.versions.length > 0)
         if(choice !== 'fix') return choice === 'play'
+        if(refuseWhileRunning(ctx)) return false
 
         await changeMods(async () => {
             for(const { type, item } of actions){
@@ -420,6 +437,7 @@ async function refreshModsTab(){
     renderInstalled()
     if(changed) modBrowser.reset()
     bindFolderDropButton(byId('settingsDropinFileSystemButton'), () => ctx.modsDir, async files => {
+        if(refuseWhileRunning(ctx)) return
         DropinModUtil.addDropinMods(files, ctx.modsDir)
         await refreshModsTab()
     })
@@ -557,7 +575,10 @@ function installedRow(item){
     const source = item.kind === 'pack' ? modText(item.updated ? 'sourceUpdated' : 'sourcePack') : modText('sourceAdded')
 
     const toggle = el('input', { type: 'checkbox', checked: item.enabled, disabled: item.required, ariaLabel: name })
-    toggle.onchange = () => runModTask(() => setModEnabled(modView.ctx, item, toggle.checked))
+    toggle.onchange = () => {
+        const on = toggle.checked
+        runModTask(ctx => setModEnabled(ctx, item, on))
+    }
     const switchLabel = el('label', { className: 'toggleSwitch' }, toggle, el('span', { className: 'toggleSwitchSlider' }))
     if(item.required) switchLabel.setAttribute('reqmod', '')
 
@@ -566,8 +587,8 @@ function installedRow(item){
     const choosable = !step && item.current && (item.kind === 'added' || modView.ctx.loader === 'fabric')
     const buttons = step ? [stepLabel(step)] : [
         offered(item) && modButton(modText('update'), () => updateMods([item.key])),
-        item.updated && modButton(modText('revert'), () => runModTask(() => ModStore.revert(modView.ctx.instanceDir, [item.key]))),
-        item.kind === 'added' && modButton(Lang.queryJS('settings.remove'), () => runModTask(() => removeMod(item)))
+        item.updated && modButton(modText('revert'), () => runModTask(ctx => ModStore.revert(ctx.instanceDir, [item.key]))),
+        item.kind === 'added' && modButton(Lang.queryJS('settings.remove'), () => runModTask(ctx => removeMod(ctx, item)))
     ]
     const row = el('div', { className: 'modRow' },
         modIcon(item.cached?.icon, name, loading),
@@ -588,8 +609,8 @@ function installedRow(item){
     return row
 }
 
-async function removeMod(item){
-    if(!await DropinModUtil.deleteDropinMod(modView.ctx.modsDir, item.key)){
+async function removeMod(ctx, item){
+    if(!await DropinModUtil.deleteDropinMod(ctx.modsDir, item.key)){
         modDialog(modText('errorTitle'), Lang.queryJS('settings.deleteMod'), [[item.name, '']])
     }
 }
@@ -651,15 +672,17 @@ function filterInstalled(){
 }
 
 /**
- * Run something that changes files, one at a time, then redraw.
+ * Run something that changes files, one at a time, then redraw. The task is given the
+ * version that was on screen when it was asked for, it may start much later.
  */
 async function runModTask(task){
     if(modBusy) return
+    const { ctx } = modView
     modBusy = true
     byId('settingsModsContainer').setAttribute('busy', '')
     showModProgress()
     try {
-        await changeMods(task)
+        await changeMods(() => refuseWhileRunning(ctx) || task(ctx))
     } catch(err) {
         modError(err)
     } finally {
@@ -689,12 +712,11 @@ function drawLoaderNote(){
     button.disabled = modBusy
     button.onclick = () => {
         button.disabled = true
-        runModTask(offer ? () => updateLoader(latestLoader) : () => FabricLoader.revert(ctx.instanceDir))
+        runModTask(offer ? () => updateLoader(ctx, latestLoader) : () => FabricLoader.revert(ctx.instanceDir))
     }
 }
 
-async function updateLoader(version){
-    const { ctx } = modView
+async function updateLoader(ctx, version){
     // A mod may refuse a newer loader too, so ask them all before anything changes.
     const metas = (await withMetadata(readInventory(ctx))).filter(i => i.enabled && !i.unused && i.meta).map(i => i.meta)
     const environment = { ...ctx.environment, fabricloader: version }
@@ -765,9 +787,11 @@ async function pickVersion(button, { name, project, loader, gameVersion, install
             byId('overlayDesc').textContent = name
             setOverlayExtras({ choices, chosen: installed ?? Modrinth.preferredVersion(versions).id })
             const answer = value => {
+                setOverlayReplacedHandler(null)
                 toggleOverlay(false)
                 resolve(value)
             }
+            setOverlayReplacedHandler(() => resolve(null))
             setOverlayHandler(() => answer(overlayChoice()))
             setDismissHandler(() => answer(null))
             toggleOverlay(true, true)
@@ -809,9 +833,11 @@ function askAnyway(rows){
         setOverlayContent(modText('anywayTitle'), modText('anywayDesc'), modText('anyway'), modText('cancel'))
         setOverlayExtras({ tone: 'warning', items: rows })
         const answer = yes => {
+            setOverlayReplacedHandler(null)
             toggleOverlay(false)
             resolve(yes)
         }
+        setOverlayReplacedHandler(() => resolve(false))
         setOverlayHandler(() => answer(true))
         setDismissHandler(() => answer(false))
         toggleOverlay(true, true)
@@ -856,15 +882,17 @@ async function putIn(ctx, items, { version, item = null, name, picked, packOwn =
  * anything that would clash is left alone.
  */
 function updateMods(keys){
-    return runModTask(async () => {
-        // Read once: switching versions meanwhile must not swap the list underneath.
-        const { ctx, items: listed } = modView
+    // Read once: switching versions meanwhile must not swap the list underneath.
+    const { items: listed } = modView
+    return runModTask(async ctx => {
         const chosen = listed.filter(i => keys.includes(i.key) && offered(i))
         // Only a try with everything on offer tells what cannot fit: one left out might have helped.
         const everything = listed.filter(offered).every(i => keys.includes(i.key))
         const installed = installedProjects(listed)
         const step = (item, value) => {
             rowSteps.set(item.path, value)
+            // Another version on screen can have a row with the same key.
+            if(modView.ctx.instanceDir !== ctx.instanceDir) return
             const old = installedRowFor(item.key)
             if(!old) return
             const row = installedRow(item)
@@ -1076,20 +1104,21 @@ const modBrowser = createBrowser('mod', {
 })
 
 function installMod(hit, picked){
-    return runModTask(async () => {
-        const { ctx } = modView
+    return runModTask(async ctx => {
         // Without the pack's files there is no telling what is already there.
         if(readInventory(ctx).some(i => !i.exists)) return offerDownload(ctx.serv.rawServer.id)
         const { items } = await identify(await withMetadata(readInventory(ctx)))
         const version = picked ?? Modrinth.preferredVersion(await modrinth.projectVersions(hit.project_id, ctx.loader, ctx.gameVersion))
         if(!version) return modDialog(modText('errorTitle'), modText('noVersion'))
-        if(await putIn(ctx, items, { version, name: hit.title, picked: Boolean(picked) })) await refreshModsAfterInstall()
+        if(await putIn(ctx, items, { version, name: hit.title, picked: Boolean(picked) })) await refreshModsAfterInstall(ctx)
     })
 }
 
 // The new files have to be identified before the results can say they are installed.
-async function refreshModsAfterInstall(){
-    modView.items = (await identify(readInventory(modView.ctx))).items
+async function refreshModsAfterInstall(ctx){
+    const { items } = await identify(readInventory(ctx))
+    if(modView.ctx !== ctx) return
+    modView.items = items
     modBrowser.render()
 }
 
@@ -1119,7 +1148,10 @@ byId('modTabBrowse').onclick = () => selectPane('mod', 'Browse', modBrowser)
 byId('modInstalledSearch').oninput = filterInstalled
 clearOnEscape(byId('modInstalledSearch'))
 byId('modUpdateAll').onclick = () => updateMods(modView.items.filter(offered).map(i => i.key))
-byId('modRevertAll').onclick = () => runModTask(() => ModStore.revert(modView.ctx.instanceDir, modView.items.filter(i => i.updated).map(i => i.key)))
+byId('modRevertAll').onclick = () => {
+    const keys = modView.items.filter(i => i.updated).map(i => i.key)
+    runModTask(ctx => ModStore.revert(ctx.instanceDir, keys))
+}
 
 // Ask Modrinth when the tab comes on screen, not when the launcher starts.
 new IntersectionObserver(([entry]) => {

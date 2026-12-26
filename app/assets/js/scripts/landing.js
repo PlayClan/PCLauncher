@@ -167,7 +167,7 @@ let joinTarget = null
  */
 function requestLaunch(join = null){
     loggerLanding.info('Launching game..')
-    if(isGameRunning){
+    if(isGameRunning || DropinModUtil.isGameAlive(path.join(ConfigManager.getInstanceDirectory(), ConfigManager.getSelectedServer()))){
         setOverlayContent(
             Lang.queryJS('landing.gameRunningTitle'),
             Lang.queryJS('landing.gameRunningContent'),
@@ -196,10 +196,11 @@ async function launchGame(join = null) {
         const session = await validateSelectedAccount().finally(() => setLaunchEnabled(true))
         if(session === 'valid') {
             await startGame()
-        } else if(session === 'offline') {
+        } else if(session !== 'expired') {
+            const reason = SIGN_IN_ERRORS[session]
             setOverlayContent(
-                Lang.queryJS('landing.offlineSessionTitle'),
-                Lang.queryJS('landing.offlineSessionContent'),
+                Lang.queryJS(reason ? `settings.${reason}Title` : 'landing.offlineSessionTitle'),
+                Lang.queryJS(reason ? `settings.${reason}Desc` : 'landing.offlineSessionContent'),
                 Lang.queryJS('landing.launchAnyway'),
                 Lang.queryJS('landing.cancel')
             )
@@ -247,33 +248,45 @@ async function offerBringOver(dist, target){
     items.push([Lang.queryJS('landing.bringOverSettings'), '\u2713'])
 
     return new Promise(resolve => {
+        let replaced = false
+        // The buttons are gone with the dialog, so the launch stops. A copy already running still finishes.
+        const watchReplaced = () => setOverlayReplacedHandler(() => {
+            replaced = true
+            resolve(false)
+        })
         // Closes the question and says whether to launch. A launch that stops here asks again.
         const finish = launch => {
             if(launch) bringOverAnswered.add(id)
+            if(replaced) return
+            setOverlayReplacedHandler(null)
             toggleOverlay(false)
             resolve(launch)
         }
         const tell = (message, extras) => {
+            if(replaced) return
+            setOverlayReplacedHandler(null)
             setOverlayContent(title, message, Lang.queryJS('settings.ok'))
+            watchReplaced()
             setOverlayHandler(() => finish(false))
             setOverlayExtras(extras)
             toggleOverlay(true)
         }
 
         setOverlayContent(title, Lang.queryJS('landing.bringOverContent', names), Lang.queryJS('landing.bringOverYes'), Lang.queryJS('landing.bringOverNo'))
+        watchReplaced()
         setOverlayExtras({ items, option: Lang.queryJS('settings.copyPacks') })
         setOverlayHandler(async () => {
             const packs = isOverlayOptionTicked()
             // An open world would be copied half-written.
-            if(isGameRunning) return tell(Lang.queryJS('settings.backupGameRunning'), { tone: 'warning' })
+            if(isGameRunning || DropinModUtil.isGameAlive(source.dir)) return tell(Lang.queryJS('settings.backupGameRunning'), { tone: 'warning' })
             tell(Lang.queryJS('settings.copying'), { busy: true })
             try {
-                const shipped = new Set(dist.servers.flatMap(serv => serv.modules.map(mdl => mdl.rawModule.artifact?.path)))
-                await DropinModUtil.bringOver(
-                    { dir: source.dir, fabric: fs.existsSync(path.join(source.dir, 'config', 'iris.properties')), shipped },
-                    { dir: path.join(ConfigManager.getInstanceDirectory(), id), fabric: target.modules.some(mdl => mdl.rawModule.type === Type.Fabric) },
+                const shippedBy = servers => new Set(servers.flatMap(serv => serv.modules.map(mdl => mdl.rawModule.artifact?.path)))
+                await changeMods(() => DropinModUtil.bringOver(
+                    { dir: source.dir, fabric: fs.existsSync(path.join(source.dir, 'config', 'iris.properties')), shipped: shippedBy(dist.servers) },
+                    { dir: path.join(ConfigManager.getInstanceDirectory(), id), fabric: target.modules.some(mdl => mdl.rawModule.type === Type.Fabric), shipped: shippedBy([target]) },
                     packs
-                )
+                ))
                 finish(true)
             } catch(err) {
                 loggerLanding.error('Could not bring over the older version', err)
@@ -289,7 +302,6 @@ async function offerBringOver(dist, target){
 async function startGame() {
     const dist = await DistroAPI.getDistribution()
     const server = dist.getServerById(ConfigManager.getSelectedServer())
-    if(!await offerBringOver(dist, server)) return
     // A version downloaded ahead of time may still be writing these files.
     if(pendingChanges){
         setLaunchDetails(modText('finishing'))
@@ -297,6 +309,10 @@ async function startGame() {
         setLaunchWaiting()
         if(launch_cancel_button) launch_cancel_button.style.display = 'none'
         await modChanges
+    }
+    if(!await offerBringOver(dist, server)){
+        toggleLaunchArea(false)
+        return
     }
     const jExe = ConfigManager.getJavaExecutable(ConfigManager.getSelectedServer())
     if(jExe == null){
@@ -589,6 +605,7 @@ function showLaunchFailure(title, desc){
     setOverlayHandler(null)
     toggleOverlay(true)
     toggleLaunchArea(false)
+    remote.getCurrentWindow().setProgressBar(-1)
 }
 
 /* System (Java) Scan */
@@ -646,7 +663,7 @@ async function asyncSystemScan(effectiveJavaOptions, launchAfter = true){
                 setDismissHandler(() => {
                     toggleOverlay(false, true)
 
-                    asyncSystemScan(effectiveJavaOptions, launchAfter)
+                    asyncSystemScan(effectiveJavaOptions, launchAfter).catch(showLaunchError)
                 })
                 $('#overlayContent').fadeIn(250)
             })
@@ -725,7 +742,7 @@ async function downloadJava(effectiveJavaOptions, launchAfter = true) {
 
     // TODO Callback hell
     // Refactor the launch functions
-    asyncSystemScan(effectiveJavaOptions, launchAfter)
+    await asyncSystemScan(effectiveJavaOptions, launchAfter).catch(showLaunchError)
 
 }
 
@@ -762,6 +779,16 @@ function repairFailure(child){
     })
     failed.catch(() => {})
     return failed
+}
+
+/**
+ * End the helper process of a file repair. One that already closed its channel must not be
+ * told again, that raises an error which would open a dialog of its own.
+ */
+function stopRepair(repair){
+    if(repair.childProcess?.connected) repair.destroyReceiver()
+    if(window.currentFullRepairModule === repair) window.currentFullRepairModule = null
+    remote.getCurrentWindow().setProgressBar(-1)
 }
 
 async function dlAsync(login = true) {
@@ -846,6 +873,7 @@ async function dlAsync(login = true) {
         setLaunchPercentage(100)
     } catch (err) {
         loggerLaunchSuite.error('Error during file validation.')
+        stopRepair(fullRepairModule)
         showLaunchFailure(Lang.queryJS('landing.errorValidate'), err.displayable || Lang.queryJS('landing.errorConsole'))
         return
     }
@@ -934,6 +962,7 @@ async function dlAsync(login = true) {
                     }
 
                 } else {
+                    stopRepair(fullRepairModule)
                     showLaunchFailure(Lang.queryJS('landing.errorDownload'), err.displayable || Lang.queryJS('landing.errorConsole'))
                     return
                 }
@@ -943,11 +972,7 @@ async function dlAsync(login = true) {
         loggerLaunchSuite.info('No invalid files, skipping download.')
     }
 
-    // Remove download bar.
-    remote.getCurrentWindow().setProgressBar(-1)
-
-    fullRepairModule.destroyReceiver()
-    window.currentFullRepairModule = null
+    stopRepair(fullRepairModule)
 
     // Ensure cancel button is hidden during finalization/launch
     if(launch_cancel_button) launch_cancel_button.style.display = 'none'
@@ -1089,6 +1114,9 @@ async function dlAsync(login = true) {
             }
         }
 
+        // A renewal during play changes the account, while the log holds the token of this launch.
+        const launchToken = authUser.accessToken
+
         try {
             // Build Minecraft process.
             proc = pb.build()
@@ -1127,7 +1155,7 @@ async function dlAsync(login = true) {
                 }
                 const reason = code ?? signal
                 if(!errorExplained && !STOPPED_EXITS.includes(reason)){
-                    showGameCrash(serv.rawServer.id, reason, gameOutput.replaceAll(authUser.accessToken, '**********'))
+                    showGameCrash(serv.rawServer.id, reason, gameOutput.replaceAll(launchToken, '**********'))
                 }
             })
 
@@ -1186,6 +1214,7 @@ function slide_(up){
     const newsContainer = document.querySelector('#landingContainer > #newsContainer')
 
     newsGlideCount++
+    newsContainer.inert = !up
 
     if(up){
         lCUpper.style.top = '-200vh'
@@ -2167,7 +2196,7 @@ document.addEventListener('keydown', (e) => {
         // }
     } else {
         if(getCurrentView() === VIEWS.landing){
-            if(e.key === 'ArrowUp'){
+            if(e.key === 'ArrowUp' && !eventsActive && !shopActive && !isOverlayVisible()){
                 document.getElementById('newsButton').click()
             }
         }
@@ -2354,10 +2383,7 @@ function joinServer(server) {
 document.getElementById('eventsButton').onclick = async () => {
     isAnimating = true
     $('#landingContainer *').removeAttr('tabindex')
-    if (eventsActive) {
-        $('#landingContainer *').removeAttr('tabindex')
-        $('#eventsContainer *').attr('tabindex', '-1')
-    } else {
+    if (!eventsActive) {
 
         if(FEATURES.events) fetchEvents(true)
         else showServers()

@@ -82,6 +82,8 @@ function toggleOverlay(toggleState, dismissable = false, content = 'overlayConte
     }
     bindOverlayKeys(toggleState, content, dismissable)
     if(toggleState){
+        // A fade out still running would hide this dialog's dismiss button when it ends.
+        $('#overlayContainer').finish()
         document.getElementById('main').setAttribute('overlay', true)
         // No focus, clicks or keys behind the dialog. inert drops focus only at the next frame.
         document.getElementById('main').inert = true
@@ -129,6 +131,18 @@ async function toggleServerSelection(toggleState){
     toggleOverlay(toggleState, true, 'serverSelectContent')
 }
 
+let overlayReplacedHandler = null
+
+/**
+ * Hear about it when another dialog takes the place of the one setOverlayContent just filled,
+ * whose buttons then never answer. Runs once.
+ *
+ * @param {function|null} handler Null to stop listening.
+ */
+function setOverlayReplacedHandler(handler){
+    overlayReplacedHandler = handler
+}
+
 /**
  * Set the content of the overlay.
  * 
@@ -138,6 +152,9 @@ async function toggleServerSelection(toggleState){
  * @param {string} dismiss Dismiss button text.
  */
 function setOverlayContent(title, description, acknowledge, dismiss = Lang.queryJS('overlay.dismiss')){
+    const replaced = overlayReplacedHandler
+    overlayReplacedHandler = null
+    replaced?.()
     document.getElementById('overlayTitle').innerHTML = title
     document.getElementById('overlayDesc').innerHTML = description
     document.getElementById('overlayAcknowledge').innerHTML = acknowledge

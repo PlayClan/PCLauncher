@@ -282,6 +282,11 @@ async function createWindow() {
         backgroundColor: '#171614'
     })
     remoteMain.enable(win.webContents)
+    // A middle click opens a new window without reaching the page's own click handler.
+    win.webContents.setWindowOpenHandler(({ url }) => {
+        if(/^https?:/.test(url)) shell.openExternal(url)
+        return { action: 'deny' }
+    })
 
     const data = {
         bkid: Math.floor((Math.random() * fs.readdirSync(path.join(__dirname, 'app', 'assets', 'images', 'backgrounds')).length)),

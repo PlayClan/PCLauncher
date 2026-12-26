@@ -6,6 +6,9 @@ const { httpsRequest } = require('./modrinth')
 const SITE = 'https://mc-szerverek.hu'
 // shortcut: one page of 100 servers, ask for the next ones when the site lists more (72 in December 2026).
 const LIST = '/servers?limit=100'
+// For a whole answer, however steadily it arrives. The list was 0.7 MB in December 2026.
+const TIME_LIMIT_MS = 30000
+const SIZE_LIMIT = 2 * 1024 * 1024
 // Only what a host name or an IPv4 address is made of, because it becomes a game argument.
 const HOST = /^[a-z0-9_]([a-z0-9_.-]{0,251}[a-z0-9_])?$/i
 const RELEASE = /\b\d+\.\d+(?:\.\d+)?\b/g
@@ -66,7 +69,6 @@ function parseServers(body){
             reviews: count(s.review_count),
             rating: s.review_display_average === true ? Number(s.review_average) || null : null,
             uptime: text(s.uptime, 8),
-            website: webLink(s.website_url),
             event: list(s.highlighted_events).map(parseEvent).filter(e => e.title).sort((a, b) => compare(a.start, b.start))[0] ?? null,
             // Set on a free highlight: when its two hours are over, as the site writes times.
             until: text(s.ends_at, 19)
@@ -105,29 +107,46 @@ function pickVersion(server, available){
 }
 
 async function getJson(path, userAgent, request){
-    const res = await request(`${SITE}/api/v1${path}`, { method: 'GET', headers: { 'User-Agent': userAgent, 'Accept': 'application/json' } })
+    const res = await request(`${SITE}/api/v1${path}`, {
+        method: 'GET',
+        headers: { 'User-Agent': userAgent, 'Accept': 'application/json' },
+        signal: AbortSignal.timeout(TIME_LIMIT_MS)
+    })
     if(res.statusCode !== 200){
-        res.resume()
+        res.destroy()
         throw new Error(`mc-szerverek.hu answered ${res.statusCode}.`)
     }
     const chunks = []
-    for await (const chunk of res) chunks.push(chunk)
+    let size = 0
+    // Leaving the loop early ends the download.
+    for await (const chunk of res){
+        size += chunk.length
+        if(size > SIZE_LIMIT) throw new Error('The answer from mc-szerverek.hu is too large.')
+        chunks.push(chunk)
+    }
     return JSON.parse(Buffer.concat(chunks).toString('utf8'))
 }
 
 /**
  * What the site's front page shows. Only a missing server list is an error; the featured
- * events and free highlights are left out when they cannot be read.
+ * events and free highlights stay as in the previous page, if any, when they cannot be read.
  */
-async function fetchFrontPage(userAgent, request = httpsRequest){
+async function fetchFrontPage(userAgent, previous, request = httpsRequest){
     const [servers, featured, highlights] = await Promise.all([
         getJson(LIST, userAgent, request).then(parseServers),
-        getJson('/events/featured', userAgent, request).then(parseFeatured).catch(() => []),
+        getJson('/events/featured', userAgent, request).then(parseFeatured).catch(() => previous?.featured ?? []),
         getJson('/servers/free-highlights', userAgent, request)
             .then(body => ({ servers: parseServers(body), slots: count(body.meta?.slots_max) }))
-            .catch(() => ({ servers: [], slots: 0 }))
+            .catch(() => ({ servers: previous?.highlights ?? [], slots: previous?.slots ?? 0 }))
     ])
     return { servers, featured, highlights: highlights.servers, slots: highlights.slots }
+}
+
+/** How many play on all the listed servers, without downloading the list. */
+async function fetchTotal(userAgent, request = httpsRequest){
+    const total = (await getJson('/servers/stats', userAgent, request))?.data?.total_players
+    if(total == null) throw new Error('Not a player total.')
+    return count(total)
 }
 
 /** What a server's own page says, for the details under its card. The description is HTML. */
@@ -143,4 +162,4 @@ async function fetchDetails(userAgent, id, request = httpsRequest){
     }
 }
 
-module.exports = { parseServers, parseFeatured, pickVersion, newest, fetchFrontPage, fetchDetails }
+module.exports = { parseServers, parseFeatured, pickVersion, newest, fetchFrontPage, fetchTotal, fetchDetails }

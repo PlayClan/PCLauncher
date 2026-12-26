@@ -1,9 +1,12 @@
 const fs        = require('fs-extra')
+const os        = require('os')
 const path      = require('path')
 const StreamZip = require('node-stream-zip')
 const semver    = require('semver')
+const { execFileSync } = require('child_process')
 const { ipcRenderer, shell, webUtils } = require('electron')
 const { SHELL_OPCODE } = require('./ipcconstants')
+const { SHADER_CONFIG_ENCODING, readShaderName, writeShaderName } = require('./packstore')
 
 // Group #1: File Name (without .disabled, if any)
 // Group #2: File Extension (jar, zip, or litemod)
@@ -25,6 +28,8 @@ const SCREENSHOT_DIR = 'screenshots'
 const SERVER_LIST = 'servers.dat'
 // Minecraft writes this when it runs, so a version without it was never played.
 const GAME_LOG = path.join('logs', 'latest.log')
+// An empty file for each running game, named after its process id.
+const GAME_RECORD = /^\.running-(\d+)$/
 // Only folders named like this are ours to delete, Minecraft and the player also use the backups folder.
 const UNFINISHED_BACKUP = /^\d{4}-\d\d-\d\d_\d\d-\d\d-\d\d\.partial$/
 // Larger than any real pack icon or metadata file.
@@ -200,7 +205,7 @@ exports.getEnabledShaderpack = function(instanceDir, usingFabricLoader){
         optionsShaders = path.join(instanceDir, SHADER_CONFIG_FORGE)
     }
     if(fs.existsSync(optionsShaders)){
-        const buf = fs.readFileSync(optionsShaders, {encoding: 'utf-8'})
+        const buf = fs.readFileSync(optionsShaders, SHADER_CONFIG_ENCODING)
         const match = SHADER_OPTION.exec(buf)
         const enabled = SHADER_TOGGLE.exec(buf)
         // Iris and Oculus treat a missing enableShaders line as true.
@@ -208,7 +213,7 @@ exports.getEnabledShaderpack = function(instanceDir, usingFabricLoader){
             return 'OFF'
         } else {
             if(match != null){
-                return match[1]
+                return readShaderName(match[1])
             } else {
                 console.warn('WARNING: Shaderpack regex failed.')
             }
@@ -233,16 +238,17 @@ exports.setEnabledShaderpack = function(instanceDir, pack, usingFabricLoader){
     } else {
         optionsShaders = path.join(instanceDir, SHADER_CONFIG_FORGE)
     }
+    const stored = writeShaderName(pack)
     let buf
     if(fs.existsSync(optionsShaders)){
-        buf = fs.readFileSync(optionsShaders, {encoding: 'utf-8'})
-        const set = (regex, line) => buf = regex.test(buf) ? buf.replace(regex, line) : `${buf}\n${line}`
-        set(SHADER_OPTION, `shaderPack=${pack}`)
+        buf = fs.readFileSync(optionsShaders, SHADER_CONFIG_ENCODING)
+        const set = (regex, line) => buf = regex.test(buf) ? buf.replace(regex, () => line) : `${buf}\n${line}`
+        set(SHADER_OPTION, `shaderPack=${stored}`)
         set(SHADER_TOGGLE, `enableShaders=${pack == 'OFF' ? 'false' : 'true'}`)
     } else {
-        buf = `shaderPack=${pack}\nenableShaders=${pack == 'OFF' ? 'false' : 'true'}`
+        buf = `shaderPack=${stored}\nenableShaders=${pack == 'OFF' ? 'false' : 'true'}`
     }
-    fs.writeFileSync(optionsShaders, buf, {encoding: 'utf-8'})
+    fs.writeFileSync(optionsShaders, buf, SHADER_CONFIG_ENCODING)
 }
 
 /**
@@ -366,6 +372,17 @@ async function copyMissing(source, target, staging, skip = () => false) {
     return added
 }
 
+// Files are built in this folder and then renamed into place, so the game never sees a half-written one.
+async function withStaging(dir, task) {
+    const staging = path.join(dir, '.copying')
+    await fs.emptyDir(staging)
+    try {
+        return await task(staging)
+    } finally {
+        await fs.remove(staging)
+    }
+}
+
 // The source's options with the target's own choice of resource packs.
 function keepPackChoice(options, current) {
     const lines = buffer => buffer.toString().split(/\r?\n/).filter(Boolean)
@@ -385,16 +402,11 @@ exports.hasGameSettings = function(instanceDir) {
  * 
  * @param {{dir: string, fabric: boolean, shipped: Set<string>}} from The source version. shipped holds the
  * paths it downloads by itself, such as shaderpacks/X.zip, which are not copied.
- * @param {{dir: string, fabric: boolean}} to The target version.
+ * @param {{dir: string, fabric: boolean, shipped: Set<string>}} to The target version.
  * @param {boolean} [includePacks] Also copy resource packs, shaders and which of them are on.
  * @returns {Promise<number>} How many packs were added.
  */
-exports.copyGameSettings = async function(from, to, includePacks = false) {
-    // Files are built here and then renamed into place, so the game never sees a half-written one.
-    const staging = path.join(to.dir, '.copying')
-    await fs.remove(staging)
-    await fs.ensureDir(staging)
-
+exports.copyGameSettings = (from, to, includePacks = false) => withStaging(to.dir, async staging => {
     let added = 0
     for(const dir of includePacks ? [RESOURCEPACK_DIR, SHADER_DIR] : []){
         const names = await copyMissing(path.join(from.dir, dir), path.join(to.dir, dir), staging, name => from.shipped.has(`${dir}/${name}`))
@@ -416,12 +428,61 @@ exports.copyGameSettings = async function(from, to, includePacks = false) {
     }
 
     const shader = includePacks ? exports.getEnabledShaderpack(from.dir, from.fabric) : 'OFF'
-    if(shader !== 'OFF' && await fs.pathExists(path.join(to.dir, SHADER_DIR, shader))){
+    // A shipped pack is only downloaded at the next launch.
+    if(shader !== 'OFF' && (to.shipped.has(`${SHADER_DIR}/${shader}`) || await fs.pathExists(path.join(to.dir, SHADER_DIR, shader)))){
         exports.setEnabledShaderpack(to.dir, shader, to.fabric)
     }
 
-    await fs.remove(staging)
     return added
+})
+
+/**
+ * Note a started game in its folder until it closes, for a later run of the launcher.
+ *
+ * @param {string} instanceDir The version's game folder.
+ * @param {import('child_process').ChildProcess} child The game.
+ */
+exports.recordGame = function(instanceDir, child) {
+    // Java could not be started.
+    if(!child.pid) return
+    const record = path.join(instanceDir, `.running-${child.pid}`)
+    child.on('close', () => fs.remove(record).catch(err => console.warn('Could not remove', record, err)))
+    try {
+        for(const name of fs.readdirSync(instanceDir)){
+            if(GAME_RECORD.test(name) && !isRecordAlive(instanceDir, name)) fs.removeSync(path.join(instanceDir, name))
+        }
+        fs.writeFileSync(record, '')
+    } catch(err) {
+        // The game already runs, so this must not fail the launch.
+        console.warn('Could not record the running game', err)
+    }
+}
+
+function isRecordAlive(instanceDir, name) {
+    const pid = GAME_RECORD.exec(name)[1]
+    try {
+        if(fs.statSync(path.join(instanceDir, name)).mtimeMs < Date.now() - os.uptime() * 1000) return false
+        process.kill(Number(pid), 0)
+        // Another program may have been given the number after the game closed.
+        const windows = process.platform === 'win32'
+        const running = String(windows
+            ? execFileSync('tasklist', ['/FI', `PID eq ${pid}`, '/FO', 'CSV', '/NH'], { windowsHide: true, timeout: 3000 })
+            : execFileSync('ps', ['-ww', '-o', 'args=', '-p', pid], { timeout: 3000 }))
+        // ps shows the whole command, which names the version's folder. tasklist names only the program.
+        return /java/i.test(running) && (windows || running.includes(path.basename(instanceDir)))
+    } catch(err) {
+        return false
+    }
+}
+
+/**
+ * Whether a game runs from this folder, also one that an earlier run of the launcher started.
+ *
+ * @param {string} instanceDir The version's game folder.
+ * @returns {boolean}
+ */
+exports.isGameAlive = function(instanceDir) {
+    return fs.existsSync(instanceDir) && fs.readdirSync(instanceDir).some(name => GAME_RECORD.test(name) && isRecordAlive(instanceDir, name))
 }
 
 /**
@@ -500,23 +561,21 @@ exports.findVersionToBringFrom = function(instancesDir, targetId, targetVersion)
  * screenshots, the server list and, on request, packs. The source is only read.
  *
  * @param {{dir: string, fabric: boolean, shipped: Set<string>}} from See copyGameSettings.
- * @param {{dir: string, fabric: boolean}} to The version about to start.
+ * @param {{dir: string, fabric: boolean, shipped: Set<string>}} to The version about to start.
  * @param {boolean} [includePacks] See copyGameSettings.
  */
 exports.bringOver = async function(from, to, includePacks = false) {
     if(exports.hasGameSettings(from.dir)) await exports.copyGameSettings(from, to, includePacks)
 
-    const staging = path.join(to.dir, '.copying')
-    await fs.remove(staging)
-    await fs.ensureDir(staging)
-    for(const dir of [SAVES_DIR, SCREENSHOT_DIR]){
-        await copyMissing(path.join(from.dir, dir), path.join(to.dir, dir), staging)
-    }
-    // Never played, so a server list already here is the one the launcher downloaded.
-    const servers = path.join(from.dir, SERVER_LIST)
-    if(await fs.pathExists(servers)){
-        await copyTree(servers, path.join(staging, SERVER_LIST))
-        await fs.rename(path.join(staging, SERVER_LIST), path.join(to.dir, SERVER_LIST))
-    }
-    await fs.remove(staging)
+    await withStaging(to.dir, async staging => {
+        for(const dir of [SAVES_DIR, SCREENSHOT_DIR]){
+            await copyMissing(path.join(from.dir, dir), path.join(to.dir, dir), staging)
+        }
+        // Never played, so a server list already here is the one the launcher downloaded.
+        const servers = path.join(from.dir, SERVER_LIST)
+        if(await fs.pathExists(servers)){
+            await copyTree(servers, path.join(staging, SERVER_LIST))
+            await fs.rename(path.join(staging, SERVER_LIST), path.join(to.dir, SERVER_LIST))
+        }
+    })
 }

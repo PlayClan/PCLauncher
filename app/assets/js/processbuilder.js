@@ -10,6 +10,7 @@ const path                  = require('path')
 const { ipcRenderer }       = require('electron')
 
 const ConfigManager            = require('./configmanager')
+const DropinModUtil          = require('./dropinmodutil')
 const ModStore               = require('./modstore')
 const FabricLoader           = require('./fabricloader')
 const FEATURES              = require('./features')
@@ -94,6 +95,7 @@ class ProcessBuilder {
         if(ConfigManager.getLaunchDetached()){
             child.unref()
         }
+        DropinModUtil.recordGame(this.gameDir, child)
         
         ipcRenderer.send('game-launched')
 

@@ -85,17 +85,22 @@ function prune(instanceDir, modules){
 
 /**
  * Which installed mods have something newer. A mod on a release is only offered
- * releases, a mod on a beta or alpha is offered whatever is newest.
+ * releases, a mod on a beta or alpha is offered whatever is newest. Of several copies
+ * of one mod only one is offered it: the enabled one, else the newest.
  *
  * @param {Object[]} items Installed mods, each with a sha1.
  * @param {{current: object, releases: object, latest: object}} byHash Modrinth versions keyed by SHA-1.
  */
 function planUpdates(items, { current, releases, latest }){
     const updates = []
-    for(const item of items){
+    const projects = Map.groupBy(items.filter(i => current[i.sha1]), i => current[i.sha1].project_id)
+    for(const copies of projects.values()){
+        const [item] = copies.sort((a, b) => Boolean(b.enabled) - Boolean(a.enabled)
+            || current[b.sha1].date_published.localeCompare(current[a.sha1].date_published))
         const now = current[item.sha1]
-        if(!now) continue
         const next = (now.version_type === 'release' ? releases : latest)[item.sha1]
+        // Both copies would need the same file name in the mods folder.
+        if(item.kind === 'added' && copies.some(c => c.kind === 'added' && current[c.sha1].id === next?.id)) continue
         if(next && next.id !== now.id && next.date_published > now.date_published){
             updates.push({ item, version: next })
         }

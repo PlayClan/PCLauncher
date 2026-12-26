@@ -13,6 +13,12 @@ const PACK_KINDS = {
 const STAGING = 'modrinth-pack-staging'
 const SHADER_CONFIGS = ['iris.properties', 'oculus.properties']
 
+// Iris and Oculus keep their config as a Java .properties file: ISO-8859-1, with every other character escaped.
+const SHADER_CONFIG_ENCODING = 'latin1'
+const readShaderName = stored => stored.replace(/\\(?:u([\da-fA-F]{4})|(.))/g, (_, hex, char) => hex ? String.fromCharCode(parseInt(hex, 16)) : char)
+const writeShaderName = name => name.replace(/[\\=:#!]|^ /g, '\\$&')
+    .replace(/[^\x20-\x7e]/g, char => `\\u${char.charCodeAt(0).toString(16).toUpperCase().padStart(4, '0')}`)
+
 /** What the distribution downloads by itself, such as shaderpacks/X.zip. */
 function shippedFiles(modules){
     return new Set(modules.flatMap(m => [m.rawModule.artifact.path, ...shippedFiles(m.subModules)]).filter(Boolean))
@@ -48,19 +54,19 @@ function freeName(isTaken, name, versionNumber){
 
 // The game keeps naming the old file until told otherwise.
 function repoint(instanceDir, kind, from, to){
-    const rewrite = (file, change) => {
+    const rewrite = (file, encoding, change) => {
         if(!fs.existsSync(file)) return
-        const text = fs.readFileSync(file, 'utf8')
+        const text = fs.readFileSync(file, encoding)
         const next = change(text)
-        if(next !== text) fs.writeFileSync(file, next)
+        if(next !== text) fs.writeFileSync(file, next, encoding)
     }
     if(kind === 'shader'){
         for(const config of SHADER_CONFIGS){
-            rewrite(path.join(instanceDir, 'config', config), text => text.replace(/^shaderPack=(.*?)(\r?)$/m,
-                (line, name, eol) => name === from ? `shaderPack=${to}${eol}` : line))
+            rewrite(path.join(instanceDir, 'config', config), SHADER_CONFIG_ENCODING, text => text.replace(/^shaderPack=(.*?)(\r?)$/m,
+                (line, name, eol) => readShaderName(name) === from ? `shaderPack=${writeShaderName(to)}${eol}` : line))
         }
     } else {
-        rewrite(path.join(instanceDir, 'options.txt'), text => text.replace(/^((?:resourcePacks|incompatibleResourcePacks):)(\[.*\])/gm,
+        rewrite(path.join(instanceDir, 'options.txt'), 'utf8', text => text.replace(/^((?:resourcePacks|incompatibleResourcePacks):)(\[.*\])/gm,
             (line, key, list) => {
                 try {
                     return key + JSON.stringify(JSON.parse(list).map(p => p === `file/${from}` ? `file/${to}` : p))
@@ -113,4 +119,4 @@ async function install(client, instanceDir, kind, version, { shipped, replaces =
     }
 }
 
-module.exports = { PACK_KINDS, shippedFiles, planPackUpdates, supersededPacks, install }
+module.exports = { PACK_KINDS, SHADER_CONFIG_ENCODING, readShaderName, writeShaderName, shippedFiles, planPackUpdates, supersededPacks, install }

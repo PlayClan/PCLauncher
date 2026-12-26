@@ -203,8 +203,9 @@ exports.addPlayClanAccount = async function(authCode) {
  * Get new tokens with the saved refresh token. Every renewal also returns a new refresh token,
  * so the sign-in keeps working as long as the launcher is used.
  * 
- * @returns {Promise.<'valid'|'expired'|'offline'>} 'expired' means the user has to sign in again.
- * 'offline' means the renewal failed for now and the Minecraft token is out of date.
+ * @returns {Promise.<'valid'|'expired'|'offline'|number>} 'expired' means the user has to sign in again.
+ * 'offline' means the renewal failed for now and the Minecraft token is out of date. A MicrosoftErrorCode
+ * means the same, with a reason that lies in the account.
  */
 async function renewMicrosoftAccount(account){
     const now = Date.now()
@@ -229,7 +230,8 @@ async function renewMicrosoftAccount(account){
             return 'expired'
         }
         log.warn('Unable to renew the Microsoft sign-in, will try again later.', err)
-        return Date.now() < account.expiresAt ? 'valid' : 'offline'
+        // UNKNOWN is 0, so it counts as offline too.
+        return Date.now() < account.expiresAt ? 'valid' : err.code || 'offline'
     } finally {
         clearTimeout(timer)
     }
@@ -239,7 +241,7 @@ async function renewMicrosoftAccount(account){
  * Validate the selected Microsoft account, renewing its tokens when the Minecraft token
  * is close to its end.
  * 
- * @returns {Promise.<'valid'|'expired'|'offline'>}
+ * @returns {Promise.<'valid'|'expired'|'offline'|number>} See renewMicrosoftAccount.
  */
 async function validateSelectedMicrosoftAccount(){
     const current = ConfigManager.getSelectedAccount()
@@ -388,7 +390,7 @@ exports.fetchMicrosoftAccountDetails = async function(account){
 /**
  * Validate the selected auth account.
  * 
- * @returns {Promise.<'valid'|'expired'|'offline'>}
+ * @returns {Promise.<'valid'|'expired'|'offline'|number>} See renewMicrosoftAccount.
  */
 exports.validateSelected = async function(){
     const current = ConfigManager.getSelectedAccount()

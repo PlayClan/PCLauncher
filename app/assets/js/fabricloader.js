@@ -5,7 +5,7 @@ const fs     = require('fs-extra')
 const path   = require('path')
 
 const { matches }      = require('./modcompat')
-const { httpsRequest } = require('./modrinth')
+const { httpsRequest, ModrinthError } = require('./modrinth')
 
 const META  = 'https://meta.fabricmc.net/v2/versions/loader'
 const MAVEN = 'https://maven.fabricmc.net/'
@@ -26,14 +26,13 @@ function libraryPath(name){
 }
 
 async function get(request, userAgent, url){
-    const res = await request(new URL(url), { method: 'GET', headers: { 'User-Agent': userAgent } })
+    const offline = err => { throw new ModrinthError('offline', err.message) }
+    const res = await request(new URL(url), { method: 'GET', headers: { 'User-Agent': userAgent } }).catch(offline)
     if(res.statusCode !== 200){
         res.resume()
         throw new Error(`${url} answered ${res.statusCode}.`)
     }
-    const chunks = []
-    for await (const chunk of res) chunks.push(chunk)
-    return Buffer.concat(chunks)
+    return Buffer.concat(await res.toArray().catch(offline))
 }
 
 function createClient({ userAgent, request = httpsRequest }){

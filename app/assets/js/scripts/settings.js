@@ -151,6 +151,10 @@ async function initSettingsValues(){
                         v.value = gFn.apply(null, gFnOpts).join(' ')
                     } else {
                         v.value = gFn.apply(null, gFnOpts)
+                        // The saved value replaces an invalid one left here.
+                        v.removeAttribute('error')
+                        settingsState.invalid.delete(v.id)
+                        settingsSaveDisabled(settingsState.invalid.size > 0)
                     }
                 } else if(v.type === 'checkbox'){
                     v.checked = gFn.apply(null, gFnOpts)
@@ -202,7 +206,7 @@ function saveSettingsValues(){
                             sFnOpts.push(v.value.trim().split(/\s+/))
                             sFn.apply(null, sFnOpts)
                         }
-                    } else {
+                    } else if(ConfigManager['validate' + cVal]?.(v.value) ?? true){
                         sFnOpts.push(v.value)
                         sFn.apply(null, sFnOpts)
                     }
@@ -935,14 +939,21 @@ async function prepareCopySettings(){
 function confirmCopySettings(source, target){
     const title = Lang.queryJS('settings.copyTitle')
     const names = { source: source.rawServer.name, target: target.rawServer.name }
-    // Minecraft writes its options when it closes, over whatever was copied.
-    if(isGameRunning){
-        setOverlayContent(title, Lang.queryJS('settings.copyGameRunning'), Lang.queryJS('settings.ok'))
-        setOverlayExtras({ tone: 'warning' })
+    const version = serv => ({
+        dir: path.join(ConfigManager.getInstanceDirectory(), serv.rawServer.id),
+        fabric: serv.modules.some(mdl => mdl.rawModule.type === Type.Fabric),
+        shipped: new Set(serv.modules.map(mdl => mdl.rawModule.artifact?.path))
+    })
+    const from = version(source), to = version(target)
+    const tell = (message, extras) => {
+        setOverlayContent(title, message, Lang.queryJS('settings.ok'))
+        setOverlayExtras(extras)
         setOverlayHandler(null)
         toggleOverlay(true)
-        return
     }
+    // Minecraft writes its options when it closes, over whatever was copied.
+    const running = () => isGameRunning || DropinModUtil.isGameAlive(from.dir) || DropinModUtil.isGameAlive(to.dir)
+    if(running()) return tell(Lang.queryJS('settings.copyGameRunning'), { tone: 'warning' })
     setOverlayContent(title, Lang.queryJS('settings.copyConfirm'), Lang.queryJS('settings.copyButton'), Lang.queryJS('landing.cancel'))
     setOverlayExtras({
         items: [[Lang.queryJS('settings.copyFrom'), names.source], [Lang.queryJS('settings.copyTo'), names.target]],
@@ -950,17 +961,16 @@ function confirmCopySettings(source, target){
     })
     setOverlayHandler(async () => {
         const packs = isOverlayOptionTicked()
+        // Waiting behind a download would lock the window until it ends.
+        if(pendingChanges) return tell(Lang.queryJS('settings.waitForDownloads'), { tone: 'warning' })
+        // The game may have started while the question was open.
+        if(running()) return tell(Lang.queryJS('settings.copyGameRunning'), { tone: 'warning' })
         setOverlayContent(title, Lang.queryJS('settings.copying'), Lang.queryJS('settings.ok'))
         setOverlayExtras({ busy: true })
         toggleOverlay(true)
         let message, extras
         try {
-            const version = serv => ({
-                dir: path.join(ConfigManager.getInstanceDirectory(), serv.rawServer.id),
-                fabric: serv.modules.some(mdl => mdl.rawModule.type === Type.Fabric)
-            })
-            const shipped = new Set(source.modules.map(mdl => mdl.rawModule.artifact?.path))
-            const count = await DropinModUtil.copyGameSettings({ ...version(source), shipped }, version(target), packs)
+            const count = await changeMods(() => DropinModUtil.copyGameSettings(from, to, packs))
             message = Lang.queryJS(packs ? 'settings.copyDonePacks' : 'settings.copyDone', { ...names, count })
             extras = { tone: 'success' }
         } catch(err) {
@@ -969,9 +979,8 @@ function confirmCopySettings(source, target){
             extras = { tone: 'error', detail: err.message.split(',')[0] }
         }
         await refreshPacksTab()
-        setOverlayContent(title, message, Lang.queryJS('settings.ok'))
-        setOverlayExtras(extras)
-        setOverlayHandler(null)
+        // Another dialog may have replaced and closed the one that said copying.
+        tell(message, extras)
     })
     setDismissHandler(null)
     toggleOverlay(true, true)
@@ -987,16 +996,17 @@ document.getElementById('settingsBackupButton').onclick = async () => {
         setOverlayExtras(extras)
         toggleOverlay(true)
     }
-    // An open world would be copied half-written.
-    if(isGameRunning) return show(Lang.queryJS('settings.backupGameRunning'), { tone: 'warning' })
-
     const instanceDir = path.join(ConfigManager.getInstanceDirectory(), ConfigManager.getSelectedServer())
+    // An open world would be copied half-written.
+    if(isGameRunning || DropinModUtil.isGameAlive(instanceDir)) return show(Lang.queryJS('settings.backupGameRunning'), { tone: 'warning' })
+
     try {
         const count = await DropinModUtil.countWorlds(instanceDir)
         if(count === 0) return show(Lang.queryJS('settings.backupNone'))
+        if(pendingChanges) return show(Lang.queryJS('settings.waitForDownloads'), { tone: 'warning' })
 
         show(Lang.queryJS('settings.backupWorking'), { busy: true })
-        const folder = await DropinModUtil.backupWorlds(instanceDir)
+        const folder = await changeMods(() => DropinModUtil.backupWorlds(instanceDir))
 
         setOverlayContent(title, Lang.queryJS('settings.backupDone'), Lang.queryJS('settings.backupOpen'), Lang.queryJS('settings.ok'))
         setOverlayExtras({ tone: 'success', items: [[Lang.queryJS('settings.backupCount'), count]] })

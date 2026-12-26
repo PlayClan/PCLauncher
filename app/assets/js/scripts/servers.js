@@ -19,56 +19,82 @@ const SERVERS_AT_FIRST = 15
 let allServersShown = false
 let frontPage = null
 let checkedAt = 0
+let totalCheckedAt = 0
+let drawnLanguage
 // A refresh redraws only what changed, so whatever is open, scrolled or loaded stays as it was.
 const rowsById = new Map()
-const sectionsByName = new Map()
+const drawnByName = new Map()
 let topSection
 
 const serverText = (key, placeHolders) => Lang.queryJS(`servers.${key}`, placeHolders)
 
 async function showServers(){
-    if(!frontPage || Date.now() - checkedAt >= SERVERS_FRESH_MS){
-        if(!frontPage) serversList.replaceChildren(...skeletonRows(6))
-        await loadFrontPage()
-        // An older list is better than none.
-        if(!frontPage){
-            serversList.replaceChildren(el('div', { className: 'serversMessage' },
-                el('p', { textContent: serverText('error') }),
-                modButton(serverText('retry'), showServers)))
-            return
-        }
+    // Everything drawn holds text in the language it was drawn in.
+    if(drawnLanguage !== ConfigManager.getLanguage()){
+        drawnLanguage = ConfigManager.getLanguage()
+        rowsById.clear()
+        drawnByName.clear()
+        topSection = null
     }
-    renderServers(await installedVersions())
+    // An older list is better than none.
+    if(frontPage) renderServers(await installedVersions())
+    else if(!serversList.children.length) serversList.replaceChildren(...skeletonRows(6))
+    if(frontPage && !loading && Date.now() - checkedAt < SERVERS_FRESH_MS) return
+
+    await loadFrontPage()
+    if(frontPage) renderServers(await installedVersions())
+    else keepChildren(serversList, [kept('error', null, serversError)])
+}
+
+function serversError(){
+    const retry = modButton(serverText('retry'), async () => {
+        serversList.replaceChildren()
+        await showServers()
+        // Not when the player has moved on meanwhile.
+        if(document.activeElement === document.body) retry.focus()
+    })
+    return el('div', { className: 'serversMessage' }, el('p', { textContent: serverText('error') }), retry)
 }
 
 const totalPlayers = servers => servers.reduce((sum, server) => sum + server.players, 0)
 
+function showTotal(players){
+    playerTotal.textContent = players
+    playerTotal.parentElement.title = serverText('playersSource')
+}
+
 /** Asks the site once however many are waiting, and puts the new total on the bottom bar. */
 function loadFrontPage(){
     // Set before the answer, so a failing or slow site is not asked again at once.
-    checkedAt = Date.now()
-    loading ??= ServerBrowser.fetchFrontPage(userAgent)
+    checkedAt = totalCheckedAt = Date.now()
+    loading ??= ServerBrowser.fetchFrontPage(userAgent, frontPage)
         .then(page => {
             frontPage = page
-            playerTotal.textContent = totalPlayers(page.servers)
-            playerTotal.parentElement.title = serverText('playersSource')
+            showTotal(totalPlayers(page.servers))
         })
         .catch(err => loggerServers.warn('Could not load the server list', err))
         .finally(() => loading = null)
     return loading
 }
 
+/** The total alone, for while the list is closed. */
+function loadTotal(){
+    totalCheckedAt = Date.now()
+    ServerBrowser.fetchTotal(userAgent)
+        .then(showTotal)
+        .catch(err => loggerServers.warn('Could not load the player total', err))
+}
+
 // While the window can be seen, the open list and the bottom bar's total keep themselves current.
 setInterval(() => {
     if(FEATURES.events || document.hidden) return
-    const age = Date.now() - checkedAt
     if(eventsActive){
-        if(age >= SERVERS_FRESH_MS) showServers()
-    } else if(age >= TOTAL_FRESH_MS){
-        loadFrontPage()
+        if(Date.now() - checkedAt >= SERVERS_FRESH_MS) showServers()
+    } else if(Date.now() - totalCheckedAt >= TOTAL_FRESH_MS){
+        loadTotal()
     }
 }, 5000)
-if(!FEATURES.events) loadFrontPage()
+if(!FEATURES.events) loadTotal()
 
 async function installedVersions(){
     const distro = await DistroAPI.getDistribution()
@@ -94,11 +120,9 @@ function renderServers({ versions, selected }){
         .map(event => ({ event, joining: join(listed.get(event.serverId)) }))
     const picks = highlights.map(highlight => ({ highlight, joining: join(listed.get(highlight.id) ?? highlight) }))
     keepChildren(serversList, [
-        events.length && changedSection('events', events.map(({ event, joining }) => [event, joinKey(joining)]), () =>
+        events.length && kept('events', events.map(({ event, joining }) => [event, joinKey(joining)]), () =>
             serverSection(serverText('featured'), 'serverEvents', events.map(({ event, joining }) => eventCard(event, joining)))),
-        picks.length && changedSection('highlights', [slots, picks.map(({ highlight, joining }) => [highlight, joinKey(joining)])], () =>
-            serverSection(`${serverText('highlights')} ${picks.length}/${slots}`, 'serverHighlights',
-                picks.map(({ highlight, joining }) => highlightCard(highlight, joining)))),
+        picks.length && highlightsSection(picks, slots),
         servers.length
             ? topServers(servers, join)
             : el('p', { className: 'serversMessage', textContent: serverText('empty') })
@@ -131,10 +155,18 @@ function redrawer(){
 /** Everything a join button and its dialog are made from. */
 const joinKey = ({ server, version, selected }) => [server.host, server.port, server.name, server.version, version, selected]
 
-function changedSection(name, from, draw){
+/** The element last drawn under this name, drawn again only when what it is made from differs. */
+function kept(name, from, draw){
     const key = JSON.stringify(from)
-    if(sectionsByName.get(name)?.key !== key) sectionsByName.set(name, { key, element: draw() })
-    return sectionsByName.get(name).element
+    if(drawnByName.get(name)?.key !== key) drawnByName.set(name, { key, element: draw() })
+    return drawnByName.get(name).element
+}
+
+function highlightsSection(picks, slots){
+    const section = kept('highlights', null, () => serverSection('', 'serverHighlights', []))
+    section.firstElementChild.textContent = `${serverText('highlights')} ${picks.length}/${slots}`
+    keepChildren(section.lastElementChild, picks.map(({ highlight, joining }) => highlightCard(highlight, joining)))
+    return section
 }
 
 /** The best ranked servers, and the rest when asked for. */
@@ -212,12 +244,16 @@ function eventCard(event, joining){
 }
 
 function highlightCard(server, joining){
-    return el('article', { className: 'serverHighlight' },
-        modIcon(server.icon, server.name),
-        el('div', { className: 'modMain' },
+    const part = (name, from, draw) => kept(`${name} ${server.id}`, from, draw)
+    const card = part('highlight', null, () => el('article', { className: 'serverHighlight' }))
+    keepChildren(card, [
+        part('highlightIcon', [server.icon, server.name], () => modIcon(server.icon, server.name)),
+        part('highlightText', [server.name, server.players, server.maxPlayers, server.until], () => el('div', { className: 'modMain' },
             el('span', { className: 'modName', textContent: server.name, title: server.name }),
-            el('span', { className: 'modSub', textContent: `${serverText('players', { players: server.players, max: server.maxPlayers })} · ${serverText('until', { time: server.until.slice(11, 16) })}` })),
-        joinColumn(joining))
+            el('span', { className: 'modSub', textContent: `${serverText('players', { players: server.players, max: server.maxPlayers })} · ${serverText('until', { time: server.until.slice(11, 16) })}` }))),
+        part('highlightJoin', joinKey(joining), () => joinColumn(joining))
+    ])
+    return card
 }
 
 /** One line per server. Everything else opens under it. */
@@ -320,6 +356,8 @@ async function toggleDetails(server, row, box, button){
     button.setAttribute('aria-expanded', String(!box.hidden))
     row.classList.toggle('open', !box.hidden)
     if(box.hidden || box.dataset.loaded) return
+    // Set while it loads too, so opening it again does not ask twice.
+    box.dataset.loaded = 'true'
     const page = box.lastElementChild
     page.replaceChildren(el('span', { className: 'modLine modLoading' }))
     try {
@@ -334,10 +372,10 @@ async function toggleDetails(server, row, box, button){
                 link(info.discord, 'Discord')
             ].filter(Boolean))
         ])
-        box.dataset.loaded = 'true'
     } catch(err) {
         loggerServers.warn('Could not load the server details', err)
         // Opening it again asks again.
+        delete box.dataset.loaded
         page.replaceChildren(el('p', { textContent: serverText('detailsError') }))
     }
 }

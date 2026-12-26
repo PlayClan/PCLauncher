@@ -5318,11 +5318,6 @@ input:checked + .toggleSwitchSlider:before {
 .serverHighlights {
     display: grid;
     gap: 10px;
-}
-.serverEvents {
-    grid-template-columns: repeat(auto-fill, minmax(360px, 1fr));
-}
-.serverHighlights {
     grid-template-columns: repeat(auto-fill, minmax(360px, 1fr));
 }
 .serverEvent,

@@ -91,6 +91,7 @@ async function refreshPacksTab(){
         ['settingsResourcepackButton', 'texture', DropinModUtil.addResourcepacks]
     ]){
         bindFolderDropButton(byId(id), () => path.join(ctx.instanceDir, PackStore.PACK_KINDS[kind].folder), async files => {
+            if(refuseWhileRunning(ctx)) return
             add(files, ctx.instanceDir)
             await refreshPacksTab()
         })
@@ -170,7 +171,7 @@ function packRow(item, selected){
     const actions = step ? [stepLabel(step)] : [
         item.update && modButton(modText('update'), () => updatePacks([item.key])),
         // The pack's own files would only be downloaded again.
-        !item.shipped && modButton(Lang.queryJS('settings.remove'), () => runPackTask(() => removePack(item)))
+        !item.shipped && modButton(Lang.queryJS('settings.remove'), () => runPackTask(ctx => removePack(ctx, item)))
     ]
     const row = item.kind === 'shader'
         ? shaderChoice(item.file, name, selected, about, actions)
@@ -195,7 +196,7 @@ function useShader(file){
     const { ctx } = packView
     try {
         // While an update is moving files the choice is left alone.
-        if(!packBusy) DropinModUtil.setEnabledShaderpack(ctx.instanceDir, file, ctx.fabric)
+        if(!packBusy && !refuseWhileRunning(ctx)) DropinModUtil.setEnabledShaderpack(ctx.instanceDir, file, ctx.fabric)
     } catch(err) {
         modError(err)
     }
@@ -245,14 +246,15 @@ function showPackProgress(){
 
 /* Changes */
 
-/** Run something that changes files, one at a time, then redraw. */
+/** Run something that changes files, one at a time, then redraw. Works like runModTask. */
 async function runPackTask(task){
     if(packBusy) return
+    const { ctx } = packView
     packBusy = true
     byId('settingsPacksContainer').setAttribute('busy', '')
     showPackProgress()
     try {
-        await changeMods(task)
+        await changeMods(() => refuseWhileRunning(ctx) || task(ctx))
     } catch(err) {
         modError(err)
     } finally {
@@ -288,9 +290,9 @@ async function choosePackVersion(item, button){
 }
 
 function updatePacks(keys){
-    return runPackTask(async () => {
-        // Read once: switching versions meanwhile must not swap the list underneath.
-        const { ctx, items } = packView
+    // Read once: switching versions meanwhile must not swap the list underneath.
+    const { items } = packView
+    return runPackTask(async ctx => {
         const chosen = items.filter(i => keys.includes(i.key) && i.update)
         try {
             chosen.forEach(item => rowSteps.set(item.path, 'waiting'))
@@ -308,8 +310,7 @@ function updatePacks(keys){
     })
 }
 
-async function removePack(item){
-    const { ctx } = packView
+async function removePack(ctx, item){
     const selected = item.kind === 'shader' && DropinModUtil.getEnabledShaderpack(ctx.instanceDir, ctx.fabric) === item.file
     if(!await trashFile(item.path)){
         modDialog(modText('errorTitle'), packText('removeFailed'), [[item.name, '']])
@@ -319,19 +320,21 @@ async function removePack(item){
 }
 
 /** Mods or packs a pack says it needs and that are not here. */
-async function packNeeds(ctx, version){
-    const here = installedProjects(readInventory(modContext(ctx.serv)))
+async function packNeeds(ctx, packs, version){
+    const mods = readInventory(modContext(ctx.serv))
+    // A mod the player added is only known by its hash.
+    const known = await identify(mods).catch(() => ({ items: mods }))
+    const here = installedProjects(known.items)
     const missing = version.dependencies
         .filter(d => d.dependency_type === 'required' && d.project_id && !here.has(d.project_id))
         .map(d => d.project_id)
-        .filter(id => !packView.items.some(i => i.current?.project_id === id))
+        .filter(id => !packs.some(i => i.current?.project_id === id))
     const projects = await modrinth.projects(missing).catch(() => [])
     return projects.map(p => [p.title, ''])
 }
 
 function installPack(hit, picked, kind = packKind){
-    return runPackTask(async () => {
-        const { ctx } = packView
+    return runPackTask(async ctx => {
         const version = picked ?? Modrinth.preferredVersion(await modrinth.projectVersions(hit.project_id, PackStore.PACK_KINDS[kind].loader, ctx.gameVersion))
         if(!version) return modDialog(modText('errorTitle'), packText('noVersion'))
         await PackStore.install(modrinth, ctx.instanceDir, kind, version, { shipped: ctx.shipped, trash: trashFile })
@@ -340,7 +343,7 @@ function installPack(hit, picked, kind = packKind){
         if(packView.ctx !== ctx) return
         packView.items = items.map(item => ({ ...item, cached: modCache.lookup(item.cacheId) }))
         packBrowser.render()
-        const needs = await packNeeds(ctx, version)
+        const needs = await packNeeds(ctx, items, version)
         if(needs.length) modDialog(packText('needsTitle'), packText('needsDesc'), needs)
     })
 }

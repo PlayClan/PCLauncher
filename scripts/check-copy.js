@@ -1,0 +1,138 @@
+// Self check of copying settings, the shader choice and the running game record: node scripts/check-copy.js
+const assert = require('assert')
+const { spawn } = require('child_process')
+const fs = require('fs-extra')
+const os = require('os')
+const path = require('path')
+const vm = require('vm')
+const Module = require('module')
+
+const load = Module._load
+Module._load = function(request, ...rest){
+    return request === 'electron' ? {} : load.call(this, request, ...rest)
+}
+
+const assets = path.join(__dirname, '..', 'app', 'assets', 'js')
+const util = require(path.join(assets, 'dropinmodutil'))
+const packs = require(path.join(assets, 'packstore'))
+
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'check-copy-'))
+const at = (...parts) => path.join(tmp, ...parts)
+const version = (dir, ...shipped) => ({ dir: at(dir), fabric: true, shipped: new Set(shipped) })
+const CONFIG = path.join('config', 'iris.properties')
+
+const checks = {
+    async 'shader names as Java writes them'(){
+        // The right side is what java.util.Properties.store writes.
+        const names = {
+            '\u00a7lLITE 4.8!.zip': '\\u00A7lLITE 4.8\\!.zip',
+            '\u00c1rny\u00e9k \u0151.zip': '\\u00C1rny\\u00E9k \\u0151.zip',
+            'a=b:c#d.zip': 'a\\=b\\:c\\#d.zip',
+            ' $& x.zip': '\\ $& x.zip',
+            'Plain_r5.zip': 'Plain_r5.zip'
+        }
+        for(const [name, stored] of Object.entries(names)){
+            // The \xe9 byte is another option's, which must survive.
+            const before = Buffer.from(`other=\xe9\nshaderPack=${stored}\r\nenableShaders=true\n`, 'latin1')
+            fs.outputFileSync(at('names', CONFIG), before)
+            assert.strictEqual(util.getEnabledShaderpack(at('names'), true), name)
+            util.setEnabledShaderpack(at('names'), 'X.zip', true)
+            util.setEnabledShaderpack(at('names'), name, true)
+            assert.deepStrictEqual(fs.readFileSync(at('names', CONFIG)), before)
+
+            // An update moves the choice to the new file.
+            fs.outputFileSync(at('names', 'shaderpacks', name), 'old')
+            fs.outputFileSync(at('names', 'shaderpacks', `2${name}`), 'new')
+            await packs.install(null, at('names'), 'shader', {}, { shipped: new Set(), replaces: name, existing: `2${name}`, trash: async file => { await fs.remove(file); return true } })
+            assert.strictEqual(util.getEnabledShaderpack(at('names'), true), `2${name}`)
+        }
+    },
+
+    async 'a shipped shader is chosen before it is downloaded'(){
+        fs.outputFileSync(at('ship', 'options.txt'), 'a:1\n')
+        fs.outputFileSync(at('ship', CONFIG), 'shaderPack=x.zip\nenableShaders=true\n')
+        await util.bringOver(version('ship', 'shaderpacks/x.zip'), version('ship-to', 'shaderpacks/x.zip'), true)
+        assert.strictEqual(util.getEnabledShaderpack(at('ship-to'), true), 'x.zip')
+        await util.bringOver(version('ship', 'shaderpacks/x.zip'), version('ship-not'), true)
+        assert.strictEqual(util.getEnabledShaderpack(at('ship-not'), true), 'OFF')
+    },
+
+    async 'a failed copy leaves no staging folder'(){
+        // The options are a folder and a world links to nothing, so both copies fail.
+        fs.outputFileSync(at('bad', 'options.txt', 'x'), '')
+        await assert.rejects(util.copyGameSettings(version('bad'), version('bad-to')))
+        assert(!fs.existsSync(at('bad-to', '.copying')))
+        fs.ensureDirSync(at('worlds', 'saves'))
+        fs.symlinkSync(at('nowhere'), at('worlds', 'saves', 'gone'))
+        await assert.rejects(util.bringOver(version('worlds'), version('worlds-to')))
+        assert(!fs.existsSync(at('worlds-to', '.copying')))
+    },
+
+    async 'a game from an earlier launcher run is found'(){
+        const dir = at('version-under-test')
+        fs.ensureDirSync(dir)
+        assert.strictEqual(util.isGameAlive(dir), false)
+        assert.strictEqual(util.isGameAlive(at('missing')), false)
+
+        const java = at('java')
+        fs.symlinkSync(process.execPath, java)
+        const start = async (command, ...args) => {
+            const child = spawn(command, ['-e', 'setInterval(() => {}, 1000)', '--', ...args])
+            await new Promise(resolve => child.once('spawn', resolve))
+            return child
+        }
+        const stop = child => new Promise(resolve => { child.once('close', () => setTimeout(resolve, 200)); child.kill() })
+        // The game's command names its folder, as --gameDir does.
+        const [first, second, other, otherJava] = await Promise.all([start(java, dir), start(java, dir), start(process.execPath, dir), start(java)])
+        try {
+            util.recordGame(dir, first)
+            util.recordGame(dir, second)
+            assert.strictEqual(util.isGameAlive(dir), true)
+            await stop(second)
+            assert.strictEqual(util.isGameAlive(dir), true, 'the first game still runs')
+
+            const [record] = fs.readdirSync(dir)
+            fs.utimesSync(path.join(dir, record), 1, 1)
+            assert.strictEqual(util.isGameAlive(dir), false, 'recorded before the machine started')
+            await stop(first)
+            assert.deepStrictEqual(fs.readdirSync(dir), [])
+
+            // The game closed after the launcher did, and its number went to another program.
+            fs.writeFileSync(path.join(dir, record.replace(first.pid, other.pid)), '')
+            assert.strictEqual(util.isGameAlive(dir), false, 'not a game')
+            if(process.platform !== 'win32'){
+                fs.writeFileSync(path.join(dir, record.replace(first.pid, otherJava.pid)), '')
+                assert.strictEqual(util.isGameAlive(dir), false, 'another Java program')
+            }
+        } finally {
+            [first, second, other, otherJava].forEach(child => child.kill())
+        }
+    },
+
+    async 'an empty game size is not saved'(){
+        const source = fs.readFileSync(path.join(assets, 'scripts', 'settings.js'), 'utf8')
+        const [save] = /^function saveSettingsValues\(\)\{[^]*?^\}/m.exec(source)
+        const saved = []
+        const field = value => ({ tagName: 'INPUT', type: 'number', value, getAttribute: () => 'GameWidth', hasAttribute: () => false })
+        const run = value => vm.runInNewContext(`${save}\nsaveSettingsValues()`, {
+            document: { getElementById: () => ({ querySelectorAll: () => [field(value)] }) },
+            ConfigManager: { validateGameWidth: v => Number.parseInt(v) >= 0, setGameWidth: v => saved.push(v) }
+        })
+        run('')
+        run('1280')
+        assert.deepStrictEqual(saved, ['1280'])
+    }
+}
+
+;(async () => {
+    for(const [name, check] of Object.entries(checks)){
+        try {
+            await check()
+        } catch(err) {
+            process.exitCode = 1
+            console.error(`FAILED: ${name}\n${err.message}\n`)
+        }
+    }
+    fs.removeSync(tmp)
+    if(!process.exitCode) console.log('Copy checks passed.')
+})()

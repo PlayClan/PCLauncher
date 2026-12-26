@@ -131,7 +131,7 @@ async function showMainUI(data){
                                     const server = data.getServerById(startupVer)
                                     if(server){
                                         updateSelectedServer(server)
-                                        launchGame()
+                                        requestLaunch()
                                     } else {
                                         ConfigManager.setLaunchOnStartup(false)
                                         ConfigManager.save()
@@ -385,7 +385,7 @@ function mergeModConfiguration(o, n, nReq = false){
 }
 
 /**
- * @returns {Promise.<'valid'|'expired'|'offline'>} See AuthManager.validateSelected.
+ * @returns {Promise.<'valid'|'expired'|'offline'|number>} See AuthManager.validateSelected.
  */
 async function validateSelectedAccount(){
     const selectedAcc = ConfigManager.getSelectedAccount()

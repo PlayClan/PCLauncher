@@ -41,6 +41,7 @@ exports.setDataDirectory = function(dataDirectory){
 }
 
 const configPath = path.join(exports.getLauncherDirectory(), 'config.json')
+const configPathTemp = `${configPath}.tmp`
 const configPathLEGACY = path.join(dataPath, 'config.json')
 const firstLaunch = !fs.existsSync(configPath) && !fs.existsSync(configPathLEGACY)
 
@@ -114,7 +115,28 @@ let config = null
  * Save the current configuration to a file.
  */
 exports.save = function(){
-    fs.writeFileSync(configPath, JSON.stringify(config, null, 4), 'UTF-8')
+    const json = JSON.stringify(config, null, 4)
+    // Write beside the file first, so a crash cannot leave half a file.
+    try {
+        fs.writeFileSync(configPathTemp, json, { encoding: 'UTF-8', flush: true })
+        fs.renameSync(configPathTemp, configPath)
+    } catch(err) {
+        // A full disk must not reach the good file.
+        if(!['EPERM', 'EACCES', 'EBUSY'].includes(err.code)) throw err
+        // Windows refuses while another program holds a file. A written copy stays for load to fall back on.
+        logger.warn('Could not replace the configuration file, writing it in place.', err)
+        fs.writeFileSync(configPath, json, 'UTF-8')
+    }
+}
+
+function readConfig(){
+    try {
+        return JSON.parse(fs.readFileSync(configPath, 'UTF-8'))
+    } catch(err) {
+        if(!fs.existsSync(configPathTemp)) throw err
+        logger.warn('The configuration file is damaged, reading the copy beside it.')
+        return JSON.parse(fs.readFileSync(configPathTemp, 'UTF-8'))
+    }
 }
 
 /**
@@ -140,7 +162,7 @@ exports.load = function(){
     if(doLoad){
         let doValidate = false
         try {
-            config = JSON.parse(fs.readFileSync(configPath, 'UTF-8'))
+            config = readConfig()
             doValidate = true
         } catch (err){
             logger.error(err)

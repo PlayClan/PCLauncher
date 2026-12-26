@@ -30,9 +30,9 @@ class ModrinthError extends Error {
 /**
  * GET a URL, following no redirects. Resolves with the response stream.
  */
-function httpsRequest(url, { method, headers, body }){
+function httpsRequest(url, { method, headers, body, signal }){
     return new Promise((resolve, reject) => {
-        const req = https.request(url, { method, headers, timeout: TIMEOUT_MS }, resolve)
+        const req = https.request(url, { method, headers, signal, timeout: TIMEOUT_MS }, resolve)
         req.on('timeout', () => req.destroy(new Error('Timed out')))
         req.on('error', reject)
         req.end(body)
