@@ -1163,6 +1163,9 @@ Array.from(document.getElementsByClassName('settingsSwitchServerButton')).forEac
  */
 function animateSettingsTabRefresh(){
     $(`#${selectedSettingsTab}`).fadeOut(500, async () => {
+        // The Mods and Packs tabs ask Modrinth when they are seen to come back. A frame has to
+        // be drawn while they are hidden, or that is missed when preparing takes no time.
+        await new Promise(resolve => requestAnimationFrame(() => setTimeout(resolve)))
         await prepareSettings()
         $(`#${selectedSettingsTab}`).fadeIn(500)
     })
@@ -1363,7 +1366,13 @@ function updateRangedSlider(element, value, notch){
  */
 function populateMemoryStatus(){
     settingsMemoryTotal.innerHTML = Number((os.totalmem()-1073741824)/1073741824).toFixed(1) + 'G'
-    settingsMemoryAvail.innerHTML = Number(os.freemem()/1073741824).toFixed(1) + 'G'
+    // macOS counts its file cache as used, though it gives it up when asked.
+    let available = os.freemem()
+    if(process.platform === 'darwin'){
+        const { free, fileBacked, purgeable } = process.getSystemMemoryInfo()
+        available = (free + fileBacked + purgeable) * 1024
+    }
+    settingsMemoryAvail.innerHTML = Number(available/1073741824).toFixed(1) + 'G'
 }
 
 /**
@@ -1373,6 +1382,11 @@ function populateMemoryStatus(){
  * @param {string} execPath The executable path to populate against.
  */
 async function populateJavaExecDetails(execPath){
+    // Nothing is chosen before the first start, which is not an error.
+    if(!execPath){
+        settingsJavaExecDetails.textContent = Lang.queryJS('settings.javaAutomatic')
+        return
+    }
     const server = (await DistroAPI.getDistribution()).getServerById(ConfigManager.getSelectedServer())
 
     const details = await validateSelectedJvm(ensureJavaDirIsRoot(execPath), server.effectiveJavaOptions.supported)
@@ -1626,27 +1640,13 @@ function prepareUpdateTab(data = null){
 }
 
 function bindInstantSave(){
-    const sEls = document.getElementById('settingsContainer').querySelectorAll('[cValue]')
-    Array.from(sEls).map((v) => {
-        if(v.tagName === 'INPUT'){
-            if(v.type === 'text' || v.type === 'number'){
-                v.onchange = () => {
-                    saveSettingsValues()
-                    ConfigManager.save()
-                }
-            } else if(v.type === 'checkbox'){
-                v.onchange = () => {
-                    saveSettingsValues()
-                    ConfigManager.save()
-                }
-            }
-        } else if(v.tagName === 'DIV' && v.classList.contains('rangeSlider')){
-            v.onchange = () => {
-                saveSettingsValues()
-                ConfigManager.save()
-            }
-        }
-    })
+    for(const v of document.getElementById('settingsContainer').querySelectorAll('[cValue]')){
+        // Added beside the control's own handler. Assigning onchange here once replaced the memory sliders'.
+        v.addEventListener('change', () => {
+            saveSettingsValues()
+            ConfigManager.save()
+        })
+    }
 }
 
 /**

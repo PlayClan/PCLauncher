@@ -601,7 +601,10 @@ exports.ensureJavaConfig = function(serverid, effectiveJavaOptions, ram) {
  * @returns {string} The minimum amount of memory for JVM initialization.
  */
 exports.getMinRAM = function(serverid){
-    return config.javaConfig[serverid].minRAM
+    const { minRAM, maxRAM } = config.javaConfig[serverid]
+    // Java does not start with more initial memory than maximum, and older builds could save that.
+    const mb = ram => Number.parseFloat(ram) * (ram.endsWith('G') ? 1024 : 1)
+    return mb(minRAM) > mb(maxRAM) ? maxRAM : minRAM
 }
 
 /**
