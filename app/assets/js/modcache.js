@@ -10,7 +10,8 @@ const IMAGE = /\.(png|jpe?g|webp|gif|svg)$/i
 const AT_ONCE = 6
 
 // Name and size tell one jar from another, without hashing it just to draw a list.
-function keyOf(file){
+// A pack mod is known by its Modrinth project instead, it may not be downloaded yet.
+function fileId(file){
     return `${path.basename(file).replace(/\.disabled$/, '')}:${fs.statSync(file).size}`
 }
 
@@ -41,22 +42,23 @@ function createCache(dir){
     }
 
     return {
-        /** @returns {{title: string, icon: string|null}|null} What is known about a jar. */
-        lookup(file){
-            const entry = fs.existsSync(file) ? read()[keyOf(file)] : null
+        /** @returns {{title: string, icon: string|null}|null} What is known about a mod. */
+        lookup(id){
+            const entry = id ? read()[id] : null
             return entry ? { title: entry.title, icon: iconUrl(entry.icon) } : null
         },
 
         /**
-         * Keep what Modrinth said about some jars, fetching icons not held yet.
+         * Keep what Modrinth said about some mods, fetching icons not held yet.
          *
          * @param {Object} client A Modrinth client.
-         * @param {{file: string, title: string, iconUrl: string}[]} mods
+         * @param {{id: string, title: string, iconUrl: string}[]} mods
+         * @param {(id: string) => void} [saved] Called as each one can be shown.
          */
-        async remember(client, mods){
+        async remember(client, mods, saved = () => {}){
             await fs.ensureDir(dir)
             const known = read()
-            const queue = mods.filter(m => fs.existsSync(m.file))
+            const queue = [...mods]
             const worker = async () => {
                 for(let mod = queue.pop(); mod; mod = queue.pop()){
                     const extension = IMAGE.exec(mod.iconUrl ?? '')?.[0].toLowerCase()
@@ -68,10 +70,11 @@ function createCache(dir){
                             icon = name
                         } catch(_) {
                             // The old picture, if any, is better than none.
-                            icon = known[keyOf(mod.file)]?.icon ?? null
+                            icon = known[mod.id]?.icon ?? null
                         }
                     }
-                    known[keyOf(mod.file)] = { title: mod.title, icon }
+                    known[mod.id] = { title: mod.title, icon }
+                    saved(mod.id)
                 }
             }
             await Promise.all(Array.from({ length: AT_ONCE }, worker))
@@ -80,4 +83,4 @@ function createCache(dir){
     }
 }
 
-module.exports = { createCache }
+module.exports = { createCache, fileId }

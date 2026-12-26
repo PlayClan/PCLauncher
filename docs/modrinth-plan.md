@@ -116,7 +116,8 @@ One file for each version, `instances/<server id>/modrinth.json`, records the pa
 		"<module id without its version>": {
 			"md5": "",
 			"file": "",
-			"versionId": ""
+			"versionId": "",
+			"version": ""
 		}
 	}
 }
@@ -128,6 +129,8 @@ One file for each version, `instances/<server id>/modrinth.json`, records the pa
 - A mod the player adds goes into the instance's `mods` folder. It is not recorded, because its hash identifies it.
 - Every download goes to a temporary file, is checked against Modrinth's SHA-512, and is then renamed into place.
 - Icons and titles of installed mods go into `modrinth-cache` in the launcher folder. The list shows them at once, also with no connection.
+- Before the first start the pack's jars do not exist yet. Their Modrinth download addresses name the project, so their icons still show.
+- A launch waits for an update that is still running.
 
 ## Code
 

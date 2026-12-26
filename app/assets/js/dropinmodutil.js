@@ -153,16 +153,6 @@ exports.toggleDropinMod = function(modsDir, fullName, enable){
 }
 
 /**
- * Check if a drop-in mod is enabled.
- * 
- * @param {string} fullName The fullName of the discovered mod to toggle.
- * @returns {boolean} True if the mod is enabled, otherwise false.
- */
-exports.isDropinModEnabled = function(fullName){
-    return !fullName.endsWith(DISABLED_EXT)
-}
-
-/**
  * Scan for shaderpacks inside the shaderpacks folder.
  * 
  * @param {string} instanceDir The path to the server instance directory.

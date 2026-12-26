@@ -1949,6 +1949,28 @@ input:checked + .toggleSwitchSlider:before {
     filter: none;
 }
 
+/* A shimmer where a picture or text is still on its way. */
+.modLoading {
+    background: linear-gradient(90deg, rgba(255, 255, 255, 0.07) 30%, rgba(255, 255, 255, 0.2) 50%, rgba(255, 255, 255, 0.07) 70%) 0 0 / 200% 100%;
+    animation: modShimmer 1.2s linear infinite;
+}
+@keyframes modShimmer {
+    to { background-position: -200% 0; }
+}
+.modLine {
+    height: 10px;
+    border-radius: 3px;
+    margin: 3px 0px;
+}
+.modLine:nth-child(1) { width: 35%; }
+.modLine:nth-child(2) { width: 85%; }
+.modLine:nth-child(3) { width: 50%; }
+@media (prefers-reduced-motion: reduce) {
+    .modLoading {
+        animation: none;
+    }
+}
+
 /* Disabled toggleswitch for required mods. */
 .toggleSwitch[reqmod] {
     filter: grayscale(49%) brightness(60%);

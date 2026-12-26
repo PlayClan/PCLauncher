@@ -8,10 +8,10 @@ const { Readable } = require('stream')
 const AdmZip = require('adm-zip')
 
 const assets = path.join(__dirname, '..', 'app', 'assets', 'js')
-const { createClient, preferredVersion, safeFileName } = require(path.join(assets, 'modrinth'))
+const { createClient, preferredVersion, safeFileName, projectOfUrl } = require(path.join(assets, 'modrinth'))
 const compat = require(path.join(assets, 'modcompat'))
 const store = require(path.join(assets, 'modstore'))
-const { createCache } = require(path.join(assets, 'modcache'))
+const { createCache, fileId } = require(path.join(assets, 'modcache'))
 
 const sha512 = data => crypto.createHash('sha512').update(data).digest('hex')
 
@@ -194,7 +194,7 @@ async function disk(dir){
     })
 
     const staged = await store.stage(client, instance, [
-        { item: items.pack, version: version('v2', 'P1', [file('sodium-2.jar')]) },
+        { item: items.pack, version: version('v2', 'P1', [file('sodium-2.jar')], { version_number: '2.0.0' }) },
         { item: items.zoom, version: version('z2', 'P2', [file('zoom-2.jar')]) }
     ])
     assert.strictEqual((await compat.readModMetadata(staged[0].path)).version, '2.0.0')
@@ -202,6 +202,7 @@ async function disk(dir){
 
     assert.strictEqual(store.overridePaths(instance, [pack]).get('g:sodium'), path.join(instance, 'modrinth-overrides', 'sodium-2.jar'))
     assert.ok(fs.existsSync(packJar), 'the pack jar stays where it is')
+    assert.strictEqual(store.load(instance).overrides['g:sodium'].version, '2.0.0')
     assert.deepStrictEqual(fs.readdirSync(modsDir), ['zoom-2.jar.disabled'], 'a disabled mod stays disabled')
     assert.ok(!fs.existsSync(path.join(instance, 'modrinth-staging')))
 
@@ -219,18 +220,67 @@ async function icons(dir){
     const url = 'https://cdn.modrinth.com/data/P/icon.png'
     const { client, calls } = fakeClient({ 'icon.png': () => answer(200, Buffer.from('png')) })
     const where = path.join(dir, 'cache')
-    await createCache(where).remember(client, [{ file, title: 'A', iconUrl: url }])
+    const saved = []
+    await createCache(where).remember(client, [{ id: fileId(file), title: 'A', iconUrl: url }], id => saved.push(id))
+    assert.deepStrictEqual(saved, [fileId(file)])
 
-    // Offline, and after a restart: the picture and name come from disk.
+    // Offline, and after a restart or a switch off: the picture and name come from disk.
     fs.renameSync(file, `${file}.disabled`)
-    const held = createCache(where).lookup(`${file}.disabled`)
+    const held = createCache(where).lookup(fileId(`${file}.disabled`))
     assert.strictEqual(held.title, 'A')
     assert.ok(held.icon.startsWith('file:') && held.icon.endsWith('.png'))
-    await createCache(where).remember(client, [{ file: `${file}.disabled`, title: 'A', iconUrl: url }])
+    await createCache(where).remember(client, [{ id: fileId(`${file}.disabled`), title: 'A', iconUrl: url }])
     assert.strictEqual(calls.length, 1, 'a held icon is not fetched again')
 
+    // A pack mod is known by its project before it was ever downloaded.
+    assert.strictEqual(projectOfUrl('https://cdn.modrinth.com/data/AANobbMI/versions/x/sodium.jar'), 'AANobbMI')
+    assert.strictEqual(projectOfUrl('https://api.playclan.net/kliens/sodium.jar'), undefined)
+
     await rejects(client.image('https://example.com/x.png'), 'badfile')
-    assert.strictEqual(createCache(where).lookup(path.join(dir, 'nothing.jar')), null)
+    assert.strictEqual(createCache(where).lookup(null), null)
+}
+
+async function blocking(){
+    const meta = (id, more = {}) => ({ id, version: '2', environment: '*', depends: {}, breaks: {}, provides: [], bundled: [], ...more })
+    const bad = { breaks: { minecraft: '*' } }
+    const item = key => ({ key, enabled: true })
+    const lib = version('L1', 'lib', [])
+    const run = (metas, needs) => {
+        const plans = ['a', 'b'].map(key => ({ item: item(key), versions: [version(key, key, []), ...(needs.includes(key) ? [lib] : [])] }))
+        const staged = store.updateEntries(plans).map(e => ({ ...e, meta: metas[e.version.project_id] }))
+        const { ok, blocked } = store.checkStaged([], staged, { minecraft: '26.2' })
+        return { ok: ok.map(e => e.version.project_id), blocked: blocked.filter(b => b.entry.item).map(b => b.entry.item.key) }
+    }
+    const good = { a: meta('a'), b: meta('b'), lib: meta('lib') }
+    assert.deepStrictEqual(run(good, ['a', 'b']), { ok: ['lib', 'a', 'b'], blocked: [] })
+    assert.deepStrictEqual(run({ ...good, lib: meta('lib', bad) }, ['b']), { ok: ['a'], blocked: ['b'] }, 'a bad library only stops who needs it')
+    assert.deepStrictEqual(run({ ...good, a: meta('a', bad) }, ['a', 'b']), { ok: ['lib', 'b'], blocked: ['a'] }, 'a shared library stays for the other')
+    assert.deepStrictEqual(run({ ...good, a: meta('a', bad) }, ['a']), { ok: ['b'], blocked: ['a'] }, 'a library nobody needs is left out')
+}
+
+// The launch check of helios-core only reads the pack's own jar, so an update must pass it.
+async function distributionCheck(dir){
+    const { HeliosDistribution } = require('helios-core/common')
+    const { DistributionIndexProcessor } = require('helios-core/dl')
+    const common = path.join(dir, 'h-common'), instances = path.join(dir, 'h-instances')
+    const distribution = new HeliosDistribution({ version: '1', rss: '', servers: [{
+        id: 'S', name: 'S', description: '', icon: '', version: '1', address: 'localhost', minecraftVersion: '26.2', mainServer: true, autoconnect: false,
+        modules: [{ id: 'g:sodium:1@jar', name: 'Sodium', type: 'FabricMod', artifact: { size: 1, MD5: 'x', url: 'https://cdn.modrinth.com/data/P1/versions/v1/s.jar' } }]
+    }] }, common, instances)
+    const mod = distribution.getServerById('S').modules[0]
+    const bytes = jar(mod.getPath(), { id: 'sodium', version: '1' })
+    mod.rawModule.artifact.MD5 = crypto.createHash('md5').update(bytes).digest('hex')
+    const invalid = async () => (await new DistributionIndexProcessor(common, distribution, 'S').validate(async () => {})).distribution
+
+    const instance = path.join(instances, 'S'), newer = path.join(dir, 'h-src', 'sodium-2.jar')
+    const newBytes = jar(newer, { id: 'sodium', version: '2' })
+    await store.commit(instance, [{ path: newer, version: version('v2', 'P1', []), item: { key: 'g:sodium', kind: 'pack', md5: mod.rawModule.artifact.MD5 } }], {})
+    const used = store.overridePaths(instance, [mod]).get('g:sodium')
+    assert.deepStrictEqual(fs.readFileSync(used), newBytes, 'the game loads the update')
+    assert.deepStrictEqual(await invalid(), [], 'and the file check has nothing to repair')
+
+    fs.appendFileSync(mod.getPath(), 'damage')
+    assert.strictEqual((await invalid()).length, 1, 'the check does notice a changed pack jar')
 }
 
 async function planning(){
@@ -265,6 +315,8 @@ async function main(){
         await disk(dir)
         await icons(dir)
         await planning()
+        await blocking()
+        await distributionCheck(dir)
         console.log('Modrinth checks passed.')
     } finally {
         await fs.remove(dir)

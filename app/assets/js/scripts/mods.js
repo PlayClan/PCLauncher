@@ -24,6 +24,14 @@ const MOD_PAGE = 20
 // What the Mods tab currently shows. online is null until Modrinth has answered.
 let modView = { ctx: null, items: [], online: null, generation: 0 }
 let modBusy = false
+// Changes to mod files run one after another, and a launch waits for them.
+let modChanges = Promise.resolve()
+
+function changeMods(task){
+    const run = modChanges.then(task)
+    modChanges = run.catch(() => {})
+    return run
+}
 
 const byId = id => document.getElementById(id)
 const modText = (key, values) => Lang.queryJS(`mods.${key}`, values)
@@ -73,22 +81,27 @@ function readInventory(ctx){
     const resolved = ProcessBuilder.prototype.resolveModConfiguration(config, ctx.serv.modules)
     const enabled = new Set([...resolved.fMods, ...resolved.lMods].map(m => m.getVersionlessMavenIdentifier()))
     const overrides = ctx.loader === 'fabric' ? ModStore.overridePaths(ctx.instanceDir, ctx.serv.modules) : new Map()
+    const saved = ModStore.load(ctx.instanceDir).overrides
 
     const pack = ModStore.flattenMods(ctx.serv.modules).map(mdl => {
         const key = mdl.getVersionlessMavenIdentifier()
         const file = overrides.get(key) ?? mdl.getPath()
+        const project = Modrinth.projectOfUrl(mdl.rawModule.artifact.url)
+        const exists = fs.existsSync(file)
         return {
             key,
             kind: 'pack',
             name: mdl.rawModule.name,
-            version: mdl.mavenComponents.version,
+            version: (overrides.has(key) && saved[key].version) || mdl.mavenComponents.version,
+            project,
+            cacheId: project ?? (exists ? ModCache.fileId(file) : null),
             required: mdl.getRequired().value,
             enabled: enabled.has(key),
             md5: mdl.rawModule.artifact.MD5,
             path: file,
             packPath: mdl.getPath(),
             updated: overrides.has(key),
-            exists: fs.existsSync(file)
+            exists
         }
     })
 
@@ -99,6 +112,7 @@ function readInventory(ctx){
         required: false,
         enabled: !dropin.disabled,
         path: path.join(ctx.modsDir, dropin.fullName),
+        cacheId: ModCache.fileId(path.join(ctx.modsDir, dropin.fullName)),
         exists: true,
         // Fabric only reads jars lying directly in the mods folder.
         unused: ctx.loader === 'fabric' && (dropin.ext !== 'jar' || dropin.fullName.includes(path.sep))
@@ -122,8 +136,11 @@ async function identify(items){
     return { items: hashed.map(item => ({ ...item, current: current[item.sha1] })), current }
 }
 
+// What a file is, once it was asked about; before that, what its address says.
+const projectOf = item => item.current?.project_id ?? item.project
+
 function installedProjects(items){
-    return new Map(items.filter(i => i.current).map(i => [i.current.project_id, { enabled: i.enabled }]))
+    return new Map(items.filter(projectOf).map(i => [projectOf(i), { enabled: i.enabled }]))
 }
 
 function setPackValue(mods, key, on){
@@ -160,10 +177,13 @@ function modDialog(title, description, items = []){
     toggleOverlay(true)
 }
 
+const ERRORS = { offline: 'errorOffline', ratelimit: 'errorBusy', gone: 'errorGone', http: 'errorServer', notfound: 'errorServer' }
+const errorText = err => modText(ERRORS[err?.code] ?? 'errorOther')
+
 function modError(err){
     loggerMods.warn(err)
-    const known = { offline: 'errorOffline', ratelimit: 'errorBusy', gone: 'errorGone' }[err.code]
-    setOverlayContent(modText('errorTitle'), modText(known ?? 'errorOther'), Lang.queryJS('settings.ok'))
+    const known = ERRORS[err.code]
+    setOverlayContent(modText('errorTitle'), errorText(err), Lang.queryJS('settings.ok'))
     setOverlayExtras({ tone: 'error', detail: known ? '' : err.message })
     setOverlayHandler(null)
     toggleOverlay(true)
@@ -233,6 +253,11 @@ function askAboutClashes(rows, canFix){
  * @returns {Promise<boolean>} False when the player would rather not start.
  */
 async function checkModsBeforeLaunch(serv, attempt = 0){
+    if(attempt === 0){
+        // The game must not start while an update is still changing files.
+        if(modBusy) setLaunchDetails(modText('finishing'))
+        await modChanges
+    }
     const ctx = modContext(serv)
     if(ctx.loader !== 'fabric' || attempt > 1) return true
     try {
@@ -261,18 +286,19 @@ async function checkModsBeforeLaunch(serv, attempt = 0){
         const choice = await askAboutClashes(rows, actions.length + downloads.versions.length > 0)
         if(choice !== 'fix') return choice === 'play'
 
-        for(const { type, item } of actions){
-            if(type === 'revert') ModStore.revert(ctx.instanceDir, [item.key])
-            else await setModEnabled(ctx, item, type === 'enable')
-        }
-        if(downloads.versions.length){
+        await changeMods(async () => {
+            for(const { type, item } of actions){
+                if(type === 'revert') ModStore.revert(ctx.instanceDir, [item.key])
+                else await setModEnabled(ctx, item, type === 'enable')
+            }
+            if(downloads.versions.length === 0) return
             try {
                 const staged = await ModStore.stage(modrinth, ctx.instanceDir, downloads.versions.map(version => ({ version })))
                 await ModStore.commit(ctx.instanceDir, staged, { modsDir: ctx.modsDir, trash: trashFile })
             } catch(err) {
                 loggerMods.warn('Could not download a missing mod.', err)
             }
-        }
+        })
         return checkModsBeforeLaunch(serv, attempt + 1)
     } catch(err) {
         // The check is a help, it must never be what stops the game.
@@ -303,9 +329,9 @@ async function refreshModsTab(){
     const known = new Map(changed ? [] : modView.items.map(i => [i.path, i]))
     const items = readInventory(ctx).map(item => {
         const old = known.get(item.path)
-        return { ...item, current: old?.current, update: old?.update, cached: modCache.lookup(item.path) }
+        return { ...item, current: old?.current, update: old?.update, cached: modCache.lookup(item.cacheId) }
     })
-    modView = { ctx, items, online: changed ? null : modView.online, generation }
+    modView = { ctx, items, online: changed ? null : modView.online, error: modView.error, generation }
     renderInstalled()
     if(changed) resetBrowse()
     bindFolderDropButton(byId('settingsDropinFileSystemButton'), () => ctx.modsDir, async files => {
@@ -318,7 +344,8 @@ async function refreshModsTab(){
 
 async function checkForUpdates(){
     const { ctx, generation } = modView
-    byId('modInstalledStatus').textContent = modText('checking')
+    modView.checking = true
+    renderInstalled()
     let pictures = []
     try {
         const { items, current } = await identify(modView.items)
@@ -326,51 +353,92 @@ async function checkForUpdates(){
         const other = items.filter(i => i.current && i.current.version_type !== 'release').map(i => i.sha1)
         const releases = await modrinth.latestByHash(released, ctx.loader, ctx.gameVersion, ['release'])
         const latest = await modrinth.latestByHash(other, ctx.loader, ctx.gameVersion)
-        const projects = new Map((await modrinth.projects([...new Set(items.map(i => i.current?.project_id).filter(Boolean))])).map(p => [p.id, p]))
+        const projects = new Map((await modrinth.projects([...new Set(items.map(projectOf).filter(Boolean))])).map(p => [p.id, p]))
         if(generation !== modView.generation) return
         // Only Fabric can load a pack mod from somewhere else.
         const updates = new Map(ModStore.planUpdates(items, { current, releases, latest })
             .filter(u => u.item.kind === 'added' || ctx.loader === 'fabric')
             .map(u => [u.item.key, u.version]))
-        pictures = items.filter(i => projects.has(i.current?.project_id)).map(i => {
-            const project = projects.get(i.current.project_id)
-            return { file: i.path, title: project.title, iconUrl: project.icon_url }
+        pictures = items.filter(i => i.cacheId && projects.has(projectOf(i))).map(i => {
+            const project = projects.get(projectOf(i))
+            return { id: i.cacheId, title: project.title, iconUrl: project.icon_url }
         })
-        modView.items = items.map(item => ({ ...item, cached: modCache.lookup(item.path), update: updates.get(item.key) }))
+        modView.items = items.map(item => ({ ...item, cached: modCache.lookup(item.cacheId), update: updates.get(item.key) }))
         modView.online = true
     } catch(err) {
         if(generation !== modView.generation) return
         loggerMods.warn('Update check failed.', err)
         modView.online = false
+        modView.error = err
     }
+    modView.checking = false
+    // Pictures still on their way keep their placeholder.
+    modView.waiting = new Set(pictures.filter(p => !modCache.lookup(p.id)).map(p => p.id))
     renderInstalled()
 
-    // The update labels are up already; new pictures follow once they are saved.
+    // The update labels are up already; each picture follows once it is saved.
     if(!pictures.length) return
     try {
-        await modCache.remember(modrinth, pictures)
+        await modCache.remember(modrinth, pictures, id => {
+            if(generation === modView.generation) showPicture(id)
+        })
     } catch(err) {
         loggerMods.warn('Could not save mod icons.', err)
-        return
     }
-    if(generation !== modView.generation) return
-    modView.items = modView.items.map(item => ({ ...item, cached: modCache.lookup(item.path) }))
-    renderInstalled()
 }
 
-function modIcon(url, name){
-    // Search results come straight from Modrinth, installed mods from the cache on disk.
-    return url?.startsWith('https://cdn.modrinth.com/') || url?.startsWith('file:')
-        ? el('img', { className: 'modIcon', src: url, alt: '', loading: 'lazy' })
-        : el('span', { className: 'modIcon', textContent: name.charAt(0).toUpperCase(), ariaHidden: 'true' })
+function showPicture(id){
+    modView.waiting.delete(id)
+    const cached = modCache.lookup(id)
+    modView.items = modView.items.map(item => item.cacheId === id ? { ...item, cached } : item)
+    for(const item of modView.items.filter(i => i.cacheId === id)){
+        const row = installedRowFor(item.key)
+        if(!row) continue
+        // A mod you added gets its proper name along with its picture.
+        row.querySelector('.modIcon').replaceWith(modIcon(cached.icon, rowName(item)))
+        row.querySelector('.modName').textContent = rowName(item)
+        row.querySelector('input').ariaLabel = rowName(item)
+        row.dataset.search = searchText(item)
+    }
+}
+
+// Search results come straight from Modrinth, installed mods from the cache on disk.
+function modIcon(url, name, loading = false){
+    const letter = () => el('span', { className: 'modIcon', textContent: name.charAt(0).toUpperCase(), ariaHidden: 'true' })
+    if(url?.startsWith('file:')) return el('img', { className: 'modIcon', src: url, alt: '' })
+    if(url?.startsWith('https://cdn.modrinth.com/')){
+        const img = el('img', { className: 'modIcon modLoading', alt: '', loading: 'lazy' })
+        img.onload = () => img.classList.remove('modLoading')
+        img.onerror = () => img.replaceWith(letter())
+        img.src = url
+        return img
+    }
+    return loading ? el('span', { className: 'modIcon modLoading', ariaHidden: 'true' }) : letter()
+}
+
+/** Stand-ins shaped like a search result while it is on its way. */
+function skeletonRows(count){
+    return Array.from({ length: count }, () => el('div', { className: 'modRow modSkeleton', ariaHidden: 'true' },
+        el('span', { className: 'modIcon modLoading' }),
+        el('div', { className: 'modMain' },
+            el('span', { className: 'modLine modLoading' }),
+            el('span', { className: 'modLine modLoading' }),
+            el('span', { className: 'modLine modLoading' }))))
 }
 
 function modButton(label, onclick){
     return el('button', { className: 'modBtn', textContent: label, onclick })
 }
 
+const rowName = item => item.kind === 'pack' ? item.name : item.cached?.title ?? item.name
+const searchText = item => `${rowName(item)} ${item.name}`.toLowerCase()
+// Switching a mod you added renames its file, the row stays the same one.
+const rowKey = key => key.replace(/\.disabled$/, '')
+const installedRowFor = key => [...byId('modInstalledPane').querySelectorAll('.modRow')].find(row => row.dataset.key === rowKey(key))
+
 function installedRow(item){
-    const name = item.kind === 'pack' ? item.name : item.cached?.title ?? item.name
+    const name = rowName(item)
+    const loading = !item.cached && ((modView.checking && Boolean(item.project || item.exists)) || Boolean(modView.waiting?.has(item.cacheId)))
     const version = item.current?.version_number ?? item.version ?? ''
     const source = item.kind === 'pack' ? modText(item.updated ? 'sourceUpdated' : 'sourcePack') : modText('sourceAdded')
 
@@ -380,7 +448,7 @@ function installedRow(item){
     if(item.required) switchLabel.setAttribute('reqmod', '')
 
     const row = el('div', { className: 'modRow' },
-        modIcon(item.cached?.icon, name),
+        modIcon(item.cached?.icon, name, loading),
         el('div', { className: 'modMain' },
             el('span', { className: 'modName', textContent: name }),
             el('span', { className: 'modSub' },
@@ -391,7 +459,8 @@ function installedRow(item){
         item.updated && modButton(modText('revert'), () => runModTask(() => ModStore.revert(modView.ctx.instanceDir, [item.key]))),
         item.kind === 'added' && modButton(Lang.queryJS('settings.remove'), () => runModTask(() => removeMod(item))),
         switchLabel)
-    row.dataset.search = `${name} ${item.name}`.toLowerCase()
+    row.dataset.key = rowKey(item.key)
+    row.dataset.search = searchText(item)
     row.toggleAttribute('enabled', item.enabled)
     return row
 }
@@ -403,7 +472,10 @@ async function removeMod(item){
 }
 
 function renderInstalled(){
-    const { items, online } = modView
+    const { items, online, checking } = modView
+    // Redrawing replaces the rows, so note where the keyboard was.
+    const focused = document.activeElement?.closest('#modInstalledPane .modRow')
+    const focusedAt = focused && [...focused.querySelectorAll('input, button')].indexOf(document.activeElement)
     const groups = [
         ['settingsReqModsContent', items.filter(i => i.kind === 'pack' && i.required)],
         ['settingsOptModsContent', items.filter(i => i.kind === 'pack' && !i.required)],
@@ -420,12 +492,28 @@ function renderInstalled(){
     byId('modUpdateAll').textContent = modText('updateAll', { count: updates })
     byId('modRevertAll').hidden = !items.some(i => i.updated)
 
+    // Without the pack's files nothing can be compared, let alone called up to date.
+    const notStarted = items.some(i => i.kind === 'pack' && !i.exists)
+    byId('modStartNote').hidden = !notStarted
+    byId('modStartNote').textContent = modText('launchFirst')
+
     let status = ''
-    if(online === false) status = modText('errorOffline')
-    else if(online && items.some(i => i.kind === 'pack' && !i.exists)) status = modText('launchFirst')
-    else if(online) status = modText(updates ? 'updatesFound' : 'upToDate', { count: updates })
+    if(checking) status = modText('checking')
+    else if(online === false) status = errorText(modView.error)
+    else if(online && updates) status = modText('updatesFound', { count: updates })
+    else if(online && !notStarted) status = modText('upToDate')
     byId('modInstalledStatus').textContent = status
+    showModProgress()
     filterInstalled()
+
+    if(focused){
+        const controls = installedRowFor(focused.dataset.key)?.querySelectorAll('input, button')
+        ;(controls?.[focusedAt] ?? controls?.[controls.length - 1])?.focus()
+    }
+}
+
+function showModProgress(){
+    byId('modProgress').hidden = !(modBusy || modView.checking)
 }
 
 function filterInstalled(){
@@ -448,15 +536,15 @@ async function runModTask(task){
     if(modBusy) return
     modBusy = true
     byId('settingsModsContainer').setAttribute('busy', '')
-    byId('modProgress').hidden = false
+    showModProgress()
     try {
-        await task()
+        await changeMods(task)
     } catch(err) {
         modError(err)
     } finally {
         modBusy = false
         byId('settingsModsContainer').removeAttribute('busy')
-        byId('modProgress').hidden = true
+        showModProgress()
         await refreshModsTab()
     }
 }
@@ -467,30 +555,27 @@ async function runModTask(task){
  */
 function updateMods(keys){
     return runModTask(async () => {
-        const { ctx } = modView
-        const chosen = modView.items.filter(i => keys.includes(i.key) && i.update)
-        const installed = installedProjects(modView.items)
-        const entries = [], blocked = []
+        // Read once: switching versions meanwhile must not swap the list underneath.
+        const { ctx, items: listed } = modView
+        const chosen = listed.filter(i => keys.includes(i.key) && i.update)
+        const installed = installedProjects(listed)
+        const plans = [], blocked = []
         for(const item of chosen){
             const plan = await ModStore.resolveInstall(modrinth, item.update, { loader: ctx.loader, gameVersion: ctx.gameVersion, installed })
             if(plan.error){
                 blocked.push([item.name, await dependencyText(plan)])
                 continue
             }
-            entries.push({ item, version: item.update })
-            for(const version of plan.versions.slice(1)){
-                if(!entries.some(e => e.version.project_id === version.project_id)) entries.push({ version, parent: item.key })
-            }
+            plans.push({ item, versions: plan.versions })
         }
-        if(entries.length){
-            const items = await withMetadata(modView.items)
-            const staged = await ModStore.stage(modrinth, ctx.instanceDir, entries)
+        if(plans.length){
+            const items = await withMetadata(listed)
+            const staged = await ModStore.stage(modrinth, ctx.instanceDir, ModStore.updateEntries(plans))
             for(const entry of staged) entry.meta = await ModCompat.readModMetadata(entry.path)
             const result = ModStore.checkStaged(items.filter(i => !i.unused), staged, ctx.environment)
             const names = modNames(items)
-            const stopped = new Set(result.blocked.map(b => b.entry.item?.key))
-            blocked.push(...result.blocked.map(b => [b.entry.item?.name ?? b.entry.meta?.name, reasonText(b.problem, names)]))
-            await ModStore.commit(ctx.instanceDir, result.ok.filter(e => !stopped.has(e.parent)), { modsDir: ctx.modsDir, trash: trashFile })
+            blocked.push(...result.blocked.filter(b => b.entry.item).map(b => [b.entry.item.name, reasonText(b.problem, names)]))
+            await ModStore.commit(ctx.instanceDir, result.ok, { modsDir: ctx.modsDir, trash: trashFile })
         }
         if(blocked.length) modDialog(modText('blockedTitle'), modText('blockedDesc'), blocked)
     })
@@ -517,7 +602,11 @@ async function searchModrinth(more = false){
     const generation = ++browse.generation
     const offset = more ? browse.offset + MOD_PAGE : 0
     const status = byId('modBrowseStatus')
+    const results = byId('modBrowseResults')
     status.textContent = modText('searching')
+    byId('modBrowseMore').hidden = true
+    if(more) results.append(...skeletonRows(3))
+    else results.replaceChildren(...skeletonRows(6))
     try {
         const result = await modrinth.search({
             query: byId('modBrowseSearch').value.trim(),
@@ -536,7 +625,9 @@ async function searchModrinth(more = false){
     } catch(err) {
         if(generation !== browse.generation) return
         loggerMods.warn('Search failed.', err)
-        status.textContent = modText('errorOffline')
+        results.querySelectorAll('.modSkeleton').forEach(row => row.remove())
+        byId('modBrowseMore').hidden = !more
+        status.textContent = errorText(err)
     }
 }
 

@@ -202,6 +202,11 @@ function safeFileName(name){
     return name
 }
 
+/** The project of a Modrinth download address, so a mod is known before it is downloaded. */
+function projectOfUrl(url){
+    return /^https:\/\/cdn\.modrinth\.com\/data\/([^/]+)\/versions\//.exec(url)?.[1]
+}
+
 /**
  * The file of a version that a launcher should install.
  */
@@ -221,4 +226,4 @@ function preferredVersion(versions){
     return newest[0]
 }
 
-module.exports = { createClient, ModrinthError, primaryFile, preferredVersion, safeFileName }
+module.exports = { createClient, ModrinthError, primaryFile, preferredVersion, safeFileName, projectOfUrl }

@@ -158,8 +158,26 @@ function discard(instanceDir){
 }
 
 /**
+ * One entry for each update and for each new library, new libraries first. A
+ * library knows which updates need it.
+ *
+ * @param {{item: Object, versions: Object[]}[]} plans Each update's version followed by what it newly needs.
+ */
+function updateEntries(plans){
+    const libraries = new Map()
+    for(const { item, versions: [, ...needed] } of plans){
+        for(const version of needed){
+            if(!libraries.has(version.project_id)) libraries.set(version.project_id, { version, neededBy: [] })
+            libraries.get(version.project_id).neededBy.push(item.key)
+        }
+    }
+    return [...libraries.values(), ...plans.map(({ item, versions }) => ({ item, version: versions[0] }))]
+}
+
+/**
  * Split staged jars into those that fit the other mods and those that do not.
- * Updates that need each other pass together.
+ * Updates that need each other pass together. An update is blocked along with a
+ * library it needs, and a library no passing update needs is left out.
  *
  * @param {Object[]} items Installed mods: key, enabled and meta (fabric.mod.json or null).
  * @param {Object[]} staged Staged entries with meta.
@@ -168,6 +186,11 @@ function checkStaged(items, staged, environment){
     const before = new Map(items.filter(i => i.enabled && i.meta).map(i => [i.key, i.meta]))
     let ok = [...staged]
     const blocked = []
+    const block = (entry, problem) => {
+        if(!ok.includes(entry)) return
+        ok = ok.filter(e => e !== entry)
+        blocked.push({ entry, problem })
+    }
     for(;;){
         const after = new Map(before)
         ok.forEach((entry, n) => {
@@ -177,10 +200,12 @@ function checkStaged(items, staged, environment){
         if(problems.length === 0) return { ok, blocked }
         const involved = entry => problems.find(p => entry.meta && [p.mod.id, p.target, ...p.mod.provides].includes(entry.meta.id))
         const offenders = ok.filter(involved)
-        for(const entry of offenders.length ? offenders : ok){
-            blocked.push({ entry, problem: involved(entry) || problems[0] })
+        for(const entry of offenders.length ? offenders : [...ok]){
+            const problem = involved(entry) || problems[0]
+            block(entry, problem)
+            for(const update of ok.filter(e => entry.neededBy?.includes(e.item?.key))) block(update, problem)
         }
-        ok = offenders.length ? ok.filter(e => !offenders.includes(e)) : []
+        ok = ok.filter(e => !e.neededBy || ok.some(u => e.neededBy.includes(u.item?.key)))
     }
 }
 
@@ -199,7 +224,7 @@ async function commit(instanceDir, staged, { modsDir, trash }){
             if(item?.kind === 'pack'){
                 const state = load(instanceDir)
                 const old = state.overrides[item.key]
-                const next = { md5: item.md5, file: name, versionId: entry.version.id }
+                const next = { md5: item.md5, file: name, versionId: entry.version.id, version: entry.version.version_number }
                 await fs.move(entry.path, overrideFile(instanceDir, next), { overwrite: true })
                 state.overrides[item.key] = next
                 save(instanceDir, state)
@@ -225,5 +250,5 @@ async function commit(instanceDir, staged, { modsDir, trash }){
 
 module.exports = {
     flattenMods, load, save, overridePaths, revert, prune,
-    planUpdates, resolveInstall, stage, discard, checkStaged, commit
+    planUpdates, resolveInstall, stage, discard, updateEntries, checkStaged, commit
 }
