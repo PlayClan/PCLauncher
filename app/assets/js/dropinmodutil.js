@@ -1,6 +1,7 @@
 const fs        = require('fs-extra')
 const path      = require('path')
 const StreamZip = require('node-stream-zip')
+const semver    = require('semver')
 const { ipcRenderer, shell, webUtils } = require('electron')
 const { SHELL_OPCODE } = require('./ipcconstants')
 
@@ -16,8 +17,14 @@ const SHADER_TOGGLE = /enableShaders=(.+)/
 const SHADER_DIR = 'shaderpacks'
 const RESOURCEPACK_DIR = 'resourcepacks'
 const GAME_OPTIONS = 'options.txt'
+// The lines of options.txt that say which resource packs are on.
+const PACK_OPTION = /^(resourcePacks|incompatibleResourcePacks):/
 const SAVES_DIR = 'saves'
 const BACKUP_DIR = 'backups'
+const SCREENSHOT_DIR = 'screenshots'
+const SERVER_LIST = 'servers.dat'
+// Minecraft writes this when it runs, so a version without it was never played.
+const GAME_LOG = path.join('logs', 'latest.log')
 // Only folders named like this are ours to delete, Minecraft and the player also use the backups folder.
 const UNFINISHED_BACKUP = /^\d{4}-\d\d-\d\d_\d\d-\d\d-\d\d\.partial$/
 // Larger than any real pack icon or metadata file.
@@ -339,43 +346,76 @@ exports.readResourcepack = async function(instanceDir, name) {
     return { icon: icon && `data:image/png;base64,${icon.toString('base64')}`, description: packDescription(meta) }
 }
 
+// Follows links, so the copy holds the files themselves.
+// FICLONE shares disk space where the file system can, such as APFS, and copies elsewhere.
+async function copyTree(source, target) {
+    await fs.promises.cp(await fs.realpath(source), target, {
+        recursive: true,
+        dereference: true,
+        preserveTimestamps: true,
+        mode: fs.constants.COPYFILE_FICLONE
+    })
+}
+
+/**
+ * Copy the entries of one folder that another does not have yet. Each one is built in the
+ * staging folder and then renamed into place, so the game never sees a half-written one.
+ *
+ * @returns {Promise<string[]>} The names that were added.
+ */
+async function copyMissing(source, target, staging, skip = () => false) {
+    if(!await fs.pathExists(source)) return []
+    const added = []
+    for(const name of await fs.readdir(source)){
+        if(name.startsWith('.') || skip(name) || await fs.pathExists(path.join(target, name))) continue
+        const part = path.join(staging, name)
+        await copyTree(path.join(source, name), part)
+        await fs.move(part, path.join(target, name))
+        added.push(name)
+    }
+    return added
+}
+
+// The source's options with the target's own choice of resource packs.
+function keepPackChoice(options, current) {
+    const lines = buffer => buffer.toString().split(/\r?\n/).filter(Boolean)
+    const kept = lines(current ?? '').filter(line => PACK_OPTION.test(line))
+    return Buffer.from([...lines(options).filter(line => !PACK_OPTION.test(line)), ...kept, ''].join('\n'))
+}
+
 exports.hasGameSettings = function(instanceDir) {
     return fs.existsSync(path.join(instanceDir, GAME_OPTIONS))
 }
 
 /**
- * Copy keybinds, game options, added packs and the chosen shader from one version into another.
+ * Copy keybinds and game options from one version into another, and on request the added
+ * packs and the chosen shader. Packs made for an older version can break a newer one, so they
+ * stay behind unless asked for.
  * The target keeps a backup of its options and every pack it already has. Running it twice changes nothing.
  * 
  * @param {{dir: string, fabric: boolean, shipped: Set<string>}} from The source version. shipped holds the
  * paths it downloads by itself, such as shaderpacks/X.zip, which are not copied.
  * @param {{dir: string, fabric: boolean}} to The target version.
+ * @param {boolean} [includePacks] Also copy resource packs, shaders and which of them are on.
  * @returns {Promise<number>} How many packs were added.
  */
-exports.copyGameSettings = async function(from, to) {
+exports.copyGameSettings = async function(from, to, includePacks = false) {
     // Files are built here and then renamed into place, so the game never sees a half-written one.
     const staging = path.join(to.dir, '.copying')
     await fs.remove(staging)
     await fs.ensureDir(staging)
 
     let added = 0
-    for(const dir of [RESOURCEPACK_DIR, SHADER_DIR]){
-        const source = path.join(from.dir, dir)
-        if(!await fs.pathExists(source)) continue
-        for(const name of await fs.readdir(source)){
-            const target = path.join(to.dir, dir, name)
-            if(name.startsWith('.') || from.shipped.has(`${dir}/${name}`) || await fs.pathExists(target)) continue
-            const part = path.join(staging, name)
-            await fs.copy(path.join(source, name), part)
-            await fs.move(part, target)
-            // A .txt next to a shader pack holds that pack's settings, it is not a pack.
-            if(!name.endsWith('.txt')) added++
-        }
+    for(const dir of includePacks ? [RESOURCEPACK_DIR, SHADER_DIR] : []){
+        const names = await copyMissing(path.join(from.dir, dir), path.join(to.dir, dir), staging, name => from.shipped.has(`${dir}/${name}`))
+        // A .txt next to a shader pack holds that pack's settings, it is not a pack.
+        added += names.filter(name => !name.endsWith('.txt')).length
     }
 
-    const options = await fs.readFile(path.join(from.dir, GAME_OPTIONS))
+    const theirs = await fs.readFile(path.join(from.dir, GAME_OPTIONS))
     const target = path.join(to.dir, GAME_OPTIONS)
     const current = await fs.pathExists(target) ? await fs.readFile(target) : null
+    const options = includePacks ? theirs : keepPackChoice(theirs, current)
     if(current == null || !current.equals(options)){
         if(current != null){
             await fs.writeFile(path.join(to.dir, `options-backup-${new Date().toISOString().replace(/[:.]/g, '-')}.txt`), current)
@@ -385,7 +425,7 @@ exports.copyGameSettings = async function(from, to) {
         await fs.rename(part, target)
     }
 
-    const shader = exports.getEnabledShaderpack(from.dir, from.fabric)
+    const shader = includePacks ? exports.getEnabledShaderpack(from.dir, from.fabric) : 'OFF'
     if(shader !== 'OFF' && await fs.pathExists(path.join(to.dir, SHADER_DIR, shader))){
         exports.setEnabledShaderpack(to.dir, shader, to.fabric)
     }
@@ -423,18 +463,60 @@ exports.backupWorlds = async function(instanceDir) {
     const target = path.join(backups, new Date().toLocaleString('sv-SE').replace(' ', '_').replace(/:/g, '-'))
     const partial = `${target}.partial`
     try {
-        // A linked saves folder or world is followed, so the backup holds the files themselves.
-        // FICLONE shares disk space where the file system can, such as APFS, and copies elsewhere.
-        await fs.promises.cp(await fs.realpath(path.join(instanceDir, SAVES_DIR)), partial, {
-            recursive: true,
-            dereference: true,
-            preserveTimestamps: true,
-            mode: fs.constants.COPYFILE_FICLONE
-        })
+        await copyTree(path.join(instanceDir, SAVES_DIR), partial)
         await fs.rename(partial, target)
     } catch(err) {
         await fs.remove(partial)
         throw err
     }
     return target
+}
+
+/**
+ * Find what to offer before a version is played for the first time: the older version
+ * that was played most recently. Versions the distribution dropped count too.
+ *
+ * @param {string} instancesDir The folder holding every version's game folder.
+ * @param {string} targetId The version about to start.
+ * @param {string} targetVersion Its Minecraft version.
+ * @returns {{id: string, dir: string} | null}
+ */
+exports.findVersionToBringFrom = function(instancesDir, targetId, targetVersion) {
+    if(!fs.existsSync(instancesDir) || fs.existsSync(path.join(instancesDir, targetId, GAME_LOG))) return null
+    const played = []
+    for(const id of fs.readdirSync(instancesDir)){
+        // Folders are named after their version, such as PlayClan-1.21.4.
+        const version = semver.coerce(id)
+        const log = path.join(instancesDir, id, GAME_LOG)
+        if(version && semver.lt(version, semver.coerce(targetVersion)) && fs.existsSync(log)){
+            played.push({ id, dir: path.join(instancesDir, id), at: fs.statSync(log).mtimeMs })
+        }
+    }
+    return played.sort((a, b) => b.at - a.at)[0] ?? null
+}
+
+/**
+ * Copy what a player would miss into a version they have not played: settings, worlds,
+ * screenshots, the server list and, on request, packs. The source is only read.
+ *
+ * @param {{dir: string, fabric: boolean, shipped: Set<string>}} from See copyGameSettings.
+ * @param {{dir: string, fabric: boolean}} to The version about to start.
+ * @param {boolean} [includePacks] See copyGameSettings.
+ */
+exports.bringOver = async function(from, to, includePacks = false) {
+    if(exports.hasGameSettings(from.dir)) await exports.copyGameSettings(from, to, includePacks)
+
+    const staging = path.join(to.dir, '.copying')
+    await fs.remove(staging)
+    await fs.ensureDir(staging)
+    for(const dir of [SAVES_DIR, SCREENSHOT_DIR]){
+        await copyMissing(path.join(from.dir, dir), path.join(to.dir, dir), staging)
+    }
+    // Never played, so a server list already here is the one the launcher downloaded.
+    const servers = path.join(from.dir, SERVER_LIST)
+    if(await fs.pathExists(servers)){
+        await copyTree(servers, path.join(staging, SERVER_LIST))
+        await fs.rename(path.join(staging, SERVER_LIST), path.join(to.dir, SERVER_LIST))
+    }
+    await fs.remove(staging)
 }

@@ -4698,6 +4698,18 @@ input:checked + .toggleSwitchSlider:before {
     -webkit-user-select: initial;
 }
 
+/* An opt-in under a dialog message. */
+.overlayOption {
+    display: block;
+    margin-top: 15px;
+    cursor: pointer;
+}
+.overlayOption input {
+    accent-color: #fff;
+    vertical-align: middle;
+    margin: 0 7px 3px 0;
+}
+
 /* Div which contains action buttons. */
 #overlayActionContainer {
     display: flex;

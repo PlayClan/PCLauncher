@@ -1263,6 +1263,13 @@ async function prepareCopySettings(){
     }))
 }
 
+/**
+ * A dialog message with a box, unticked, that opts in to copying packs.
+ */
+function withPacksOption(message){
+    return `${message}<label class="overlayOption"><input type="checkbox" id="overlayPacks">${Lang.queryJS('settings.copyPacks')}</label>`
+}
+
 function confirmCopySettings(source, target){
     const title = Lang.queryJS('settings.copyTitle')
     const names = { source: source.rawServer.name, target: target.rawServer.name }
@@ -1273,8 +1280,9 @@ function confirmCopySettings(source, target){
         toggleOverlay(true)
         return
     }
-    setOverlayContent(title, Lang.queryJS('settings.copyConfirm', names), Lang.queryJS('settings.copyButton'), Lang.queryJS('landing.cancel'))
+    setOverlayContent(title, withPacksOption(Lang.queryJS('settings.copyConfirm', names)), Lang.queryJS('settings.copyButton'), Lang.queryJS('landing.cancel'))
     setOverlayHandler(async () => {
+        const packs = document.getElementById('overlayPacks').checked
         // A second click must not start a second copy.
         setOverlayHandler(() => {})
         toggleOverlay(true)
@@ -1286,8 +1294,8 @@ function confirmCopySettings(source, target){
                 fabric: serv.modules.some(mdl => mdl.rawModule.type === Type.Fabric)
             })
             const shipped = new Set(source.modules.map(mdl => mdl.rawModule.artifact?.path))
-            const count = await DropinModUtil.copyGameSettings({ ...version(source), shipped }, version(target))
-            message = Lang.queryJS('settings.copyDone', { ...names, count })
+            const count = await DropinModUtil.copyGameSettings({ ...version(source), shipped }, version(target), packs)
+            message = Lang.queryJS(packs ? 'settings.copyDonePacks' : 'settings.copyDone', { ...names, count })
         } catch(err) {
             console.error('Could not copy game settings', err)
             message = Lang.queryJS('settings.copyFailed', { error: err.message })

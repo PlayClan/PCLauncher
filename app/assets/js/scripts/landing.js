@@ -202,8 +202,67 @@ function showLaunchError(err){
     showLaunchFailure(Lang.queryJS('landing.errorStartupTitle'), Lang.queryJS('landing.errorConsole'))
 }
 
+// Versions the question was answered for, so a retried launch does not ask twice.
+const bringOverAnswered = new Set()
+
+/**
+ * Before a version is played for the first time, offer to copy an older one's things into it.
+ *
+ * @returns {Promise<boolean>} Whether the launch should go on.
+ */
+async function offerBringOver(dist, target){
+    const id = target.rawServer.id
+    const source = !bringOverAnswered.has(id)
+        && DropinModUtil.findVersionToBringFrom(ConfigManager.getInstanceDirectory(), id, target.rawServer.minecraftVersion)
+    if(!source) return true
+
+    const title = Lang.queryJS('landing.bringOverTitle')
+    const names = { source: dist.getServerById(source.id)?.rawServer.name ?? source.id, target: target.rawServer.name }
+
+    return new Promise(resolve => {
+        // Closes the question and says whether to launch. A launch that stops here asks again.
+        const finish = launch => {
+            if(launch) bringOverAnswered.add(id)
+            toggleOverlay(false)
+            resolve(launch)
+        }
+        const tell = message => {
+            setOverlayContent(title, message, Lang.queryJS('settings.ok'))
+            setOverlayHandler(() => finish(false))
+            toggleOverlay(true)
+        }
+
+        setOverlayContent(title, withPacksOption(Lang.queryJS('landing.bringOverContent', names)), Lang.queryJS('landing.bringOverYes'), Lang.queryJS('landing.bringOverNo'))
+        setOverlayHandler(async () => {
+            const packs = document.getElementById('overlayPacks').checked
+            // An open world would be copied half-written.
+            if(isGameRunning) return tell(Lang.queryJS('settings.backupGameRunning'))
+            tell(Lang.queryJS('settings.copying'))
+            // A second click must not start a second copy.
+            setOverlayHandler(() => {})
+            try {
+                const shipped = new Set(dist.servers.flatMap(serv => serv.modules.map(mdl => mdl.rawModule.artifact?.path)))
+                await DropinModUtil.bringOver(
+                    { dir: source.dir, fabric: fs.existsSync(path.join(source.dir, 'config', 'iris.properties')), shipped },
+                    { dir: path.join(ConfigManager.getInstanceDirectory(), id), fabric: target.modules.some(mdl => mdl.rawModule.type === Type.Fabric) },
+                    packs
+                )
+                finish(true)
+            } catch(err) {
+                loggerLanding.error('Could not bring over the older version', err)
+                tell(Lang.queryJS('landing.bringOverFailed', { error: err.message.split(',')[0] }))
+            }
+        })
+        // Escape clicks this button from script. That closes the question without deciding it.
+        setDismissHandler(e => finish(e.isTrusted))
+        toggleOverlay(true, true)
+    })
+}
+
 async function startGame() {
-    const server = (await DistroAPI.getDistribution()).getServerById(ConfigManager.getSelectedServer())
+    const dist = await DistroAPI.getDistribution()
+    const server = dist.getServerById(ConfigManager.getSelectedServer())
+    if(!await offerBringOver(dist, server)) return
     const jExe = ConfigManager.getJavaExecutable(ConfigManager.getSelectedServer())
     if(jExe == null){
         await asyncSystemScan(server.effectiveJavaOptions)
