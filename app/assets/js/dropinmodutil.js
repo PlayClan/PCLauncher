@@ -446,6 +446,16 @@ exports.countWorlds = async function(instanceDir) {
 }
 
 /**
+ * @param {string} instanceDir The version's game folder.
+ * @returns {Promise<number>} How many screenshots it has.
+ */
+exports.countScreenshots = async function(instanceDir) {
+    const screenshots = path.join(instanceDir, SCREENSHOT_DIR)
+    if(!await fs.pathExists(screenshots)) return 0
+    return (await fs.readdir(screenshots)).filter(name => !name.startsWith('.')).length
+}
+
+/**
  * Copy the saves folder into a folder in backups named after the local time. It only gets
  * that name once the copy is complete.
  *

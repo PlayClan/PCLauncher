@@ -227,6 +227,7 @@ loginButton.addEventListener('click', () => {
         }
 
         setOverlayContent(actualDisplayableError.title, actualDisplayableError.desc, Lang.queryJS('login.tryAgain'))
+        setOverlayExtras({ tone: 'error' })
         setOverlayHandler(() => {
             formDisabled(false)
             toggleOverlay(false)

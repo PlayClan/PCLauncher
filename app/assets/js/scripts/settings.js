@@ -399,6 +399,7 @@ ipcRenderer.on(MSFT_OPCODE.REPLY_LOGIN, (_, ...arguments_) => {
                 Lang.queryJS('settings.errorMicrosoftLogin'),
                 Lang.queryJS('settings.ok')
             )
+            setOverlayExtras({ tone: 'error' })
             setOverlayHandler(() => {
                 toggleOverlay(false)
             })
@@ -424,6 +425,7 @@ ipcRenderer.on(MSFT_OPCODE.REPLY_LOGIN, (_, ...arguments_) => {
                     errorDesc,
                     Lang.queryJS('settings.ok')
                 )
+                setOverlayExtras({ tone: 'error' })
                 setOverlayHandler(() => {
                     toggleOverlay(false)
                 })
@@ -459,6 +461,7 @@ ipcRenderer.on(MSFT_OPCODE.REPLY_LOGIN, (_, ...arguments_) => {
 
                     switchView(getCurrentView(), viewOnClose, 500, 500, () => {
                         setOverlayContent(actualDisplayableError.title, actualDisplayableError.desc, Lang.queryJS('login.tryAgain'))
+                        setOverlayExtras({ tone: 'error' })
                         setOverlayHandler(() => {
                             toggleOverlay(false)
                         })
@@ -489,6 +492,7 @@ ipcRenderer.on(PC_OPCODE.REPLY_LOGIN, (_, ...arguments_) => {
                 Lang.queryJS('settings.errorPlayClanLogin'),
                 Lang.queryJS('settings.ok')
             )
+            setOverlayExtras({ tone: 'error' })
             setOverlayHandler(() => {
                 toggleOverlay(false)
             })
@@ -524,6 +528,7 @@ ipcRenderer.on(PC_OPCODE.REPLY_LOGIN, (_, ...arguments_) => {
 
                 switchView(getCurrentView(), viewOnClose, 500, 500, () => {
                     setOverlayContent(actualDisplayableError.title, actualDisplayableError.desc, Lang.queryJS('login.tryAgain'))
+                    setOverlayExtras({ tone: 'error' })
                     setOverlayHandler(() => {
                         toggleOverlay(false)
                     })
@@ -574,6 +579,7 @@ function bindAuthAccountLogOut(){
                     Lang.queryJS('settings.logOutLastAccountConfirm'),
                     Lang.queryJS('settings.cancel')
                 )
+                setOverlayExtras({ tone: 'warning' })
                 setOverlayHandler(() => {
                     processLogOut(val, isLastAccount)
                     toggleOverlay(false)
@@ -645,6 +651,7 @@ ipcRenderer.on(MSFT_OPCODE.REPLY_LOGOUT, (_, ...arguments_) => {
                 Lang.queryJS('settings.errorMicrosoftLogout'),
                 Lang.queryJS('settings.ok')
             )
+            setOverlayExtras({ tone: 'error' })
             setOverlayHandler(() => {
                 toggleOverlay(false)
             })
@@ -1034,6 +1041,7 @@ function bindDropinModsRemoveButton(){
                     Lang.queryJS('settings.deleteMod'),
                     Lang.queryJS('settings.ok')
                 )
+                setOverlayExtras({ tone: 'warning' })
                 setOverlayHandler(null)
                 toggleOverlay(true)
             }
@@ -1100,6 +1108,7 @@ function saveDropinModConfiguration(){
                             err.message,
                             Lang.queryJS('settings.ok')
                         )
+                        setOverlayExtras({ tone: 'error' })
                         setOverlayHandler(null)
                         toggleOverlay(true)
                     }
@@ -1263,31 +1272,28 @@ async function prepareCopySettings(){
     }))
 }
 
-/**
- * A dialog message with a box, unticked, that opts in to copying packs.
- */
-function withPacksOption(message){
-    return `${message}<label class="overlayOption"><input type="checkbox" id="overlayPacks">${Lang.queryJS('settings.copyPacks')}</label>`
-}
-
 function confirmCopySettings(source, target){
     const title = Lang.queryJS('settings.copyTitle')
     const names = { source: source.rawServer.name, target: target.rawServer.name }
     // Minecraft writes its options when it closes, over whatever was copied.
     if(isGameRunning){
         setOverlayContent(title, Lang.queryJS('settings.copyGameRunning'), Lang.queryJS('settings.ok'))
+        setOverlayExtras({ tone: 'warning' })
         setOverlayHandler(null)
         toggleOverlay(true)
         return
     }
-    setOverlayContent(title, withPacksOption(Lang.queryJS('settings.copyConfirm', names)), Lang.queryJS('settings.copyButton'), Lang.queryJS('landing.cancel'))
+    setOverlayContent(title, Lang.queryJS('settings.copyConfirm'), Lang.queryJS('settings.copyButton'), Lang.queryJS('landing.cancel'))
+    setOverlayExtras({
+        items: [[Lang.queryJS('settings.copyFrom'), names.source], [Lang.queryJS('settings.copyTo'), names.target]],
+        option: Lang.queryJS('settings.copyPacks')
+    })
     setOverlayHandler(async () => {
-        const packs = document.getElementById('overlayPacks').checked
-        // A second click must not start a second copy.
-        setOverlayHandler(() => {})
-        toggleOverlay(true)
+        const packs = isOverlayOptionTicked()
         setOverlayContent(title, Lang.queryJS('settings.copying'), Lang.queryJS('settings.ok'))
-        let message
+        setOverlayExtras({ busy: true })
+        toggleOverlay(true)
+        let message, extras
         try {
             const version = serv => ({
                 dir: path.join(ConfigManager.getInstanceDirectory(), serv.rawServer.id),
@@ -1296,14 +1302,17 @@ function confirmCopySettings(source, target){
             const shipped = new Set(source.modules.map(mdl => mdl.rawModule.artifact?.path))
             const count = await DropinModUtil.copyGameSettings({ ...version(source), shipped }, version(target), packs)
             message = Lang.queryJS(packs ? 'settings.copyDonePacks' : 'settings.copyDone', { ...names, count })
+            extras = { tone: 'success' }
         } catch(err) {
             console.error('Could not copy game settings', err)
-            message = Lang.queryJS('settings.copyFailed', { error: err.message })
+            message = Lang.queryJS('settings.copyFailed')
+            extras = { tone: 'error', detail: err.message.split(',')[0] }
         }
         // Reload the packs tab, or Done would write its old shader choice over the copied one.
         await resolveShaderpacksForUI()
         await resolveResourcepacksForUI()
         setOverlayContent(title, message, Lang.queryJS('settings.ok'))
+        setOverlayExtras(extras)
         setOverlayHandler(null)
     })
     setDismissHandler(null)
@@ -1314,25 +1323,25 @@ function confirmCopySettings(source, target){
 
 document.getElementById('settingsBackupButton').onclick = async () => {
     const title = Lang.queryJS('settings.backupTitle')
-    const show = message => {
+    const show = (message, extras) => {
         setOverlayContent(title, message, Lang.queryJS('settings.ok'))
         setOverlayHandler(null)
+        setOverlayExtras(extras)
         toggleOverlay(true)
     }
     // An open world would be copied half-written.
-    if(isGameRunning) return show(Lang.queryJS('settings.backupGameRunning'))
+    if(isGameRunning) return show(Lang.queryJS('settings.backupGameRunning'), { tone: 'warning' })
 
     const instanceDir = path.join(ConfigManager.getInstanceDirectory(), ConfigManager.getSelectedServer())
     try {
         const count = await DropinModUtil.countWorlds(instanceDir)
         if(count === 0) return show(Lang.queryJS('settings.backupNone'))
 
-        show(Lang.queryJS('settings.backupWorking'))
-        // Nothing to confirm until the copy is done.
-        setOverlayHandler(() => {})
+        show(Lang.queryJS('settings.backupWorking'), { busy: true })
         const folder = await DropinModUtil.backupWorlds(instanceDir)
 
-        setOverlayContent(title, Lang.queryJS('settings.backupDone', { count }), Lang.queryJS('settings.backupOpen'), Lang.queryJS('settings.ok'))
+        setOverlayContent(title, Lang.queryJS('settings.backupDone'), Lang.queryJS('settings.backupOpen'), Lang.queryJS('settings.ok'))
+        setOverlayExtras({ tone: 'success', items: [[Lang.queryJS('settings.backupCount'), count]] })
         setOverlayHandler(() => {
             shell.openPath(folder)
             toggleOverlay(false)
@@ -1342,7 +1351,7 @@ document.getElementById('settingsBackupButton').onclick = async () => {
     } catch(err) {
         console.error('Could not back up the worlds', err)
         // Keep the reason, such as ENOSPC: no space left on device, and drop the long file paths.
-        show(Lang.queryJS('settings.backupFailed', { error: err.message.split(',')[0] }))
+        show(Lang.queryJS('settings.backupFailed'), { tone: 'error', detail: err.message.split(',')[0] })
     }
 }
 

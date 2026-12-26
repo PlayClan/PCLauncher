@@ -27,14 +27,27 @@
             </div>
         </div>
     </div>
-    <div id="overlayContent">
-        <span id="overlayTitle">Lorem Ipsum:<br>Finis Illud</span>
-        <span id="overlayDesc">Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore et dolore magna aliqua. Ut enim ad minim veniam, quis nostrud..</span>
+    <div id="overlayContent" role="alertdialog" aria-modal="true" aria-labelledby="overlayTitle" aria-describedby="overlayDesc" data-tone="info">
+        <div id="overlayHeader">
+            <span id="overlayIcon" aria-hidden="true"></span>
+            <span id="overlayTitle"></span>
+        </div>
+        <div id="overlayBody">
+            <span id="overlayDesc"></span>
+            <dl id="overlayItems" hidden></dl>
+            <pre id="overlayDetail" hidden></pre>
+            <label id="overlayOption" hidden>
+                <span id="overlayOptionLabel"></span>
+                <span class="toggleSwitch">
+                    <input type="checkbox" id="overlayOptionCheck">
+                    <span class="toggleSwitchSlider"></span>
+                </span>
+            </label>
+            <div id="overlayProgress" role="progressbar" hidden></div>
+        </div>
         <div id="overlayActionContainer">
-            <button id="overlayAcknowledge" class="overlayKeybindEnter">Conare Iterum</button>
-            <div id="overlayDismissWrapper">
-                <button id="overlayDismiss" style="display: none;" class="overlayKeybindEsc"><span data-lang='overlay.cancel'></span></button>
-            </div>
+            <button id="overlayAcknowledge" class="overlayKeybindEnter"></button>
+            <button id="overlayDismiss" style="display: none;" class="overlayKeybindEsc"><span data-lang='overlay.cancel'></span></button>
         </div>
     </div>
     <script src="./assets/js/scripts/overlay.js"></script>

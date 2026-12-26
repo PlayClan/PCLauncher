@@ -155,6 +155,7 @@ document.getElementById('launch_button').addEventListener('click', async e => {
             Lang.queryJS('landing.launchAnyway'),
             Lang.queryJS('landing.cancel')
         )
+        setOverlayExtras({ tone: 'warning' })
         setOverlayHandler(() => {
             toggleOverlay(false, false)
             launchGame()
@@ -182,6 +183,7 @@ async function launchGame() {
                 Lang.queryJS('landing.launchAnyway'),
                 Lang.queryJS('landing.cancel')
             )
+            setOverlayExtras({ tone: 'warning' })
             setOverlayHandler(() => {
                 toggleOverlay(false, false)
                 startGame().catch(showLaunchError)
@@ -218,6 +220,11 @@ async function offerBringOver(dist, target){
 
     const title = Lang.queryJS('landing.bringOverTitle')
     const names = { source: dist.getServerById(source.id)?.rawServer.name ?? source.id, target: target.rawServer.name }
+    const items = [
+        [Lang.queryJS('landing.bringOverWorlds'), await DropinModUtil.countWorlds(source.dir)],
+        [Lang.queryJS('landing.bringOverScreenshots'), await DropinModUtil.countScreenshots(source.dir)]
+    ].filter(([, count]) => count > 0)
+    items.push([Lang.queryJS('landing.bringOverSettings'), '\u2713'])
 
     return new Promise(resolve => {
         // Closes the question and says whether to launch. A launch that stops here asks again.
@@ -226,20 +233,20 @@ async function offerBringOver(dist, target){
             toggleOverlay(false)
             resolve(launch)
         }
-        const tell = message => {
+        const tell = (message, extras) => {
             setOverlayContent(title, message, Lang.queryJS('settings.ok'))
             setOverlayHandler(() => finish(false))
+            setOverlayExtras(extras)
             toggleOverlay(true)
         }
 
-        setOverlayContent(title, withPacksOption(Lang.queryJS('landing.bringOverContent', names)), Lang.queryJS('landing.bringOverYes'), Lang.queryJS('landing.bringOverNo'))
+        setOverlayContent(title, Lang.queryJS('landing.bringOverContent', names), Lang.queryJS('landing.bringOverYes'), Lang.queryJS('landing.bringOverNo'))
+        setOverlayExtras({ items, option: Lang.queryJS('settings.copyPacks') })
         setOverlayHandler(async () => {
-            const packs = document.getElementById('overlayPacks').checked
+            const packs = isOverlayOptionTicked()
             // An open world would be copied half-written.
-            if(isGameRunning) return tell(Lang.queryJS('settings.backupGameRunning'))
-            tell(Lang.queryJS('settings.copying'))
-            // A second click must not start a second copy.
-            setOverlayHandler(() => {})
+            if(isGameRunning) return tell(Lang.queryJS('settings.backupGameRunning'), { tone: 'warning' })
+            tell(Lang.queryJS('settings.copying'), { busy: true })
             try {
                 const shipped = new Set(dist.servers.flatMap(serv => serv.modules.map(mdl => mdl.rawModule.artifact?.path)))
                 await DropinModUtil.bringOver(
@@ -250,7 +257,7 @@ async function offerBringOver(dist, target){
                 finish(true)
             } catch(err) {
                 loggerLanding.error('Could not bring over the older version', err)
-                tell(Lang.queryJS('landing.bringOverFailed', { error: err.message.split(',')[0] }))
+                tell(Lang.queryJS('landing.bringOverFailed'), { tone: 'error', detail: err.message.split(',')[0] })
             }
         })
         // Escape clicks this button from script. That closes the question without deciding it.
@@ -525,6 +532,7 @@ function showGameCrash(serverId, reason, output){
         Lang.queryJS('landing.crashContent', { 'code': reason }),
         Lang.queryJS('landing.crashShowLog')
     )
+    setOverlayExtras({ tone: 'error' })
     setOverlayHandler(() => {
         shell.showItemInFolder(logFile)
         toggleOverlay(false)
@@ -547,6 +555,7 @@ function showLaunchFailure(title, desc){
         desc,
         'Ok'
     )
+    setOverlayExtras({ tone: 'error' })
     setOverlayHandler(null)
     toggleOverlay(true)
     toggleLaunchArea(false)
@@ -1002,6 +1011,7 @@ async function dlAsync(login = true) {
                     Lang.queryJS('landing.errorLaunchLibraryButton'),
                     Lang.queryJS('landing.errorLaunchLibraryButtonAlt')
                 )
+                setOverlayExtras({ tone: 'error' })
                 setOverlayHandler(() => {
                     const p = path.join(ConfigManager.getInstanceDirectory(), serv.rawServer.id, 'config')
                     DropinModUtil.validateDir(p)

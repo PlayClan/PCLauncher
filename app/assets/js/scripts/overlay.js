@@ -142,6 +142,47 @@ function setOverlayContent(title, description, acknowledge, dismiss = Lang.query
     document.getElementById('overlayDesc').innerHTML = description
     document.getElementById('overlayAcknowledge').innerHTML = acknowledge
     document.getElementById('overlayDismiss').innerHTML = dismiss
+    setOverlayExtras()
+}
+
+/**
+ * Add to the dialog that setOverlayContent just filled. Text given here is never read as HTML.
+ *
+ * @param {Object} [extras]
+ * @param {'info'|'success'|'warning'|'error'} [extras.tone] Picks the icon and its colour.
+ * @param {Array<[string, string|number]>} [extras.items] Rows of label and value.
+ * @param {string} [extras.detail] Technical text, such as an error.
+ * @param {string} [extras.option] Label of a tick box, read with isOverlayOptionTicked.
+ * @param {boolean} [extras.busy] Work is running. Shows a moving bar and takes the buttons away.
+ */
+function setOverlayExtras({ tone = 'info', items = [], detail = '', option = '', busy = false } = {}){
+    const dialog = document.getElementById('overlayContent')
+    dialog.dataset.tone = tone
+    dialog.toggleAttribute('data-busy', busy)
+
+    const list = document.getElementById('overlayItems')
+    const cell = (tag, text) => Object.assign(document.createElement(tag), { textContent: text })
+    list.replaceChildren(...items.flatMap(([label, value]) => [cell('dt', label), cell('dd', value)]))
+    list.hidden = items.length === 0
+
+    const detailBox = document.getElementById('overlayDetail')
+    detailBox.textContent = detail
+    detailBox.hidden = !detail
+
+    document.getElementById('overlayOptionLabel').textContent = option
+    document.getElementById('overlayOptionCheck').checked = false
+    document.getElementById('overlayOption').hidden = !option
+
+    document.getElementById('overlayProgress').hidden = !busy
+    if(busy){
+        // Enter and Escape click the hidden buttons, which must not act.
+        setOverlayHandler(() => {})
+        setDismissHandler(() => {})
+    }
+}
+
+function isOverlayOptionTicked(){
+    return document.getElementById('overlayOptionCheck').checked
 }
 
 /**

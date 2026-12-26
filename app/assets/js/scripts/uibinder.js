@@ -141,6 +141,7 @@ async function showMainUI(data){
                                             Lang.queryJS('landing.errorStartupVersionNotFound'),
                                             Lang.queryJS('general.close')
                                         )
+                                        setOverlayExtras({ tone: 'error' })
                                         toggleOverlay(true)
                                     }
                                 }
@@ -179,6 +180,7 @@ function showFatalStartupError(){
                 Lang.queryJS('uibinder.fatalStartupContent'),
                 Lang.queryJS('general.close')
             )
+            setOverlayExtras({ tone: 'error' })
             setOverlayHandler(() => {
                 const window = remote.getCurrentWindow()
                 window.close()
@@ -403,6 +405,7 @@ async function validateSelectedAccount(){
                 Lang.queryJS('uibinder.login'),
                 Lang.queryJS('uibinder.anotherAccount')
             )
+            setOverlayExtras({ tone: 'warning' })
             setOverlayHandler(() => {
 
                 const isMicrosoft = selectedAcc.type === 'microsoft'
