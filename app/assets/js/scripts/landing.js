@@ -31,6 +31,7 @@ const {
 // Internal Requirements
 const DiscordWrapper          = require('./assets/js/discordwrapper')
 const ProcessBuilder          = require('./assets/js/processbuilder')
+const ServerList              = require('./assets/js/serverlist')
 const { dialog } = require('electron')
 
 let isGameRunning = false
@@ -634,16 +635,20 @@ async function downloadJava(effectiveJavaOptions, launchAfter = true) {
         setLaunchDetails(eLStr + dotStr)
     }, 750)
 
-    const newJavaExec = await extractJdk(asset.path)
-
-    // Extraction complete, remove the loading from the OS progress bar.
-    remote.getCurrentWindow().setProgressBar(-1)
+    let newJavaExec
+    try {
+        newJavaExec = await extractJdk(asset.path)
+    } finally {
+        // Also on failure, or the dots keep overwriting the next launch's status text.
+        clearInterval(extractListener)
+        // Extraction is over, remove the loading from the OS progress bar.
+        remote.getCurrentWindow().setProgressBar(-1)
+    }
 
     // Extraction completed successfully.
     ConfigManager.setJavaExecutable(ConfigManager.getSelectedServer(), newJavaExec)
     ConfigManager.save()
 
-    clearInterval(extractListener)
     setLaunchDetails(Lang.queryJS('landing.javaComplete'))
 
     // TODO Callback hell
@@ -968,6 +973,15 @@ async function dlAsync(login = true) {
                 })
                 toggleOverlay(true, true)
                 toggleLaunchArea(false)
+            }
+        }
+
+        // The PlayClan server has closed, so take it off the player's server list.
+        if(!FEATURES.serverConnect) {
+            try {
+                ServerList.removePlayClanServers(path.join(ConfigManager.getInstanceDirectory(), serv.rawServer.id))
+            } catch(err) {
+                loggerLaunchSuite.warn('Failed to remove PlayClan from the server list', err)
             }
         }
 

@@ -9,5 +9,6 @@ module.exports = Object.freeze({
     serverStatus: false,
     socialLinks: false,
     // Joining the server on startup, and protecting the account's IP address on it.
+    // While false, PlayClan is also removed from the player's in-game server list.
     serverConnect: false
 })
