@@ -942,6 +942,11 @@ async function dlAsync(login = true) {
             }
         }
 
+        if(!await checkModsBeforeLaunch(serv)){
+            toggleLaunchArea(false)
+            return
+        }
+
         let pb = new ProcessBuilder(serv, versionData, modLoaderData, authUser, remote.app.getVersion())
         setLaunchDetails(Lang.queryJS('landing.launching'))
 

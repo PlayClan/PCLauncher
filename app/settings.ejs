@@ -188,24 +188,45 @@
                 </div>
             </div>
             <div id="settingsModsContainer">
-                <div id="settingsReqModsContainer">
-                    <div class="settingsModsHeader"><span data-lang='settings.mods.required'></span></div>
-                    <div id="settingsReqModsContent">
-
+                <div class="modTabs" role="tablist">
+                    <button class="modTab" id="modTabInstalled" role="tab" aria-selected="true"><span data-lang='settings.mods.installed'></span> <span id="modInstalledCount"></span></button>
+                    <button class="modTab" id="modTabBrowse" role="tab" aria-selected="false"><span data-lang='settings.mods.browse'></span></button>
+                </div>
+                <div class="loadingBar" id="modProgress" hidden></div>
+                <div id="modInstalledPane">
+                    <p class="modNotice"><span data-lang='settings.mods.installedNotice'></span></p>
+                    <div class="modToolbar">
+                        <input type="search" class="modSearch" id="modInstalledSearch">
+                        <button class="modBtn" id="modUpdateAll" hidden></button>
+                        <button class="modBtn" id="modRevertAll" hidden><span data-lang='settings.mods.revertAll'></span></button>
+                    </div>
+                    <p class="modStatus" id="modInstalledStatus" aria-live="polite"></p>
+                    <div id="settingsReqModsContainer">
+                        <div class="settingsModsHeader"><span data-lang='settings.mods.required'></span></div>
+                        <div id="settingsReqModsContent"></div>
+                    </div>
+                    <div id="settingsOptModsContainer">
+                        <div class="settingsModsHeader"><span data-lang='settings.mods.optional'></span></div>
+                        <div id="settingsOptModsContent"></div>
+                    </div>
+                    <div id="settingsDropinModsContainer">
+                        <div class="settingsModsHeader"><span data-lang='settings.mods.mods'></span></div>
+                        <button id="settingsDropinFileSystemButton"><span data-lang='settings.mods.add'></span> <span id="settingsDropinRefreshNote"><span data-lang='settings.mods.refresh'></span></span></button>
+                        <div id="settingsDropinModsContent"></div>
                     </div>
                 </div>
-                <div id="settingsOptModsContainer">
-                    <div class="settingsModsHeader"><span data-lang='settings.mods.optional'></span></div>
-                    <div id="settingsOptModsContent">
-                        
+                <div id="modBrowsePane" hidden>
+                    <div class="modWarning"><span data-lang='settings.mods.browseNotice'></span></div>
+                    <div class="modToolbar">
+                        <input type="search" class="modSearch" id="modBrowseSearch">
+                        <div class="settingsSelectContainer modSort">
+                            <div class="settingsSelectSelected" id="modSortSelected" data-sort="downloads"></div>
+                            <div class="settingsSelectOptions" id="modSortOptions" hidden></div>
+                        </div>
                     </div>
-                </div>
-                <div id="settingsDropinModsContainer">
-                    <div class="settingsModsHeader"><span data-lang='settings.mods.mods'></span></div>
-                    <button id="settingsDropinFileSystemButton"><span data-lang='settings.mods.add'></span> <span id="settingsDropinRefreshNote"><span data-lang='settings.mods.refresh'></span></span></button>
-                    <div id="settingsDropinModsContent">
-                        
-                    </div>
+                    <p class="modStatus" id="modBrowseStatus" aria-live="polite"></p>
+                    <div id="modBrowseResults"></div>
+                    <button class="modBtn" id="modBrowseMore" hidden><span data-lang='settings.mods.more'></span></button>
                 </div>
             </div>
         </div>
@@ -519,4 +540,5 @@
         </div>
     </div>
     <script src="./assets/js/scripts/settings.js"></script>
+    <script src="./assets/js/scripts/mods.js"></script>
 </div>

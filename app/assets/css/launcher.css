@@ -1773,90 +1773,186 @@ input:checked + .toggleSwitchSlider:before {
 #settingsReqModsContent,
 #settingsOptModsContent,
 #settingsDropinModsContent {
-    font-size: 12px;
-    background: rgba(0, 0, 0, 0.25);
-    border-radius: 3px;
     color: white;
 }
 
-/* Mod elements. */
-.settingsMod,
-.settingsDropinMod {
-    padding: 10px;
+/* The mods tab: two panes behind a pair of tabs. */
+#settingsModsContainer [hidden] {
+    display: none !important;
 }
-.settingsSubMod {
-    padding: 10px 0px 10px 15px;
-    margin-left: 20px;
-    border-left: 1px solid rgba(255, 255, 255, 0.5);
-}
-
-/* Main content container for mod element information. */
-.settingsModContent {
+.modTabs {
     display: flex;
-    align-items: center;
-    justify-content: space-between;
-    transition: opacity 0.25s ease;
+    gap: 22px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.25);
+    margin-bottom: 12px;
 }
-
-/* Wrapper container for the left side of a mod element. */
-.settingsModMainWrapper {
-    display: flex;
-    align-items: center;
-}
-
-/* Mod enabled/disabled status. */
-.settingsModStatus {
-    width: 7px;
-    height: 7px;
-    border-radius: 50%;
-    background-color: #c32625;
-    margin-right: 15px;
+.modTab {
+    background: none;
+    border: none;
+    border-bottom: 2px solid transparent;
+    color: #b4b4b4;
+    font-family: 'Avenir Medium';
+    font-size: 14px;
+    padding: 0px 0px 8px;
+    cursor: pointer;
     transition: 0.25s ease;
 }
-
-/* Mod details container. */
-.settingsModDetails {
+.modTab:hover,
+.modTab:focus-visible,
+.modTab[aria-selected="true"] {
+    color: white;
+}
+.modTab[aria-selected="true"] {
+    border-bottom-color: white;
+}
+.modNotice {
+    font-size: 11px;
+    color: #cad7e1;
+    margin: 0px 0px 10px;
+}
+.modWarning {
+    border: 1px solid rgba(255, 184, 77, 0.6);
+    background: rgba(255, 184, 77, 0.08);
+    border-radius: 3px;
+    padding: 8px 12px;
+    font-size: 12px;
+    line-height: 17px;
+    margin-bottom: 10px;
+}
+.modWarning a,
+.modSub a {
+    color: #cad7e1;
+}
+.modToolbar {
     display: flex;
-    flex-direction: column;
+    gap: 10px;
+    align-items: stretch;
+    margin-bottom: 6px;
+}
+.modSearch {
+    flex: 1;
+    min-width: 0px;
+    background: rgba(0, 0, 0, 0.25);
+    border: 1px solid rgba(126, 126, 126, 0.57);
+    border-radius: 3px;
+    color: white;
+    font-family: 'Avenir Book';
+    font-size: 13px;
+    padding: 6px 10px;
+    outline: none;
+}
+.modSearch:focus {
+    border-color: rgba(255, 255, 255, 0.87);
+}
+/* The select sits beside the search box, and its list opens over the results. */
+.modToolbar > .modSort {
+    width: 180px;
+    flex-shrink: 0;
+}
+.modSort .settingsSelectOptions div {
+    background: rgba(20, 20, 20, 0.97);
+}
+.modBtn {
+    background: none;
+    border: 1px solid rgba(255, 255, 255, 0.8);
+    border-radius: 3px;
+    color: white;
+    font-family: 'Avenir Medium';
+    font-size: 11px;
+    padding: 5px 12px;
+    white-space: nowrap;
+    cursor: pointer;
+    transition: 0.25s ease;
+}
+.modBtn:hover,
+.modBtn:focus-visible {
+    background: rgba(255, 255, 255, 0.15);
+    box-shadow: 0px 0px 12px rgba(255, 255, 255, 0.5);
+}
+.modStatus {
+    font-size: 11px;
+    color: lightgrey;
+    min-height: 16px;
+    margin: 0px 0px 8px;
+}
+#modBrowseMore {
+    display: block;
+    margin: 4px auto 0px;
+}
+/* While files are being changed nothing else may be started. */
+#settingsModsContainer[busy] .modRow,
+#settingsModsContainer[busy] .modToolbar,
+#settingsModsContainer[busy] #settingsDropinFileSystemButton {
+    opacity: 0.5;
+    pointer-events: none;
+}
+#modProgress {
+    margin-bottom: 10px;
 }
 
-/* The version of the mod. */
-.settingsModVersion {
-    color: grey;
-    font-size: 10px;
+/* One mod. */
+.modRow {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    background: rgba(0, 0, 0, 0.25);
+    border: 1px solid rgba(126, 126, 126, 0.57);
+    border-radius: 3px;
+    padding: 8px 12px;
+    margin-bottom: 6px;
+}
+.modIcon {
+    width: 34px;
+    height: 34px;
+    flex-shrink: 0;
+    border-radius: 4px;
+    object-fit: cover;
+    background: rgba(255, 255, 255, 0.1);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-family: 'Avenir Medium';
+    transition: 0.25s ease;
+}
+.modMain {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    min-width: 0px;
+}
+.modName {
+    font-family: 'Avenir Medium';
+    font-size: 13px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.modSub {
+    color: #a0a0a0;
+    font-size: 11px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.modNewer {
+    color: rgb(165, 215, 90);
+}
+.modDone {
+    color: #a0a0a0;
+    font-size: 11px;
+    white-space: nowrap;
+}
+.modRow:not([enabled]) > .modIcon {
+    filter: grayscale(100%);
+}
+#modBrowseResults .modRow > .modIcon {
+    filter: none;
 }
 
 /* Disabled toggleswitch for required mods. */
 .toggleSwitch[reqmod] {
     filter: grayscale(49%) brightness(60%);
     pointer-events: none;
-}
-
-/* Set the status color of an enabled mod. */
-.settingsBaseMod[enabled] > .settingsModContent > .settingsModMainWrapper > .settingsModStatus {
-    background-color: rgb(165, 195, 37);
-}
-
-/* Add opacity to submods of a disabled mod. */
-.settingsBaseMod:not([enabled]) > .settingsSubModContainer .settingsModContent {
-    opacity: 0.5;
-}
-
-/* Curve the left border for submods. */
-.settingsSubModContainer > .settingsSubMod:first-child {
-    border-top-left-radius: 10px;
-}
-.settingsSubModContainer > .settingsSubMod:last-child {
-    border-bottom-left-radius: 10px;
-}
-.settingsSubModContainer > .settingsSubMod:only-child {
-    border-top-left-radius: 10px;
-    border-bottom-left-radius: 10px;
-}
-
-/* Wrapper container for all submods. */
-.settingsSubModContainer {
-    margin-top: 10px;
 }
 
 /* Button to open the mods folder for drop-in mods. */
@@ -1888,28 +1984,6 @@ input:checked + .toggleSwitchSlider:before {
 #settingsResourcepackRefreshNote {
     font-size: 10px;
     pointer-events: none;
-}
-
-/* Button to remove drop-in mods. */
-.settingsDropinRemoveButton {
-    background: none;
-    border: none;
-    font-size: 10px;
-    text-align: left;
-    padding: 0px;
-    color: #c32625;
-    font-weight: bold;
-    cursor: pointer;
-    outline: none;
-    transition: 0.25s ease;
-}
-.settingsDropinRemoveButton:hover,
-.settingsDropinRemoveButton:focus {
-    text-shadow: 0px 0px 20px #c32625, 0px 0px 20px #c32625, 0px 0px 20px #c32625;
-}
-.settingsDropinRemoveButton:active {
-    color: #9b1f1f;
-    text-shadow: 0px 0px 20px #9b1f1f, 0px 0px 20px #9b1f1f, 0px 0px 20px #9b1f1f;
 }
 
 /* Shaderpack settings description. */

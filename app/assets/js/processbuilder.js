@@ -10,6 +10,7 @@ const path                  = require('path')
 const { ipcRenderer }       = require('electron')
 
 const ConfigManager            = require('./configmanager')
+const ModStore               = require('./modstore')
 const FEATURES              = require('./features')
 
 const logger = LoggerUtil.getLogger('ProcessBuilder')
@@ -312,8 +313,12 @@ class ProcessBuilder {
      * @param {Array.<Object>} mods An array of mods to add to the mod list.
      */
     constructModList(mods) {
+        // Pack mods updated from Modrinth load from their newer jar. Only Fabric takes a list of paths.
+        const overrides = this.usingFabricLoader ? ModStore.overridePaths(this.gameDir, this.server.modules) : new Map()
         const writeBuffer = mods.map(mod => {
-            return this.usingFabricLoader ? mod.getPath() : mod.getExtensionlessMavenIdentifier()
+            return this.usingFabricLoader
+                ? overrides.get(mod.getVersionlessMavenIdentifier()) ?? mod.getPath()
+                : mod.getExtensionlessMavenIdentifier()
         }).join('\n')
 
         if(writeBuffer) {
