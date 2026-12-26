@@ -1242,6 +1242,66 @@ function bindResourcepackButton() {
     })
 }
 
+// Copy settings from another version.
+
+/**
+ * List the other versions that have settings to copy into the selected one.
+ */
+async function prepareCopySettings(){
+    const dist = await DistroAPI.getDistribution()
+    const target = dist.getServerById(ConfigManager.getSelectedServer())
+    const sources = dist.servers.filter(serv => serv !== target && DropinModUtil.hasGameSettings(path.join(ConfigManager.getInstanceDirectory(), serv.rawServer.id)))
+    document.getElementById('settingsCopySelected').textContent = Lang.queryJS(sources.length ? 'settings.copyChoose' : 'settings.copyNone')
+    document.getElementById('settingsCopyOptions').replaceChildren(...sources.map(source => {
+        const option = document.createElement('div')
+        option.textContent = source.rawServer.name
+        option.onclick = () => {
+            closeSettingsSelect()
+            confirmCopySettings(source, target)
+        }
+        return option
+    }))
+}
+
+function confirmCopySettings(source, target){
+    const title = Lang.queryJS('settings.copyTitle')
+    const names = { source: source.rawServer.name, target: target.rawServer.name }
+    // Minecraft writes its options when it closes, over whatever was copied.
+    if(isGameRunning){
+        setOverlayContent(title, Lang.queryJS('settings.copyGameRunning'), Lang.queryJS('settings.ok'))
+        setOverlayHandler(null)
+        toggleOverlay(true)
+        return
+    }
+    setOverlayContent(title, Lang.queryJS('settings.copyConfirm', names), Lang.queryJS('settings.copyButton'), Lang.queryJS('landing.cancel'))
+    setOverlayHandler(async () => {
+        // A second click must not start a second copy.
+        setOverlayHandler(() => {})
+        toggleOverlay(true)
+        setOverlayContent(title, Lang.queryJS('settings.copying'), Lang.queryJS('settings.ok'))
+        let message
+        try {
+            const version = serv => ({
+                dir: path.join(ConfigManager.getInstanceDirectory(), serv.rawServer.id),
+                fabric: serv.modules.some(mdl => mdl.rawModule.type === Type.Fabric)
+            })
+            const shipped = new Set(source.modules.map(mdl => mdl.rawModule.artifact?.path))
+            const count = await DropinModUtil.copyGameSettings({ ...version(source), shipped }, version(target))
+            message = Lang.queryJS('settings.copyDone', { ...names, count })
+        } catch(err) {
+            console.error('Could not copy game settings', err)
+            message = Lang.queryJS('settings.copyFailed', { error: err.message })
+        }
+        // Reload the packs tab, or Done would write its old shader choice over the copied one.
+        await resolveShaderpacksForUI()
+        await resolveResourcepacksForUI()
+        setOverlayContent(title, message, Lang.queryJS('settings.ok'))
+        setOverlayHandler(null)
+    })
+    setDismissHandler(null)
+    toggleOverlay(true, true)
+}
+
 function setLanguageOptions(arr, selected){
     const cont = document.getElementById('settingsLanguageOptions')
     cont.innerHTML = ''
@@ -1907,6 +1967,7 @@ async function prepareSettings(first = false) {
         bindInstantSave()
     } else {
         await prepareModsTab()
+        await prepareCopySettings()
     }
     await initSettingsValues()
     prepareAccountsTab()

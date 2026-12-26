@@ -15,6 +15,7 @@ const SHADER_OPTION = /shaderPack=(.+)/
 const SHADER_TOGGLE = /enableShaders=(.+)/
 const SHADER_DIR = 'shaderpacks'
 const RESOURCEPACK_DIR = 'resourcepacks'
+const GAME_OPTIONS = 'options.txt'
 // Larger than any real pack icon or metadata file.
 const PACK_FILE_LIMIT = 4 * 1024 * 1024
 const SHADER_CONFIG_FORGE = 'oculus.properties'
@@ -332,4 +333,59 @@ exports.readResourcepack = async function(instanceDir, name) {
     const meta = await read('pack.mcmeta')
     await zip?.close().catch(() => {})
     return { icon: icon && `data:image/png;base64,${icon.toString('base64')}`, description: packDescription(meta) }
+}
+
+exports.hasGameSettings = function(instanceDir) {
+    return fs.existsSync(path.join(instanceDir, GAME_OPTIONS))
+}
+
+/**
+ * Copy keybinds, game options, added packs and the chosen shader from one version into another.
+ * The target keeps a backup of its options and every pack it already has. Running it twice changes nothing.
+ * 
+ * @param {{dir: string, fabric: boolean, shipped: Set<string>}} from The source version. shipped holds the
+ * paths it downloads by itself, such as shaderpacks/X.zip, which are not copied.
+ * @param {{dir: string, fabric: boolean}} to The target version.
+ * @returns {Promise<number>} How many packs were added.
+ */
+exports.copyGameSettings = async function(from, to) {
+    // Files are built here and then renamed into place, so the game never sees a half-written one.
+    const staging = path.join(to.dir, '.copying')
+    await fs.remove(staging)
+    await fs.ensureDir(staging)
+
+    let added = 0
+    for(const dir of [RESOURCEPACK_DIR, SHADER_DIR]){
+        const source = path.join(from.dir, dir)
+        if(!await fs.pathExists(source)) continue
+        for(const name of await fs.readdir(source)){
+            const target = path.join(to.dir, dir, name)
+            if(name.startsWith('.') || from.shipped.has(`${dir}/${name}`) || await fs.pathExists(target)) continue
+            const part = path.join(staging, name)
+            await fs.copy(path.join(source, name), part)
+            await fs.move(part, target)
+            // A .txt next to a shader pack holds that pack's settings, it is not a pack.
+            if(!name.endsWith('.txt')) added++
+        }
+    }
+
+    const options = await fs.readFile(path.join(from.dir, GAME_OPTIONS))
+    const target = path.join(to.dir, GAME_OPTIONS)
+    const current = await fs.pathExists(target) ? await fs.readFile(target) : null
+    if(current == null || !current.equals(options)){
+        if(current != null){
+            await fs.writeFile(path.join(to.dir, `options-backup-${new Date().toISOString().replace(/[:.]/g, '-')}.txt`), current)
+        }
+        const part = path.join(staging, GAME_OPTIONS)
+        await fs.writeFile(part, options)
+        await fs.rename(part, target)
+    }
+
+    const shader = exports.getEnabledShaderpack(from.dir, from.fabric)
+    if(shader !== 'OFF' && await fs.pathExists(path.join(to.dir, SHADER_DIR, shader))){
+        exports.setEnabledShaderpack(to.dir, shader, to.fabric)
+    }
+
+    await fs.remove(staging)
+    return added
 }

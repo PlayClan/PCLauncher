@@ -2323,7 +2323,8 @@ input:checked + .toggleSwitchSlider:before {
 }
 
 /* Wrapper container. */
-#settingsShaderpackWrapper {
+#settingsShaderpackWrapper,
+.settingsFieldSelect {
     display: flex;
     flex-shrink: 0;
 }
