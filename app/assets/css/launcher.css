@@ -1829,6 +1829,9 @@ input:checked + .toggleSwitchSlider:before {
 .modStart[hidden] {
     display: none;
 }
+.modStart span {
+    flex-grow: 1;
+}
 .modStart .modBtn {
     flex-shrink: 0;
 }
@@ -3871,8 +3874,9 @@ input:checked + .toggleSwitchSlider:before {
 #settingsTooltip {
     visibility: hidden;
     opacity: 0;
-    width: 75px;
-    height: 20px;
+    width: max-content;
+    min-width: 59px;
+    padding: 0 8px;
     background-color: rgba(0, 0, 0, 0.75);
     text-align: center;
     border-radius: 4px;
@@ -3899,6 +3903,36 @@ input:checked + .toggleSwitchSlider:before {
     visibility: visible;
     opacity: 1;
     transition-delay:0s;
+}
+
+#settingsTooltipUpdates {
+    display: block;
+    white-space: pre;
+}
+#settingsTooltipUpdates:empty {
+    display: none;
+}
+
+/* The same red dot the news button uses. */
+#settingsButtonAlert {
+    width: 6px;
+    height: 6px;
+    position: absolute;
+    border-radius: 50%;
+    background: red;
+    /* Just outside the gear's top right corner, also while hovering makes it grow. */
+    left: calc(50% + 6px);
+    top: calc(50% - 11px);
+}
+#settingsNavMods[data-update]::after {
+    content: '';
+    display: inline-block;
+    width: 6px;
+    height: 6px;
+    margin-left: 6px;
+    vertical-align: middle;
+    border-radius: 50%;
+    background: red;
 }
 
 /* Twitter icon colors. */

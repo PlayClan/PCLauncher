@@ -445,36 +445,95 @@ async function refreshModsTab(){
     if(byId('settingsTabMods').offsetParent) checkForUpdates()
 }
 
+/** Which installed mods have a newer version, and the Fabric Loader one of them waits for. */
+async function findUpdates(ctx, installed){
+    const { items, current } = await identify(installed)
+    const released = items.filter(i => i.current?.version_type === 'release').map(i => i.sha1)
+    const other = items.filter(i => i.current && i.current.version_type !== 'release').map(i => i.sha1)
+    const releases = await modrinth.latestByHash(released, ctx.loader, ctx.gameVersion, ['release'])
+    const latest = await modrinth.latestByHash(other, ctx.loader, ctx.gameVersion)
+    // Only Fabric can load a pack mod from somewhere else.
+    const updates = new Map(ModStore.planUpdates(items, { current, releases, latest })
+        .filter(u => u.item.kind === 'added' || ctx.loader === 'fabric')
+        .map(u => [u.item.key, u.version]))
+    const checked = items.map(item => ({ ...item, cached: modCache.lookup(item.cacheId), update: updates.get(item.key) }))
+    const held = ModStore.heldUpdates(ctx.instanceDir, checked, ctx.environment)
+    // Fabric is only asked when something waits for a newer loader.
+    const latestLoader = [...held.values()].some(h => h.loader)
+        ? await fabricMeta.latest(ctx.gameVersion).catch(err => void loggerMods.warn('Could not ask Fabric.', err))
+        : null
+    return { items: checked.map(item => ({ ...item, held: held.get(item.key) })), latestLoader }
+}
+
+/* The badge on the settings button */
+
+let badge = { updates: 0, loader: null }
+let badgeFor = null
+let badgeCheck = 0
+
+const badgeKey = serv => `${serv.rawServer.id} ${serv.rawServer.version}`
+
+function drawSettingsBadge(){
+    const lines = [
+        badge.updates > 0 && modText('badgeUpdates', { count: badge.updates }),
+        badge.loader && modText('badgeLoader', { version: badge.loader })
+    ].filter(Boolean)
+    byId('settingsButtonAlert').hidden = lines.length === 0
+    byId('settingsTooltipUpdates').textContent = lines.join('\n')
+    byId('settingsNavMods').toggleAttribute('data-update', lines.length > 0)
+    byId('settingsMediaButton').setAttribute('aria-label', [Lang.queryEJS('landing.settings'), ...lines].join('. '))
+}
+
+function showBadge(ctx, items, latestLoader){
+    badge = {
+        updates: items.filter(offered).length,
+        loader: latestLoader && FabricLoader.newer(latestLoader, ctx.environment.fabricloader) ? latestLoader : null
+    }
+    drawSettingsBadge()
+}
+
+/** Asked when the launcher opens and the version changes, so nobody has to open the settings to find out. */
+async function checkForBadge(serv){
+    // Every launch refreshes the distribution and lands here again.
+    const key = serv ? badgeKey(serv) : null
+    if(key === badgeFor) return
+    badgeFor = key
+    const check = ++badgeCheck
+    badge = { updates: 0, loader: null }
+    drawSettingsBadge()
+    if(!serv) return
+    try {
+        const ctx = modContext(serv)
+        ModStore.prune(ctx.instanceDir, serv.modules)
+        const { items, latestLoader } = await findUpdates(ctx, readInventory(ctx))
+        if(check === badgeCheck) showBadge(ctx, items, latestLoader)
+    } catch(err) {
+        // Ask again the next time round.
+        if(check === badgeCheck) badgeFor = null
+        loggerMods.warn('Could not check for mod updates.', err)
+    }
+}
+
 async function checkForUpdates(){
     const { ctx, generation } = modView
     modView.checking = true
     renderInstalled()
     let pictures = []
     try {
-        const { items, current } = await identify(modView.items)
-        const released = items.filter(i => i.current?.version_type === 'release').map(i => i.sha1)
-        const other = items.filter(i => i.current && i.current.version_type !== 'release').map(i => i.sha1)
-        const releases = await modrinth.latestByHash(released, ctx.loader, ctx.gameVersion, ['release'])
-        const latest = await modrinth.latestByHash(other, ctx.loader, ctx.gameVersion)
+        const { items, latestLoader } = await findUpdates(ctx, modView.items)
         const projects = new Map((await modrinth.projects([...new Set(items.map(projectOf).filter(Boolean))])).map(p => [p.id, p]))
         if(generation !== modView.generation) return
-        // Only Fabric can load a pack mod from somewhere else.
-        const updates = new Map(ModStore.planUpdates(items, { current, releases, latest })
-            .filter(u => u.item.kind === 'added' || ctx.loader === 'fabric')
-            .map(u => [u.item.key, u.version]))
         pictures = items.filter(i => i.cacheId && projects.has(projectOf(i))).map(i => {
             const project = projects.get(projectOf(i))
             return { id: i.cacheId, title: project.title, iconUrl: project.icon_url }
         })
-        const checked = items.map(item => ({ ...item, cached: modCache.lookup(item.cacheId), update: updates.get(item.key) }))
-        const held = ModStore.heldUpdates(ctx.instanceDir, checked, ctx.environment)
-        modView.items = checked.map(item => ({ ...item, held: held.get(item.key) }))
+        modView.items = items
         modView.online = true
-        // Fabric is only asked when something waits for a newer loader.
-        modView.latestLoader = [...held.values()].some(h => h.loader)
-            ? await fabricMeta.latest(ctx.gameVersion).catch(err => void loggerMods.warn('Could not ask Fabric.', err))
-            : null
-        if(generation !== modView.generation) return
+        modView.latestLoader = latestLoader
+        // What the tab found is newer than anything still being asked for the badge.
+        badgeCheck++
+        badgeFor = badgeKey(ctx.serv)
+        showBadge(ctx, items, latestLoader)
     } catch(err) {
         if(generation !== modView.generation) return
         loggerMods.warn('Update check failed.', err)
@@ -707,13 +766,19 @@ function drawLoaderNote(){
     note.querySelector('span').textContent = offer
         ? modText('loaderOld', { current, latest: latestLoader })
         : modText('loaderNewer', { current, pack: ctx.packLoader })
-    const button = note.querySelector('button')
-    button.textContent = modText(offer ? 'loaderUpdate' : 'loaderRevert')
-    button.disabled = modBusy
-    button.onclick = () => {
-        button.disabled = true
-        runModTask(offer ? () => updateLoader(ctx, latestLoader) : () => FabricLoader.revert(ctx.instanceDir))
+    // Both at once when a newer one is offered over an installed one: a mod may refuse the newest.
+    const set = (id, shown, label, task) => {
+        const button = byId(id)
+        button.hidden = !shown
+        button.textContent = modText(label)
+        button.disabled = modBusy
+        button.onclick = () => {
+            button.disabled = true
+            runModTask(task)
+        }
     }
+    set('modLoaderUpdate', offer, 'loaderUpdate', () => updateLoader(ctx, latestLoader))
+    set('modLoaderRevert', using, 'loaderRevert', () => FabricLoader.revert(ctx.instanceDir))
 }
 
 async function updateLoader(ctx, version){
@@ -1153,7 +1218,7 @@ byId('modRevertAll').onclick = () => {
     runModTask(ctx => ModStore.revert(ctx.instanceDir, keys))
 }
 
-// Ask Modrinth when the tab comes on screen, not when the launcher starts.
+// Ask Modrinth again each time the tab comes on screen.
 new IntersectionObserver(([entry]) => {
     if(entry.isIntersecting && modView.ctx) refreshModsTab()
 }).observe(byId('settingsTabMods'))

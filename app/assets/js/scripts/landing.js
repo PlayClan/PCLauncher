@@ -419,6 +419,7 @@ function updateSelectedServer(serv){
     }
     ConfigManager.setSelectedServer(serv != null ? serv.rawServer.id : null)
     ConfigManager.save()
+    checkForBadge(serv)
     server_selection_button.innerHTML = '\u2022 ' + (serv != null ? serv.rawServer.name + (serv.rawServer.mainServer ? "" : " <span class='warning'>(!)</span>") : Lang.queryJS('landing.noServer'))
     if(getCurrentView() === VIEWS.settings){
         animateSettingsTabRefresh()

@@ -104,6 +104,7 @@ exports.updateDOM = function(root = document) {
     // Special cases
     $('#shopButtonText').text(exports.queryJS('shop.open')).fadeIn(500)
     refreshServerStatus()
+    window.drawSettingsBadge?.()
 
     const settingsTabUpdate            = document.getElementById('settingsTabUpdate')
     const settingsUpdateTitle          = document.getElementById('settingsUpdateTitle')
