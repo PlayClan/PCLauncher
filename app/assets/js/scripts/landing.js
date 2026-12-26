@@ -365,7 +365,7 @@ const refreshPlayClanStatus = async function(){
         status = 'red'
         tooltipEssentialHTML += `<div class="mojangStatusContainer">
             <span class="mojangStatusIcon" style="color: ${MojangRestAPI.statusToHex("red")};">&#8226;</span>
-            <span class="mojangStatusName">PlayClan API</span>
+            <span class="mojangStatusName">API</span>
             <span class="mojangStatusPlayers">Offline</span>
         </div>`
         tooltipEssentialHTML += `<div class="mojangStatusContainer" style="justify-content: center;">
@@ -535,12 +535,12 @@ async function asyncSystemScan(effectiveJavaOptions, launchAfter = true){
             Lang.queryJS('landing.javaNotFoundButton'),
             Lang.queryJS('landing.javaNotFoundButtonAlt')
         )
-        setOverlayHandler(() => {
+        setOverlayHandler(async () => {
             setLaunchDetails(Lang.queryJS('landing.downloadJava'))
             toggleOverlay(false)
             
             try {
-                downloadJava(effectiveJavaOptions, launchAfter)
+                await downloadJava(effectiveJavaOptions, launchAfter)
             } catch(err) {
                 loggerLanding.error('Unhandled error in Java Download', err)
                 showLaunchFailure(Lang.queryJS('landing.errorJavaTitle'), Lang.queryJS('landing.errorConsole'))
@@ -611,7 +611,7 @@ async function downloadJava(effectiveJavaOptions, launchAfter = true) {
     if(received != asset.size) {
         loggerLanding.warn(`Java Download: Expected ${asset.size} bytes but received ${received}`)
         if(!await validateLocalFile(asset.path, asset.algo, asset.hash)) {
-            log.error(`Hashes do not match, ${asset.id} may be corrupted.`)
+            loggerLanding.error(`Hashes do not match, ${asset.id} may be corrupted.`)
             // Don't know how this could happen, but report it.
             throw new Error('Downloaded JDK has bad hash, file may be corrupted.')
         }

@@ -197,7 +197,8 @@ exports.getEnabledShaderpack = function(instanceDir, usingFabricLoader){
         const buf = fs.readFileSync(optionsShaders, {encoding: 'utf-8'})
         const match = SHADER_OPTION.exec(buf)
         const enabled = SHADER_TOGGLE.exec(buf)
-        if (enabled[1] == "false") {
+        // Iris and Oculus treat a missing enableShaders line as true.
+        if (enabled?.[1] == "false") {
             return 'OFF'
         } else {
             if(match != null){
@@ -229,8 +230,9 @@ exports.setEnabledShaderpack = function(instanceDir, pack, usingFabricLoader){
     let buf
     if(fs.existsSync(optionsShaders)){
         buf = fs.readFileSync(optionsShaders, {encoding: 'utf-8'})
-        buf = buf.replace(SHADER_OPTION, `shaderPack=${pack}`)
-        buf = buf.replace(SHADER_TOGGLE, `enableShaders=${pack == 'OFF' ? 'false' : 'true'}`)
+        const set = (regex, line) => buf = regex.test(buf) ? buf.replace(regex, line) : `${buf}\n${line}`
+        set(SHADER_OPTION, `shaderPack=${pack}`)
+        set(SHADER_TOGGLE, `enableShaders=${pack == 'OFF' ? 'false' : 'true'}`)
     } else {
         buf = `shaderPack=${pack}\nenableShaders=${pack == 'OFF' ? 'false' : 'true'}`
     }
