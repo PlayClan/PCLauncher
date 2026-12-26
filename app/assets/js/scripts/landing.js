@@ -84,6 +84,7 @@ function toggleLaunchArea(loading){
         user_text.disabled = true
         avatarOverlay.disabled = true
         settingsMediaButton.disabled = true
+        landingTabShortcuts.forEach(button => button.disabled = true)
         shopButton.disabled = true
         image_seal.disabled = true
     } else {
@@ -92,6 +93,7 @@ function toggleLaunchArea(loading){
         user_text.disabled = false
         avatarOverlay.disabled = false
         settingsMediaButton.disabled = false
+        landingTabShortcuts.forEach(button => button.disabled = false)
         shopButton.disabled = false
         image_seal.disabled = false
     }
@@ -256,6 +258,15 @@ document.getElementById('settingsMediaButton').onclick = async e => {
         switchView(getCurrentView(), VIEWS.settings)
     }
 }
+
+// Bind the shortcuts that open a settings tab
+const landingTabShortcuts = document.querySelectorAll('.landingShortcut[data-tab]')
+landingTabShortcuts.forEach(button => button.onclick = async () => {
+    await prepareSettings()
+    switchView(getCurrentView(), VIEWS.settings, 500, 500, () => {
+        settingsNavItemListener(document.getElementById(button.dataset.tab), false)
+    })
+})
 
 // Bind launch cancel button
 if(launch_cancel_button){

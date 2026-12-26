@@ -1,5 +1,6 @@
 const fs        = require('fs-extra')
 const path      = require('path')
+const StreamZip = require('node-stream-zip')
 const { ipcRenderer, shell, webUtils } = require('electron')
 const { SHELL_OPCODE } = require('./ipcconstants')
 
@@ -14,6 +15,8 @@ const SHADER_OPTION = /shaderPack=(.+)/
 const SHADER_TOGGLE = /enableShaders=(.+)/
 const SHADER_DIR = 'shaderpacks'
 const RESOURCEPACK_DIR = 'resourcepacks'
+// Larger than any real pack icon or metadata file.
+const PACK_FILE_LIMIT = 4 * 1024 * 1024
 const SHADER_CONFIG_FORGE = 'oculus.properties'
 const SHADER_CONFIG_FABRIC = 'iris.properties'
 
@@ -287,4 +290,46 @@ exports.scanForResourcepacks = function(instanceDir) {
     const dir = path.join(instanceDir, RESOURCEPACK_DIR)
     if(!fs.existsSync(dir)) return []
     return fs.readdirSync(dir).filter(name => ZIP_REGEX.test(name) || fs.existsSync(path.join(dir, name, 'pack.mcmeta')))
+}
+
+function packDescription(meta) {
+    const text = c => typeof c === 'string' ? c : Array.isArray(c) ? c.map(text).join('') : c == null ? '' : (c.text ?? '') + text(c.extra)
+    try {
+        const { description } = JSON.parse(meta.toString('utf8').replace(/^\uFEFF/, '')).pack
+        // The section sign starts a Minecraft colour code.
+        return text(description).replace(/\u00a7./g, '').trim()
+    } catch(err) {
+        return ''
+    }
+}
+
+/**
+ * Read a resource pack's icon and description without loading the whole pack.
+ * 
+ * @param {string} instanceDir The path to the server instance directory.
+ * @param {string} name A file name from scanForResourcepacks.
+ * @returns {Promise<{icon: ?string, description: string}>} The icon as a data URL.
+ * A pack that cannot be read has neither.
+ */
+exports.readResourcepack = async function(instanceDir, name) {
+    const file = path.join(instanceDir, RESOURCEPACK_DIR, name)
+    let zip = null
+    const read = async entryName => {
+        try {
+            if(zip == null) {
+                const loose = path.join(file, entryName)
+                return (await fs.stat(loose)).size <= PACK_FILE_LIMIT ? await fs.readFile(loose) : null
+            }
+            const entry = await zip.entry(entryName)
+            return entry && entry.size <= PACK_FILE_LIMIT ? await zip.entryData(entry) : null
+        } catch(err) {
+            return null
+        }
+    }
+    // Names are not validated because nothing is extracted to disk.
+    if(!(await fs.stat(file)).isDirectory()) zip = new StreamZip.async({ file, skipEntryNameValidation: true })
+    const icon = await read('pack.png')
+    const meta = await read('pack.mcmeta')
+    await zip?.close().catch(() => {})
+    return { icon: icon && `data:image/png;base64,${icon.toString('base64')}`, description: packDescription(meta) }
 }

@@ -48,6 +48,7 @@ header = "Beállítások"
 account = "Fiók"
 minecraft = "Minecraft"
 mods = "Modok"
+packs = "Csomagok"
 java = "Java"
 launcher = "Launcher"
 about = "Az alkalmazásról"
@@ -89,6 +90,10 @@ shadersSelect = "Shadercsomag választása"
 resourcepacks = "Textúracsomagok"
 resourcepacksDesc = "Itt adhatja hozzá saját textúracsomagjait, majd a játék Beállítások menüjében kapcsolhatja be őket. A .zip fájlokat a gombra is húzhatja."
 addResourcepacks = "+ Textúracsomagok hozzáadása"
+
+[ejs.settings.packs]
+header = "Shaderek és textúrák"
+desc = "Válasszon shadert, és adjon hozzá textúracsomagokat."
 
 [ejs.settings.java]
 header = "Java beállítások"
@@ -367,6 +372,7 @@ successTitle = "Sikeres bejelentkezés"
 successDesc = "Most már bezárhatod ezt az ablakot."
 
 [js.settings]
+resourcepacksEmpty = "Még nincs textúracsomag."
 noProfileTitle = "Nem található Minecraft profil"
 noProfileDesc = "Ezen a Microsoft fiókon nincs meg a Minecraft: Java Edition, vagy még nincs játékosneved. Jelentkezz be egyszer a minecraft.net oldalon vagy a hivatalos launcherben, majd próbáld újra."
 noXboxAccountTitle = "Nincs Xbox profil"

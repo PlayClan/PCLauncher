@@ -1109,15 +1109,15 @@ function saveDropinModConfiguration(){
     }
 }
 
-// Refresh the drop-in mods when F5 is pressed.
-// Only active on the mods tab.
+// F5 rereads the files of the mods tab or the packs tab, whichever is open.
 document.addEventListener('keydown', async (e) => {
-    if(getCurrentView() === VIEWS.settings && selectedSettingsTab === 'settingsTabMods'){
-        if(e.key === 'F5'){
+    if(getCurrentView() === VIEWS.settings && e.key === 'F5'){
+        if(selectedSettingsTab === 'settingsTabMods'){
             await reloadDropinMods()
+        } else if(selectedSettingsTab === 'settingsTabPacks'){
             saveShaderpackSettings()
             await resolveShaderpacksForUI()
-            resolveResourcepacksForUI()
+            await resolveResourcepacksForUI()
         }
     }
     if(getCurrentView() === VIEWS.settings){
@@ -1199,19 +1199,46 @@ function bindShaderpackButton() {
 
 // Resource packs. The game chooses which are active, so the launcher only adds and lists them.
 
-function resolveResourcepacksForUI(){
-    const rows = DropinModUtil.scanForResourcepacks(CACHE_SETTINGS_INSTANCE_DIR).map(name => {
-        const row = document.createElement('div')
-        row.textContent = name
-        return row
-    })
+let resourcepackScan = 0
+
+// Pack makers colour file names with Minecraft's section sign codes.
+const resourcepackTitle = fileName => fileName.replace(/\.zip$/, '').replace(/\u00a7./g, '').trim()
+
+async function resolveResourcepacksForUI(){
+    const scan = ++resourcepackScan
+    const dir = CACHE_SETTINGS_INSTANCE_DIR
+    const rows = []
+    const names = DropinModUtil.scanForResourcepacks(dir).sort((a, b) => resourcepackTitle(a).localeCompare(resourcepackTitle(b)))
+    for(const name of names){
+        rows.push(resourcepackRow(name, await DropinModUtil.readResourcepack(dir, name)))
+    }
+    // A newer scan may have started while this one was reading. Only the newest one draws.
+    if(scan !== resourcepackScan) return
+    if(rows.length === 0){
+        rows.push(Object.assign(document.createElement('p'), { className: 'settingsResourcepackEmpty', textContent: Lang.queryJS('settings.resourcepacksEmpty') }))
+    }
     document.getElementById('settingsResourcepackContent').replaceChildren(...rows)
+}
+
+function resourcepackRow(fileName, { icon, description }){
+    const make = (tag, className, textContent = '') => Object.assign(document.createElement(tag), { className, textContent })
+    const title = resourcepackTitle(fileName)
+    const image = make(icon ? 'img' : 'div', 'settingsResourcepackIcon', icon ? '' : title.charAt(0).toUpperCase())
+    if(icon){
+        image.src = icon
+        image.alt = ''
+    }
+    const details = make('div', 'settingsResourcepackDetails')
+    details.append(make('span', 'settingsResourcepackName', title), make('span', 'settingsResourcepackDescription', description))
+    const row = make('div', 'settingsResourcepack')
+    row.append(image, details)
+    return row
 }
 
 function bindResourcepackButton() {
     bindFolderDropButton(document.getElementById('settingsResourcepackButton'), () => path.join(CACHE_SETTINGS_INSTANCE_DIR, 'resourcepacks'), files => {
         DropinModUtil.addResourcepacks(files, CACHE_SETTINGS_INSTANCE_DIR)
-        resolveResourcepacksForUI()
+        return resolveResourcepacksForUI()
     })
 }
 
@@ -1386,7 +1413,7 @@ async function prepareModsTab(first){
     await resolveModsForUI()
     await resolveDropinModsForUI()
     await resolveShaderpacksForUI()
-    resolveResourcepacksForUI()
+    await resolveResourcepacksForUI()
     bindDropinModsRemoveButton()
     bindDropinModFileSystemButton()
     bindShaderpackButton()
@@ -1891,8 +1918,10 @@ async function prepareSettings(first = false) {
 //prepareSettings(true)
 
 // Open the selected version's game folder, or a folder inside it.
-Array.from(document.getElementsByClassName('settingsFolderButton')).forEach(button => {
-    button.onclick = () => {
+// Delegated, because the main screen has these buttons too and loads after this script.
+document.addEventListener('click', e => {
+    const button = e.target.closest('[data-folder]')
+    if(button && ConfigManager.getSelectedServer()){
         const folder = path.join(ConfigManager.getInstanceDirectory(), ConfigManager.getSelectedServer(), button.dataset.folder)
         DropinModUtil.validateDir(folder)
         shell.openPath(folder)

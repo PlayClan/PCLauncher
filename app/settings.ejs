@@ -8,7 +8,8 @@
                 <div id="settingsNavItemsContent">
                     <button class="settingsNavItem" rSc="settingsTabAccount" id="settingsNavAccount" selected><span data-lang='settings.navbar.account'></span></button>
                     <button class="settingsNavItem" rSc="settingsTabMinecraft"><span data-lang='settings.navbar.minecraft'></span></button>
-                    <button class="settingsNavItem" rSc="settingsTabMods"><span data-lang='settings.navbar.mods'></span></button>
+                    <button class="settingsNavItem" id="settingsNavMods" rSc="settingsTabMods"><span data-lang='settings.navbar.mods'></span></button>
+                    <button class="settingsNavItem" id="settingsNavPacks" rSc="settingsTabPacks"><span data-lang='settings.navbar.packs'></span></button>
                     <button class="settingsNavItem" rSc="settingsTabJava"><span data-lang='settings.navbar.java'></span></button>
                     <button class="settingsNavItem" rSc="settingsTabLauncher"><span data-lang='settings.navbar.launcher'></span></button>
                     <div class="settingsNavSpacer"></div>
@@ -185,6 +186,24 @@
                         
                     </div>
                 </div>
+            </div>
+        </div>
+        <div id="settingsTabPacks" class="settingsTab" style="display: none;">
+            <div class="settingsTabHeader">
+                <span class="settingsTabHeaderText"><span data-lang='settings.packs.header'></span></span>
+                <span class="settingsTabHeaderDesc"><span data-lang='settings.packs.desc'></span></span>
+            </div>
+            <div class="settingsSelServContainer">
+                <div class="settingsSelServContent">
+
+                </div>
+                <div class="settingsSwitchServerContainer">
+                    <div class="settingsSwitchServerContent">
+                        <button class="settingsSwitchServerButton"><span data-lang='settings.mods.change'></span></button>
+                    </div>
+                </div>
+            </div>
+            <div id="settingsPacksContainer">
                 <div id="settingsShadersContainer">
                     <div class="settingsModsHeader"><span data-lang='settings.mods.shaders'></span></div>
                     <div id="settingsShaderpackDesc"><span data-lang='settings.mods.shadersDesc'></span></div>

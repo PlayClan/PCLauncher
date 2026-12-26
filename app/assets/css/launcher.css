@@ -2088,7 +2088,8 @@ input:checked + .toggleSwitchSlider:before {
 * * */
 
 /* Main content container for the mod elements. */
-#settingsModsContainer {
+#settingsModsContainer,
+#settingsPacksContainer {
     width: 75%;
 }
 
@@ -2110,8 +2111,7 @@ input:checked + .toggleSwitchSlider:before {
 /* Main content containers for mod elements. */
 #settingsReqModsContent,
 #settingsOptModsContent,
-#settingsDropinModsContent,
-#settingsResourcepackContent {
+#settingsDropinModsContent {
     font-size: 12px;
     background: rgba(0, 0, 0, 0.25);
     border-radius: 3px;
@@ -2261,10 +2261,65 @@ input:checked + .toggleSwitchSlider:before {
     width: 89%;
 }
 
+/* The add button is also where files are dropped. */
+#settingsResourcepackButton {
+    border-style: dashed;
+    text-align: center;
+    height: 60px;
+}
+
 /* Installed resource packs. */
-#settingsResourcepackContent > div {
-    padding: 8px 50px;
+.settingsResourcepack {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding: 10px 14px;
+    margin-bottom: 6px;
+    background: rgba(0, 0, 0, 0.25);
+    border-radius: 3px;
+}
+
+.settingsResourcepackIcon {
+    width: 56px;
+    height: 56px;
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 3px;
+    background: rgba(255, 255, 255, 0.08);
+    font-size: 22px;
+    font-weight: bold;
+    image-rendering: pixelated;
+}
+
+.settingsResourcepackDetails {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
     overflow-wrap: anywhere;
+}
+
+.settingsResourcepackName {
+    font-size: 13px;
+    font-weight: bold;
+}
+
+.settingsResourcepackDescription {
+    font-size: 11px;
+    color: lightgrey;
+    white-space: pre-line;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow: hidden;
+}
+
+.settingsResourcepackEmpty {
+    font-size: 12px;
+    color: lightgrey;
+    text-align: center;
 }
 
 /* Wrapper container. */
@@ -4092,6 +4147,47 @@ input:checked + .toggleSwitchSlider:before {
 /* Maintains maximum width on the status bar. */
 #server_status_wrapper {
     display: inline-flex;
+}
+
+/* Shortcuts in the bottom left corner, shown while the server status is off. */
+#landingShortcuts {
+    display: none;
+}
+[data-off~="serverStatus"] #landingShortcuts {
+    display: flex;
+}
+/* The row is wider than its column at the smallest window: start near the edge and stay above the middle column. */
+[data-off~="serverStatus"] #landingContainer > #lower > #left {
+    justify-content: flex-start;
+}
+[data-off~="serverStatus"] #landingContainer > #lower > #left #content {
+    left: 3vw;
+    z-index: 1;
+}
+.landingShortcut {
+    background: none;
+    border: none;
+    height: 25px;
+    padding: 0px 6px;
+    letter-spacing: 0.5px;
+    color: inherit;
+    white-space: nowrap;
+    text-transform: uppercase;
+    cursor: pointer;
+    outline: none;
+    transition: 0.25s ease;
+}
+.landingShortcut + .landingShortcut {
+    border-left: 2px solid rgba(107, 105, 105, 0.7);
+}
+.landingShortcut:hover,
+.landingShortcut:focus-visible {
+    text-shadow: 0px 0px 20px #fff, 0px 0px 20px #fff;
+}
+.landingShortcut:disabled {
+    opacity: 0.4;
+    cursor: default;
+    text-shadow: none;
 }
 
 /* Span which displays the player count of the selected server. */

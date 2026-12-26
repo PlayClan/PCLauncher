@@ -48,6 +48,7 @@ header = "Settings"
 account = "Account"
 minecraft = "Minecraft"
 mods = "Mods"
+packs = "Packs"
 java = "Java"
 launcher = "Launcher"
 about = "About"
@@ -89,6 +90,10 @@ shadersSelect = "Select shaderpack"
 resourcepacks = "Resource packs"
 resourcepacksDesc = "Add your own packs here, then turn them on in the game under Options, Resource Packs. You can drop .zip files on the button."
 addResourcepacks = "+ Add resource packs"
+
+[ejs.settings.packs]
+header = "Shaders and resource packs"
+desc = "Pick a shader and add resource packs."
 
 [ejs.settings.java]
 header = "Java settings"
@@ -368,6 +373,7 @@ successTitle = "Login successful"
 successDesc = "You can now close this window."
 
 [js.settings]
+resourcepacksEmpty = "No resource packs yet."
 noProfileTitle = "No Minecraft profile found"
 noProfileDesc = "This Microsoft account does not own Minecraft: Java Edition, or has no player name yet. Sign in once at minecraft.net or with the official launcher, then try again."
 noXboxAccountTitle = "No Xbox profile"

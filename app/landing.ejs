@@ -123,6 +123,13 @@
         <div id="left" style="transition: top var(--slide) ease 0s; left: 0px;">
             <div class="bot_wrapper">
                 <div id="content">
+                    <!-- Fills this corner while the server status is switched off. -->
+                    <div id="landingShortcuts">
+                        <button class="landingShortcut bot_label" data-folder=""><span data-lang='settings.minecraft.openGameFolder'></span></button>
+                        <button class="landingShortcut bot_label" data-folder="screenshots"><span data-lang='settings.minecraft.openScreenshots'></span></button>
+                        <button class="landingShortcut bot_label" data-tab="settingsNavMods"><span data-lang='settings.navbar.mods'></span></button>
+                        <button class="landingShortcut bot_label" data-tab="settingsNavPacks"><span data-lang='settings.navbar.packs'></span></button>
+                    </div>
                     <div id="server_status_wrapper">
                         <span class="bot_label" id="landingPlayerLabel"><span data-lang='landing.server'></span></span>
                         <span id="player_count"><span data-lang='landing.offline'></span></span>
