@@ -16,6 +16,10 @@ const SHADER_TOGGLE = /enableShaders=(.+)/
 const SHADER_DIR = 'shaderpacks'
 const RESOURCEPACK_DIR = 'resourcepacks'
 const GAME_OPTIONS = 'options.txt'
+const SAVES_DIR = 'saves'
+const BACKUP_DIR = 'backups'
+// Only folders named like this are ours to delete, Minecraft and the player also use the backups folder.
+const UNFINISHED_BACKUP = /^\d{4}-\d\d-\d\d_\d\d-\d\d-\d\d\.partial$/
 // Larger than any real pack icon or metadata file.
 const PACK_FILE_LIMIT = 4 * 1024 * 1024
 const SHADER_CONFIG_FORGE = 'oculus.properties'
@@ -388,4 +392,49 @@ exports.copyGameSettings = async function(from, to) {
 
     await fs.remove(staging)
     return added
+}
+
+/**
+ * @param {string} instanceDir The version's game folder.
+ * @returns {Promise<number>} How many worlds it has.
+ */
+exports.countWorlds = async function(instanceDir) {
+    const saves = path.join(instanceDir, SAVES_DIR)
+    if(!await fs.pathExists(saves)) return 0
+    const worlds = await Promise.all((await fs.readdir(saves)).map(name => fs.pathExists(path.join(saves, name, 'level.dat'))))
+    return worlds.filter(Boolean).length
+}
+
+/**
+ * Copy the saves folder into a folder in backups named after the local time. It only gets
+ * that name once the copy is complete.
+ *
+ * @param {string} instanceDir The version's game folder.
+ * @returns {Promise<string>} The folder holding the backup.
+ */
+exports.backupWorlds = async function(instanceDir) {
+    const backups = path.join(instanceDir, BACKUP_DIR)
+    await fs.ensureDir(backups)
+    // Left behind when the launcher was closed in the middle of a copy.
+    for(const name of await fs.readdir(backups)){
+        if(UNFINISHED_BACKUP.test(name)) await fs.remove(path.join(backups, name))
+    }
+    // Such as 2026-12-26_11-15-30.
+    const target = path.join(backups, new Date().toLocaleString('sv-SE').replace(' ', '_').replace(/:/g, '-'))
+    const partial = `${target}.partial`
+    try {
+        // A linked saves folder or world is followed, so the backup holds the files themselves.
+        // FICLONE shares disk space where the file system can, such as APFS, and copies elsewhere.
+        await fs.promises.cp(await fs.realpath(path.join(instanceDir, SAVES_DIR)), partial, {
+            recursive: true,
+            dereference: true,
+            preserveTimestamps: true,
+            mode: fs.constants.COPYFILE_FICLONE
+        })
+        await fs.rename(partial, target)
+    } catch(err) {
+        await fs.remove(partial)
+        throw err
+    }
+    return target
 }

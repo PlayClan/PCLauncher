@@ -1302,6 +1302,42 @@ function confirmCopySettings(source, target){
     toggleOverlay(true, true)
 }
 
+// World backup.
+
+document.getElementById('settingsBackupButton').onclick = async () => {
+    const title = Lang.queryJS('settings.backupTitle')
+    const show = message => {
+        setOverlayContent(title, message, Lang.queryJS('settings.ok'))
+        setOverlayHandler(null)
+        toggleOverlay(true)
+    }
+    // An open world would be copied half-written.
+    if(isGameRunning) return show(Lang.queryJS('settings.backupGameRunning'))
+
+    const instanceDir = path.join(ConfigManager.getInstanceDirectory(), ConfigManager.getSelectedServer())
+    try {
+        const count = await DropinModUtil.countWorlds(instanceDir)
+        if(count === 0) return show(Lang.queryJS('settings.backupNone'))
+
+        show(Lang.queryJS('settings.backupWorking'))
+        // Nothing to confirm until the copy is done.
+        setOverlayHandler(() => {})
+        const folder = await DropinModUtil.backupWorlds(instanceDir)
+
+        setOverlayContent(title, Lang.queryJS('settings.backupDone', { count }), Lang.queryJS('settings.backupOpen'), Lang.queryJS('settings.ok'))
+        setOverlayHandler(() => {
+            shell.openPath(folder)
+            toggleOverlay(false)
+        })
+        setDismissHandler(null)
+        toggleOverlay(true, true)
+    } catch(err) {
+        console.error('Could not back up the worlds', err)
+        // Keep the reason, such as ENOSPC: no space left on device, and drop the long file paths.
+        show(Lang.queryJS('settings.backupFailed', { error: err.message.split(',')[0] }))
+    }
+}
+
 function setLanguageOptions(arr, selected){
     const cont = document.getElementById('settingsLanguageOptions')
     cont.innerHTML = ''
