@@ -431,6 +431,52 @@ function holds(dir){
     assert.deepStrictEqual(store.load(dir).overrides, {})
 }
 
+// A loader from Fabric replaces the pack's only when all of it arrived as published.
+async function fabric(dir){
+    const loader = require('../app/assets/js/fabricloader')
+    const instanceDir = path.join(dir, 'instance'), libraryDir = path.join(dir, 'libraries')
+    const sha1 = data => require('crypto').createHash('sha1').update(data).digest('hex')
+    const jars = { 'net/fabricmc/fabric-loader/0.20.1/fabric-loader-0.20.1.jar': 'loader', 'org/ow2/asm/asm/9.10.1/asm-9.10.1.jar': 'asm' }
+    const maven = 'https://maven.fabricmc.net/'
+    const profile = {
+        id: 'fabric-loader-0.20.1-26.2', mainClass: 'net.fabricmc.loader.impl.launch.knot.KnotClient',
+        arguments: { game: [], jvm: ['-XX:+UnlockDiagnosticVMOptions', '-XX:-UseBASE64Intrinsics', '-DFabricMcEmu= net.minecraft.client.main.Main '] },
+        libraries: [{ name: 'org.ow2.asm:asm:9.10.1', url: maven, sha1: sha1('asm') }, { name: 'net.fabricmc:fabric-loader:0.20.1', url: maven }]
+    }
+    const served = (change = {}, damaged = false) => loader.createClient({ userAgent: 'test', request: async url => {
+        const file = url.href.slice(maven.length)
+        let body = null
+        if(url.host === 'meta.fabricmc.net'){
+            body = url.pathname.endsWith('/json') ? JSON.stringify({ ...profile, ...change })
+                : JSON.stringify([{ loader: { version: '0.21.0-beta', stable: false } }, { loader: { version: '0.20.1', stable: true } }])
+        } else if(file.endsWith('.sha1')) body = sha1(jars[file.slice(0, -5)])
+        else if(jars[file]) body = damaged ? 'other bytes' : jars[file]
+        return Object.assign(require('stream').Readable.from([Buffer.from(body ?? '')]), { statusCode: body === null ? 404 : 200 })
+    } })
+    const install = client => client.install({ instanceDir, libraryDir, gameVersion: '26.2', version: '0.20.1' })
+    const active = (game = '26.2', pack = '0.19.3') => loader.active(instanceDir, libraryDir, game, pack)
+
+    assert.strictEqual(await served().latest('26.2'), '0.20.1', 'stable only')
+    await assert.rejects(install(served({}, true)), /damaged/)
+    await assert.rejects(install(served({ arguments: { jvm: ['-XX:OnError=open .'] } })), /not expected/)
+    await assert.rejects(install(served({ arguments: { jvm: ['-javaagent:x.jar'] } })), /not expected/)
+    await assert.rejects(install(served({ libraries: [{ name: 'a:..:1', url: maven }, profile.libraries[1]] })), /not expected/)
+    await assert.rejects(install(served({ libraries: [{ ...profile.libraries[1], url: 'https://example.com/' }] })), /not expected/)
+    assert.strictEqual(active(), null, 'a failed install changes nothing')
+
+    await install(served())
+    assert.strictEqual(active().version, '0.20.1')
+    assert.strictEqual(active().manifest.mainClass, profile.mainClass)
+    assert.deepStrictEqual(Object.keys(loader.classpath(active(), libraryDir)), ['org.ow2.asm:asm', 'net.fabricmc:fabric-loader'])
+    assert.strictEqual(active('26.2', '0.20.1'), null, 'the pack caught up')
+    assert.strictEqual(active('1.21.7'), null)
+    fs.removeSync(path.join(libraryDir, 'org'))
+    assert.strictEqual(active(), null, 'a missing library')
+    await install(served())
+    await loader.revert(instanceDir)
+    assert.strictEqual(active(), null)
+}
+
 // The newest of several mods do not load together. Each should still get as far as it can.
 async function fallback(){
     const day = n => `2026-0${n}-01`
@@ -491,6 +537,7 @@ async function main(){
         await pins()
         await fallback()
         holds(path.join(dir, 'holds'))
+        await fabric(path.join(dir, 'fabric'))
         await downloads(dir)
         ranges()
         fixes()

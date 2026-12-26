@@ -221,4 +221,4 @@ function preferredVersion(versions){
     return newest[0]
 }
 
-module.exports = { createClient, ModrinthError, primaryFile, preferredVersion, safeFileName, projectOfUrl }
+module.exports = { createClient, ModrinthError, primaryFile, preferredVersion, safeFileName, projectOfUrl, httpsRequest }

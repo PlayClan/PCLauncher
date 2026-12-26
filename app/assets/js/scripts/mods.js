@@ -9,12 +9,13 @@ const Modrinth   = require('./assets/js/modrinth')
 const ModStore   = require('./assets/js/modstore')
 const ModCompat  = require('./assets/js/modcompat')
 const ModCache   = require('./assets/js/modcache')
+const FabricLoader = require('./assets/js/fabricloader')
 const nodeCrypto = require('crypto')
 
 const loggerMods = LoggerUtil.getLogger('Mods')
-const modrinth = Modrinth.createClient({
-    userAgent: `PlayClan/PCLauncher/${remote.app.getVersion()} (github.com/PlayClan/PCLauncher)`
-})
+const userAgent = `PlayClan/PCLauncher/${remote.app.getVersion()} (github.com/PlayClan/PCLauncher)`
+const modrinth = Modrinth.createClient({ userAgent })
+const fabricMeta = FabricLoader.createClient({ userAgent })
 
 const modCache = ModCache.createCache(path.join(ConfigManager.getLauncherDirectory(), 'modrinth-cache'))
 
@@ -55,13 +56,18 @@ function modContext(serv){
     const fabric = serv.modules.find(m => m.rawModule.type === Type.Fabric)
     const instanceDir = path.join(ConfigManager.getInstanceDirectory(), serv.rawServer.id)
     const gameVersion = serv.rawServer.minecraftVersion
+    const libraryDir = path.join(ConfigManager.getCommonDirectory(), 'libraries')
+    const packLoader = fabric?.mavenComponents.version
+    const newerLoader = fabric && FabricLoader.active(instanceDir, libraryDir, gameVersion, packLoader)
     return {
         serv,
         instanceDir,
         gameVersion,
         modsDir: path.join(instanceDir, 'mods'),
         loader: fabric ? 'fabric' : 'forge',
-        environment: { minecraft: gameVersion, ...(fabric && { fabricloader: fabric.mavenComponents.version }) }
+        libraryDir,
+        packLoader,
+        environment: { minecraft: gameVersion, ...(fabric && { fabricloader: newerLoader?.version ?? packLoader }) }
     }
 }
 
@@ -410,7 +416,7 @@ async function refreshModsTab(){
         const old = known.get(item.path)
         return { ...item, current: old?.current, update: old?.update, held: old?.held, cached: modCache.lookup(item.cacheId) }
     })
-    modView = { ctx, items, online: changed ? null : modView.online, error: modView.error, generation }
+    modView = { ctx, items, online: changed ? null : modView.online, error: modView.error, latestLoader: changed ? null : modView.latestLoader, generation }
     renderInstalled()
     if(changed) modBrowser.reset()
     bindFolderDropButton(byId('settingsDropinFileSystemButton'), () => ctx.modsDir, async files => {
@@ -446,6 +452,11 @@ async function checkForUpdates(){
         const held = ModStore.heldUpdates(ctx.instanceDir, checked, ctx.environment)
         modView.items = checked.map(item => ({ ...item, held: held.get(item.key) }))
         modView.online = true
+        // Fabric is only asked when something waits for a newer loader.
+        modView.latestLoader = [...held.values()].some(h => h.loader)
+            ? await fabricMeta.latest(ctx.gameVersion).catch(err => void loggerMods.warn('Could not ask Fabric.', err))
+            : null
+        if(generation !== modView.generation) return
     } catch(err) {
         if(generation !== modView.generation) return
         loggerMods.warn('Update check failed.', err)
@@ -606,6 +617,7 @@ function renderInstalled(){
     const notStarted = items.some(i => i.kind === 'pack' && !i.exists)
     byId('modStartNote').querySelector('span').textContent = modText('notDownloaded')
     drawStartNote('mod', modView.ctx.serv.rawServer.id, notStarted)
+    drawLoaderNote()
 
     let status = ''
     if(updateLine) status = updateLine
@@ -653,6 +665,48 @@ async function runModTask(task){
         byId('settingsModsContainer').removeAttribute('busy')
         showModProgress()
         await refreshModsTab()
+    }
+}
+
+/* The Fabric Loader */
+
+/** Offers a newer loader when mods wait for one, and the way back once it is in use. */
+function drawLoaderNote(){
+    const { ctx, latestLoader } = modView
+    const current = ctx.environment.fabricloader
+    const offer = latestLoader && FabricLoader.newer(latestLoader, current)
+    const using = current !== ctx.packLoader
+    const note = byId('modLoaderNote')
+    note.hidden = !offer && !using
+    if(note.hidden) return
+    note.querySelector('span').textContent = offer
+        ? modText('loaderOld', { current, latest: latestLoader })
+        : modText('loaderNewer', { current, pack: ctx.packLoader })
+    const button = note.querySelector('button')
+    button.textContent = modText(offer ? 'loaderUpdate' : 'loaderRevert')
+    button.disabled = modBusy
+    button.onclick = () => {
+        button.disabled = true
+        runModTask(offer ? () => updateLoader(latestLoader) : () => FabricLoader.revert(ctx.instanceDir))
+    }
+}
+
+async function updateLoader(version){
+    const { ctx } = modView
+    // A mod may refuse a newer loader too, so ask them all before anything changes.
+    const metas = (await withMetadata(readInventory(ctx))).filter(i => i.enabled && !i.unused && i.meta).map(i => i.meta)
+    const environment = { ...ctx.environment, fabricloader: version }
+    const known = new Set(ModCompat.findProblems(metas, ctx.environment).map(p => p.key))
+    const clashes = ModCompat.findProblems(metas, environment).filter(p => !known.has(p.key))
+    if(clashes.length){
+        const names = modNames(metas.map(meta => ({ meta })))
+        return modDialog(modText('blockedTitle'), modText('blockedDesc'), clashes.map(p => [p.mod.name, reasonText(p, names)]))
+    }
+    byId('modInstalledStatus').textContent = updateLine = modText('loaderDownloading', { version })
+    try {
+        await fabricMeta.install({ instanceDir: ctx.instanceDir, libraryDir: ctx.libraryDir, gameVersion: ctx.gameVersion, version })
+    } finally {
+        updateLine = ''
     }
 }
 
@@ -717,7 +771,10 @@ function updateMods(keys){
                 const added = result.ok.filter(e => !e.item).map(e => ({ current: e.version, enabled: true }))
                 ModStore.hold(ctx.instanceDir, [...listed, ...added], ctx.environment, Object.fromEntries(left
                     .filter(l => l.item.current)
-                    .map(l => [l.item.current.project_id, { newest: l.item.update.id, at: (l.version ?? l.item.current).id, reason: why(l.problem) }])))
+                    .map(l => [l.item.current.project_id, {
+                        newest: l.item.update.id, at: (l.version ?? l.item.current).id, reason: why(l.problem),
+                        loader: l.problem.target === 'fabricloader'
+                    }])))
             }
             if(left.length) {
                 // Something having been updated changes what there is to say.

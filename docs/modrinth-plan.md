@@ -45,6 +45,16 @@ Modrinth's dependency list is not enough. The newest `sodium` lists no dependenc
 
 The launcher runs the same check when the player presses **Play**. It offers to revert an update, turn a mod on or off, or download a missing library. The player can also start without changes, or cancel. A jar the launcher cannot read is left out of the check and never blocks a launch.
 
+## A newer Fabric Loader
+
+A pack ships one loader version, and newer mods can ask for a newer one. When an update is held back for that reason, the Mods tab offers the newest stable loader from `meta.fabricmc.net`.
+
+- `fabricloader.js` takes the launch profile and its libraries from Fabric. It checks every file against its SHA-1. It accepts only properties and on/off switches as Java start options.
+- Before it downloads anything, it checks that no installed mod refuses the new loader.
+- The libraries go into the shared `libraries` folder. The instance records the choice in `fabric-loader.json`. The pack's files are not changed.
+- The newer loader starts the game only while it is newer than the pack's and all of its files are present. A pack that ships the same loader or a newer one takes over.
+- **Revert loader** removes the record. **Play** then offers to revert the mods that need the newer loader.
+
 ## Modrinth's rules
 
 Sources: [API docs](https://docs.modrinth.com/api/), [Terms](https://modrinth.com/legal/terms), and [Content Rules](https://modrinth.com/legal/rules), read 2026-12-26. This is my reading, not legal advice.

@@ -11,6 +11,7 @@ const { ipcRenderer }       = require('electron')
 
 const ConfigManager            = require('./configmanager')
 const ModStore               = require('./modstore')
+const FabricLoader           = require('./fabricloader')
 const FEATURES              = require('./features')
 
 const logger = LoggerUtil.getLogger('ProcessBuilder')
@@ -59,6 +60,7 @@ class ProcessBuilder {
         logger.info('Using liteloader:', this.usingLiteLoader)
         this.usingFabricLoader = this.server.modules.some(mdl => mdl.rawModule.type === Type.Fabric)
         logger.info('Using fabric loader:', this.usingFabricLoader)
+        this.useNewerFabricLoader()
         const modObj = this.resolveModConfiguration(ConfigManager.getModConfiguration(this.server.rawServer.id).mods, this.server.modules)
         
         // Mod list below 1.13
@@ -216,6 +218,17 @@ class ProcessBuilder {
         return {
             fMods,
             lMods
+        }
+    }
+
+    /** A Fabric Loader updated from the launcher starts the game in place of the pack's. */
+    useNewerFabricLoader(){
+        const pack = this.server.modules.find(mdl => mdl.rawModule.type === Type.Fabric)
+        this.fabricLoader = pack && FabricLoader.active(this.gameDir, this.libPath,
+            this.server.rawServer.minecraftVersion, pack.getMavenComponents().version)
+        if(this.fabricLoader){
+            logger.info('Using Fabric Loader', this.fabricLoader.version, 'instead of the pack\'s.')
+            this.modManifest = this.fabricLoader.manifest
         }
     }
 
@@ -976,7 +989,10 @@ class ProcessBuilder {
         // Locate Forge/Fabric/Libraries
         for(let mdl of mdls){
             const type = mdl.rawModule.type
-            if(type === Type.ForgeHosted || type === Type.Fabric || type === Type.Library){
+            if(type === Type.Fabric && this.fabricLoader){
+                // Its libraries replace the pack loader's as a whole.
+                libs = { ...libs, ...FabricLoader.classpath(this.fabricLoader, this.libPath) }
+            } else if(type === Type.ForgeHosted || type === Type.Fabric || type === Type.Library){
                 libs[mdl.getVersionlessMavenIdentifier()] = mdl.getPath()
                 if(mdl.subModules.length > 0){
                     const res = this._resolveModuleLibraries(mdl)

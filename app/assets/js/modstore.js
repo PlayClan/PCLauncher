@@ -286,7 +286,8 @@ async function fitUpdates(items, updates, environment, { prepare, older }){
 /** Everything that decides whether an update fits. It reads the same before and after updating. */
 function updateSet(items, environment){
     const rows = items.map(i => JSON.stringify([i.current?.project_id ?? i.key, i.enabled, (i.update ?? i.current)?.id])).sort()
-    return crypto.createHash('sha1').update(JSON.stringify([environment, rows])).digest('hex')
+    // Raise the number when what is remembered about a held version changes.
+    return crypto.createHash('sha1').update(JSON.stringify([2, environment, rows])).digest('hex')
 }
 
 /**
