@@ -37,6 +37,12 @@ Mods constrain each other in their own `fabric.mod.json`:
 
 Modrinth's dependency list is not enough. The newest `sodium` lists no dependencies on Modrinth. So the launcher reads `depends` and `breaks` from each jar before it turns an update on. It also checks the `minecraft` and `fabricloader` ranges.
 
+- A mod whose newest version cannot go in falls back to its next older one that is still newer than the installed one. The whole set is checked again each time. The launcher tries at most 30 older versions of a mod.
+- The mod that declares a clash steps back first.
+- A jar can accept an old build that it was not made for. So an update that Modrinth lists as built for a newer version of another mod being updated waits until that version can go in too.
+- After **Update all**, a newest version that could not go in is not offered again. The row says so, and the reason shows on hover. It is offered again when anything that decides it changes: a new release, another mod's version, a mod switched on or off, or the loader version. The launcher records it under `held` in `modrinth.json`.
+- Installing a mod from **Browse** has no fallback yet.
+
 The launcher runs the same check when the player presses **Play**. It offers to revert an update, turn a mod on or off, or download a missing library. The player can also start without changes, or cancel. A jar the launcher cannot read is left out of the check and never blocks a launch.
 
 ## Modrinth's rules
@@ -130,13 +136,25 @@ One file for each version, `instances/<server id>/modrinth.json`, records the pa
 - Every download goes to a temporary file, is checked against Modrinth's SHA-512, and is then renamed into place.
 - Icons and titles of installed mods go into `modrinth-cache` in the launcher folder. The list shows them at once, also with no connection.
 - Before the first start the pack's jars do not exist yet. Their Modrinth download addresses name the project, so their icons still show.
-- A launch waits for an update that is still running.
+- A launch waits for an update or a download that is still running.
+- **Download** on a version that was never started runs the same file check a launch runs, without the launch.
+
+## Shader and resource packs
+
+The Packs page uses the same client. A pack is a zip in `shaderpacks` or `resourcepacks`. Nothing is recorded about it, because its hash identifies it.
+
+- The distribution lists its shader zips as untracked, so file repair only downloads one that is missing. An update never overwrites or removes such a zip. The newer one is added beside it, and `config/iris.properties` moves to it if the old one was chosen.
+- An update to a pack the player added puts the old zip in the trash. `config/iris.properties` or `options.txt` then names the new file, and a shader's `.zip.txt` settings are copied.
+- Only the newest installed copy of a project is offered an update.
+- The list hides a shipped zip while a newer copy of the same project is beside it.
 
 ## Code
 
 | File | Holds |
 |---|---|
 | `app/assets/js/modrinth.js` | the API client and the download check |
+| `app/assets/js/packstore.js` | installing and updating shader and resource packs |
+| `app/assets/js/scripts/packs.js` | the Packs page |
 | `app/assets/js/modstore.js` | overrides, updates, and dependencies |
 | `app/assets/js/modcompat.js` | the `fabric.mod.json` check and its fixes |
 | `app/assets/js/modcache.js` | saved icons and titles |

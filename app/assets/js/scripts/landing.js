@@ -277,6 +277,14 @@ async function startGame() {
     const dist = await DistroAPI.getDistribution()
     const server = dist.getServerById(ConfigManager.getSelectedServer())
     if(!await offerBringOver(dist, server)) return
+    // A version downloaded ahead of time may still be writing these files.
+    if(pendingChanges){
+        setLaunchDetails(modText('finishing'))
+        toggleLaunchArea(true)
+        setLaunchWaiting()
+        if(launch_cancel_button) launch_cancel_button.style.display = 'none'
+        await modChanges
+    }
     const jExe = ConfigManager.getJavaExecutable(ConfigManager.getSelectedServer())
     if(jExe == null){
         await asyncSystemScan(server.effectiveJavaOptions)
@@ -720,6 +728,29 @@ const GAME_LAUNCH_REGEX = /^\[.+\]: (?:MinecraftForge .+ Initialized|ModLauncher
 const WEB_SERVER_PORT = /\[.+\]: Web server started on port \d+/
 const MIN_LINGER = 5000
 
+/**
+ * Rejects when a file repair fails. On macOS the helios-core receiver crashes while it
+ * reports its own error (fsync on a pipe), so it neither answers nor exits. Its log is
+ * the only sign. An exit we caused ourselves, such as a cancel, is not a failure.
+ */
+function repairFailure(child){
+    const failed = new Promise((_, reject) => {
+        child.on('error', reject)
+        child.on('exit', code => { if(code) reject(new Error(`File repair exited with code ${code}.`)) })
+        let log = '', failing = false
+        child.stdout?.on('data', data => {
+            log = (log + data).slice(-4000)
+            if(!failing && log.includes('Error During Receiver Operation')){
+                failing = true
+                // The details, which name a network error, follow the first line.
+                setTimeout(() => reject(new Error(log)), 500)
+            }
+        })
+    })
+    failed.catch(() => {})
+    return failed
+}
+
 async function dlAsync(login = true) {
 
     // Login parameter is temporary for debug purposes. Allows testing the validation/downloads without
@@ -771,6 +802,7 @@ async function dlAsync(login = true) {
     window.currentFullRepairModule = fullRepairModule
 
     fullRepairModule.spawnReceiver()
+    const repairFailed = repairFailure(fullRepairModule.childProcess)
 
     fullRepairModule.childProcess.on('error', (err) => {
         loggerLaunchSuite.error('Error during launch', err)
@@ -795,9 +827,9 @@ async function dlAsync(login = true) {
     setLaunchDetails(Lang.queryJS('landing.validating'))
     let invalidFileCount = 0
     try {
-        invalidFileCount = await fullRepairModule.verifyFiles(percent => {
+        invalidFileCount = await Promise.race([fullRepairModule.verifyFiles(percent => {
             setLaunchPercentage(percent)
-        })
+        }), repairFailed])
         setLaunchPercentage(100)
     } catch (err) {
         loggerLaunchSuite.error('Error during file validation.')
@@ -854,7 +886,7 @@ async function dlAsync(login = true) {
                     })
                 })
                 
-                await Promise.race([downloadPromise, failurePromise])
+                await Promise.race([downloadPromise, failurePromise, repairFailed])
                 setDownloadPercentage(100)
             } catch(err) {
                 loggerLaunchSuite.error('Error during file download.')

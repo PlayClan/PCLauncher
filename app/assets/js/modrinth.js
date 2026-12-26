@@ -100,16 +100,11 @@ function createClient({ userAgent, request = httpsRequest, now = Date.now }){
     }
 
     return {
-        search({ query = '', loader, gameVersion, sort = 'relevance', offset = 0, limit = 20 }){
-            return api('/search', { query: {
-                query, index: sort, offset, limit,
-                facets: [
-                    ['project_type:mod'],
-                    [`categories:${loader}`],
-                    [`versions:${gameVersion}`],
-                    CLIENT_ENVIRONMENTS.map(e => `environment:${e}`)
-                ]
-            } })
+        search({ query = '', type = 'mod', loader, gameVersion, sort = 'relevance', offset = 0, limit = 20 }){
+            const facets = [[`project_type:${type}`], [`categories:${loader}`], [`versions:${gameVersion}`]]
+            // Packs have no client or server side to filter on.
+            if(type === 'mod') facets.push(CLIENT_ENVIRONMENTS.map(e => `environment:${e}`))
+            return api('/search', { query: { query, index: sort, offset, limit, facets } })
         },
 
         projects(ids){
@@ -161,8 +156,8 @@ function createClient({ userAgent, request = httpsRequest, now = Date.now }){
          *
          * @returns {Promise<string>} The path of the file.
          */
-        async download(file, folder){
-            const name = safeFileName(file.filename)
+        async download(file, folder, extension = 'jar'){
+            const name = safeFileName(file.filename, extension)
             if(!file.url.startsWith(CDN)){
                 throw new ModrinthError('badfile', `Not a Modrinth download: ${file.url}`)
             }
@@ -193,10 +188,10 @@ function createClient({ userAgent, request = httpsRequest, now = Date.now }){
 }
 
 /**
- * A file name from the network, refused unless it is a plain jar name.
+ * A file name from the network, refused unless it is a plain name of the expected kind.
  */
-function safeFileName(name){
-    if(typeof name !== 'string' || !/^[^<>:"/\\|?*]+\.jar$/.test(name) || name.startsWith('.') || [...name].some(c => c < ' ')){
+function safeFileName(name, extension = 'jar'){
+    if(typeof name !== 'string' || !/^[^<>:"/\\|?*]+$/.test(name) || !name.endsWith(`.${extension}`) || name.startsWith('.') || [...name].some(c => c < ' ')){
         throw new ModrinthError('badfile', `Unsafe file name: ${name}`)
     }
     return name

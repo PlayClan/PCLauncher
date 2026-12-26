@@ -1819,6 +1819,23 @@ input:checked + .toggleSwitchSlider:before {
     line-height: 17px;
     margin-bottom: 10px;
 }
+.modStart {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+}
+/* The display above would otherwise draw a hidden notice. */
+.modStart[hidden] {
+    display: none;
+}
+.modStart .modBtn {
+    flex-shrink: 0;
+}
+.modStart .modBtn:disabled {
+    cursor: default;
+    opacity: 0.7;
+}
 .modWarning a,
 .modSub a {
     color: #cad7e1;
@@ -1844,13 +1861,14 @@ input:checked + .toggleSwitchSlider:before {
 .modSearch:focus {
     border-color: rgba(255, 255, 255, 0.87);
 }
+/* All five sorts show at once. */
+.modSort .settingsSelectOptions {
+    max-height: none;
+}
 /* The select sits beside the search box, and its list opens over the results. */
 .modToolbar > .modSort {
     width: 180px;
     flex-shrink: 0;
-}
-.modSort .settingsSelectOptions div {
-    background: rgba(20, 20, 20, 0.97);
 }
 .modBtn {
     background: none;
@@ -1882,9 +1900,36 @@ input:checked + .toggleSwitchSlider:before {
 /* While files are being changed nothing else may be started. */
 #settingsModsContainer[busy] .modRow,
 #settingsModsContainer[busy] .modToolbar,
-#settingsModsContainer[busy] #settingsDropinFileSystemButton {
+#settingsModsContainer[busy] #settingsDropinFileSystemButton,
+#settingsPacksContainer[busy] .modRow,
+#settingsPacksContainer[busy] .modToolbar,
+#settingsPacksContainer[busy] .packKinds,
+#settingsPacksContainer[busy] .packAdd,
+#settingsModsContainer[busy] #modUpdateAll,
+#settingsModsContainer[busy] #modRevertAll,
+#settingsPacksContainer[busy] #packUpdateAll {
     opacity: 0.5;
     pointer-events: none;
+}
+/* The rows of a running update stay readable, the one downloading stands out. */
+#settingsModsContainer[busy] .modRow[data-step],
+#settingsPacksContainer[busy] .modRow[data-step] {
+    opacity: 0.85;
+}
+#settingsModsContainer[busy] .modRow[data-step="downloading"],
+#settingsPacksContainer[busy] .modRow[data-step="downloading"] {
+    opacity: 1;
+    border-color: white;
+}
+/* The line naming the current file stays in sight while the list scrolls. */
+#settingsModsContainer[busy] #modInstalledStatus,
+#settingsPacksContainer[busy] #packInstalledStatus {
+    position: sticky;
+    top: 0px;
+    z-index: 2;
+    background: rgba(20, 20, 20, 0.95);
+    border-radius: 3px;
+    padding: 6px 10px;
 }
 #modProgress {
     margin-bottom: 10px;
@@ -1979,7 +2024,7 @@ input:checked + .toggleSwitchSlider:before {
 
 /* Button to open the mods folder for drop-in mods. */
 #settingsDropinFileSystemButton,
-#settingsResourcepackButton {
+.packAdd {
     background: rgba(0, 0, 0, 0.25);
     border: 1px solid rgba(126, 126, 126, 0.57);
     border-radius: 3px;
@@ -1995,15 +2040,15 @@ input:checked + .toggleSwitchSlider:before {
 #settingsDropinFileSystemButton:hover,
 #settingsDropinFileSystemButton:focus,
 #settingsDropinFileSystemButton[drag],
-#settingsResourcepackButton:hover,
-#settingsResourcepackButton:focus,
-#settingsResourcepackButton[drag] {
+.packAdd:hover,
+.packAdd:focus,
+.packAdd[drag] {
     background: rgba(54, 54, 54, 0.25);
     text-shadow: 0px 0px 20px white;
 }
 /* Refresh instructions on the file system button. */
 #settingsDropinRefreshNote,
-#settingsResourcepackRefreshNote {
+.packRefreshNote {
     font-size: 10px;
     pointer-events: none;
 }
@@ -2019,58 +2064,11 @@ input:checked + .toggleSwitchSlider:before {
 }
 
 /* The add button is also where files are dropped. */
-#settingsResourcepackButton {
+.packAdd {
     border-style: dashed;
     text-align: center;
     height: 60px;
-}
-
-/* Installed resource packs. */
-.settingsResourcepack {
-    display: flex;
-    align-items: center;
-    gap: 14px;
-    padding: 10px 14px;
-    margin-bottom: 6px;
-    background: rgba(0, 0, 0, 0.25);
-    border-radius: 3px;
-}
-
-.settingsResourcepackIcon {
-    width: 56px;
-    height: 56px;
-    flex-shrink: 0;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    border-radius: 3px;
-    background: rgba(255, 255, 255, 0.08);
-    font-size: 22px;
-    font-weight: bold;
-    image-rendering: pixelated;
-}
-
-.settingsResourcepackDetails {
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-    min-width: 0;
-    overflow-wrap: anywhere;
-}
-
-.settingsResourcepackName {
-    font-size: 13px;
-    font-weight: bold;
-}
-
-.settingsResourcepackDescription {
-    font-size: 11px;
-    color: lightgrey;
-    white-space: pre-line;
-    display: -webkit-box;
-    -webkit-box-orient: vertical;
-    -webkit-line-clamp: 2;
-    overflow: hidden;
+    margin-top: 2px;
 }
 
 .settingsResourcepackEmpty {
@@ -2079,15 +2077,70 @@ input:checked + .toggleSwitchSlider:before {
     text-align: center;
 }
 
+/* Which kind of pack is being browsed. */
+.packKinds {
+    display: flex;
+    gap: 8px;
+    margin-bottom: 8px;
+}
+.modBtn[aria-pressed="true"] {
+    background: white;
+    color: black;
+}
+#packUpdateAll {
+    margin-bottom: 10px;
+}
+/* A shader row is also the choice of which one the game uses. */
+.packPick {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    flex: 1;
+    min-width: 0px;
+    cursor: pointer;
+}
+.packPick input {
+    appearance: none;
+    width: 15px;
+    height: 15px;
+    margin: 0px;
+    flex-shrink: 0;
+    border: 1px solid rgba(255, 255, 255, 0.7);
+    border-radius: 50%;
+    cursor: pointer;
+}
+.packPick input:checked {
+    border-color: white;
+    background: white;
+    box-shadow: inset 0 0 0 3px rgb(20, 20, 20);
+}
+.packPick input:focus-visible {
+    outline: 2px solid white;
+    outline-offset: 2px;
+}
+.modRow[selected] {
+    border-color: rgba(255, 255, 255, 0.87);
+    background: rgba(255, 255, 255, 0.1);
+}
+.modPixel {
+    image-rendering: pixelated;
+}
+
+/* A file on its way: what it says in place of its buttons. */
+.modStep {
+    font-size: 11px;
+    color: #cad7e1;
+    white-space: nowrap;
+    padding: 4px 10px;
+    border-radius: 3px;
+}
+
 /* Wrapper container. */
-#settingsShaderpackWrapper,
 .settingsFieldSelect {
     display: flex;
     flex-shrink: 0;
 }
 
-/* Button to add shaderpacks. */
-#settingsShaderpackButton,
 .settingsFolderButton {
     background: rgba(0, 0, 0, 0.25);
     border: 1px solid rgba(126, 126, 126, 0.57);
@@ -2099,9 +2152,6 @@ input:checked + .toggleSwitchSlider:before {
     padding: 6px 11px;
     margin-right: 5px;
 }
-#settingsShaderpackButton:hover,
-#settingsShaderpackButton:focus,
-#settingsShaderpackButton[drag],
 .settingsFolderButton:hover,
 .settingsFolderButton:focus {
     background: rgba(54, 54, 54, 0.25);
@@ -2190,10 +2240,14 @@ input:checked + .toggleSwitchSlider:before {
 .settingsSelectOptions div:last-child {
     border-bottom: none;
 }
+/* The list opens over the page, so its rows cannot be see-through. */
+.settingsSelectOptions div {
+    background-color: rgb(20, 20, 20);
+}
 
 /* Hover + selected styles. */
 .settingsSelectOptions div:hover, .settingsSelectOptions div[selected] {
-    background-color: rgba(255, 255, 255, 0.25) !important;
+    background-color: rgb(78, 78, 78) !important;
 }
 
 /* * *
@@ -4469,6 +4523,20 @@ input:checked + .toggleSwitchSlider:before {
     -webkit-user-select: initial;
 }
 
+/* Every scrolling area gets a thin bar, so the system one never shows. Narrower rules win. */
+::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+}
+::-webkit-scrollbar-track,
+::-webkit-scrollbar-corner {
+    background: transparent;
+}
+::-webkit-scrollbar-thumb {
+    border-radius: 10px;
+    background: rgba(255, 255, 255, 0.35);
+}
+
 /* Everything between the title and the buttons. Scrolls when a message is long. */
 #overlayBody {
     display: flex;
@@ -4477,6 +4545,7 @@ input:checked + .toggleSwitchSlider:before {
     gap: 12px;
     min-height: 0;
     overflow-y: auto;
+    padding-right: 4px;
 }
 #overlayDesc {
     font-size: 13px;
@@ -4575,6 +4644,10 @@ input:checked + .toggleSwitchSlider:before {
     display: block;
     flex-shrink: 0;
     width: 180px;
+}
+/* The display above would otherwise draw a hidden bar. */
+.loadingBar[hidden] {
+    display: none;
 }
 #versionReleaseNotes:empty::before,
 #settingsUpdateActionContainer[busy]::after {

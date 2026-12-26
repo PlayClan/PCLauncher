@@ -337,7 +337,6 @@ function fullSettingsSave() {
     saveLanguageSettings()
     saveStartupVersionSettings()
     ConfigManager.save()
-    saveShaderpackSettings()
 }
 
 /* Closes the settings view and saves all data. */
@@ -900,9 +899,7 @@ document.addEventListener('keydown', async (e) => {
         if(selectedSettingsTab === 'settingsTabMods'){
             await refreshModsTab()
         } else if(selectedSettingsTab === 'settingsTabPacks'){
-            saveShaderpackSettings()
-            await resolveShaderpacksForUI()
-            await resolveResourcepacksForUI()
+            await refreshPacksTab()
         }
     }
     if(getCurrentView() === VIEWS.settings){
@@ -912,113 +909,6 @@ document.addEventListener('keydown', async (e) => {
         }
     }
 })
-
-// Shaderpack
-
-let CACHE_SETTINGS_INSTANCE_DIR
-let CACHE_SHADERPACKS
-let CACHE_SELECTED_SHADERPACK
-let CACHE_USING_FABRIC_LOADER
-
-/**
- * Load shaderpack information.
- */
-async function resolveShaderpacksForUI(){
-    const serv = (await DistroAPI.getDistribution()).getServerById(ConfigManager.getSelectedServer())
-    CACHE_SETTINGS_INSTANCE_DIR = path.join(ConfigManager.getInstanceDirectory(), serv.rawServer.id)
-    CACHE_SHADERPACKS = DropinModUtil.scanForShaderpacks(CACHE_SETTINGS_INSTANCE_DIR)
-    CACHE_USING_FABRIC_LOADER = serv.modules.some(mdl => mdl.rawModule.type === Type.Fabric)
-    CACHE_SELECTED_SHADERPACK = DropinModUtil.getEnabledShaderpack(CACHE_SETTINGS_INSTANCE_DIR, CACHE_USING_FABRIC_LOADER)
-
-    setShadersOptions(CACHE_SHADERPACKS, CACHE_SELECTED_SHADERPACK)
-}
-
-function setShadersOptions(arr, selected){
-    const cont = document.getElementById('settingsShadersOptions')
-    cont.innerHTML = ''
-    for(let opt of arr) {
-        const d = document.createElement('DIV')
-        d.innerHTML = opt.name
-        d.setAttribute('value', opt.fullName)
-        if(opt.fullName === selected) {
-            d.setAttribute('selected', '')
-            document.getElementById('settingsShadersSelected').innerHTML = opt.name
-        }
-        d.addEventListener('click', function(e) {
-            this.parentNode.previousElementSibling.innerHTML = this.innerHTML
-            for(let sib of this.parentNode.children){
-                sib.removeAttribute('selected')
-            }
-            this.setAttribute('selected', '')
-            closeSettingsSelect()
-            saveShaderpackSettings()
-        })
-        cont.appendChild(d)
-    }
-}
-
-function saveShaderpackSettings(){
-    let sel = 'OFF'
-    for(let opt of document.getElementById('settingsShadersOptions').childNodes){
-        if(opt.hasAttribute('selected')){
-            sel = opt.getAttribute('value')
-        }
-    }
-    DropinModUtil.setEnabledShaderpack(CACHE_SETTINGS_INSTANCE_DIR, sel, CACHE_USING_FABRIC_LOADER)
-}
-
-function bindShaderpackButton() {
-    bindFolderDropButton(document.getElementById('settingsShaderpackButton'), () => path.join(CACHE_SETTINGS_INSTANCE_DIR, 'shaderpacks'), async files => {
-        DropinModUtil.addShaderpacks(files, CACHE_SETTINGS_INSTANCE_DIR)
-        saveShaderpackSettings()
-        await resolveShaderpacksForUI()
-    })
-}
-
-// Resource packs. The game chooses which are active, so the launcher only adds and lists them.
-
-let resourcepackScan = 0
-
-// Pack makers colour file names with Minecraft's section sign codes.
-const resourcepackTitle = fileName => fileName.replace(/\.zip$/, '').replace(/\u00a7./g, '').trim()
-
-async function resolveResourcepacksForUI(){
-    const scan = ++resourcepackScan
-    const dir = CACHE_SETTINGS_INSTANCE_DIR
-    const rows = []
-    const names = DropinModUtil.scanForResourcepacks(dir).sort((a, b) => resourcepackTitle(a).localeCompare(resourcepackTitle(b)))
-    for(const name of names){
-        rows.push(resourcepackRow(name, await DropinModUtil.readResourcepack(dir, name)))
-    }
-    // A newer scan may have started while this one was reading. Only the newest one draws.
-    if(scan !== resourcepackScan) return
-    if(rows.length === 0){
-        rows.push(Object.assign(document.createElement('p'), { className: 'settingsResourcepackEmpty', textContent: Lang.queryJS('settings.resourcepacksEmpty') }))
-    }
-    document.getElementById('settingsResourcepackContent').replaceChildren(...rows)
-}
-
-function resourcepackRow(fileName, { icon, description }){
-    const make = (tag, className, textContent = '') => Object.assign(document.createElement(tag), { className, textContent })
-    const title = resourcepackTitle(fileName)
-    const image = make(icon ? 'img' : 'div', 'settingsResourcepackIcon', icon ? '' : title.charAt(0).toUpperCase())
-    if(icon){
-        image.src = icon
-        image.alt = ''
-    }
-    const details = make('div', 'settingsResourcepackDetails')
-    details.append(make('span', 'settingsResourcepackName', title), make('span', 'settingsResourcepackDescription', description))
-    const row = make('div', 'settingsResourcepack')
-    row.append(image, details)
-    return row
-}
-
-function bindResourcepackButton() {
-    bindFolderDropButton(document.getElementById('settingsResourcepackButton'), () => path.join(CACHE_SETTINGS_INSTANCE_DIR, 'resourcepacks'), files => {
-        DropinModUtil.addResourcepacks(files, CACHE_SETTINGS_INSTANCE_DIR)
-        return resolveResourcepacksForUI()
-    })
-}
 
 // Copy settings from another version.
 
@@ -1077,9 +967,7 @@ function confirmCopySettings(source, target){
             message = Lang.queryJS('settings.copyFailed')
             extras = { tone: 'error', detail: err.message.split(',')[0] }
         }
-        // Reload the packs tab, or Done would write its old shader choice over the copied one.
-        await resolveShaderpacksForUI()
-        await resolveResourcepacksForUI()
+        await refreshPacksTab()
         setOverlayContent(title, message, Lang.queryJS('settings.ok'))
         setOverlayExtras(extras)
         setOverlayHandler(null)
@@ -1284,10 +1172,7 @@ function animateSettingsTabRefresh(){
  */
 async function prepareModsTab(first){
     await refreshModsTab()
-    await resolveShaderpacksForUI()
-    await resolveResourcepacksForUI()
-    bindShaderpackButton()
-    bindResourcepackButton()
+    await refreshPacksTab()
     await loadSelectedServerOnModsTab()
 }
 

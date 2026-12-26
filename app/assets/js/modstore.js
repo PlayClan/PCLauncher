@@ -4,6 +4,7 @@
 // is never overwritten, file repair would put it straight back. Its newer jar
 // sits in modrinth-overrides and modrinth.json says which module it replaces:
 //   { "overrides": { "<module id>": { "md5": "<pack jar>", "file": "x.jar", "versionId": "" } } }
+const crypto   = require('crypto')
 const fs       = require('fs-extra')
 const path     = require('path')
 const { Type } = require('helios-distribution-types')
@@ -26,7 +27,8 @@ function flattenMods(modules){
 
 function load(instanceDir){
     try {
-        return { overrides: fs.readJsonSync(path.join(instanceDir, STATE)).overrides || {} }
+        const { overrides, held } = fs.readJsonSync(path.join(instanceDir, STATE))
+        return held ? { overrides: overrides || {}, held } : { overrides: overrides || {} }
     } catch(_) {
         return { overrides: {} }
     }
@@ -129,7 +131,12 @@ async function resolveInstall(client, version, { loader, gameVersion, installed 
             if(!wanted || !wanted.loaders.includes(loader) || !wanted.game_versions.includes(gameVersion)){
                 wanted = preferredVersion(await client.projectVersions(project, loader, gameVersion))
             }
-            if(!wanted) return { error: 'missing', project }
+            if(!wanted){
+                // A build shared by several loaders also lists what only the others need.
+                const [info] = await client.projects([project]).catch(() => [])
+                if(info && !info.loaders.includes(loader)) continue
+                return { error: 'missing', project }
+            }
             chosen.add(project)
             versions.push(wanted)
         }
@@ -138,17 +145,28 @@ async function resolveInstall(client, version, { loader, gameVersion, installed 
 }
 
 /**
- * Download into a scratch folder, nothing the game reads changes yet.
+ * Downloads into a scratch folder, each version once. Nothing the game reads changes yet.
  *
- * @param {{version: object, item?: object}[]} entries
+ * @returns {Promise<(version: object) => Promise<string>>} Gives the path of a version's jar.
  */
-async function stage(client, instanceDir, entries){
+async function stager(client, instanceDir){
     const root = path.join(instanceDir, STAGING)
     await fs.emptyDir(root)
+    const got = new Map()
+    return async version => {
+        if(!got.has(version.id)){
+            got.set(version.id, await client.download(primaryFile(version), path.join(root, String(got.size))))
+        }
+        return got.get(version.id)
+    }
+}
+
+/** @param {{version: object, item?: object}[]} entries */
+async function stage(client, instanceDir, entries){
+    const fetch = await stager(client, instanceDir)
     const staged = []
     for(const entry of entries){
-        const folder = path.join(root, String(staged.length))
-        staged.push({ ...entry, path: await client.download(primaryFile(entry.version), folder) })
+        staged.push({ ...entry, path: await fetch(entry.version) })
     }
     return staged
 }
@@ -171,7 +189,151 @@ function updateEntries(plans){
             libraries.get(version.project_id).neededBy.push(item.key)
         }
     }
-    return [...libraries.values(), ...plans.map(({ item, versions }) => ({ item, version: versions[0] }))]
+    return [...libraries.values(), ...plans.map(({ item, versions, builtFor }) => ({ item, version: versions[0], builtFor }))]
+}
+
+// How many older versions of one mod are downloaded to be checked.
+// shortcut: a mod whose newest version that fits is further back stays as it is, raise this if one does.
+const MAX_OLDER = 30
+
+/**
+ * The versions worth trying when the newest one cannot go in: older than it, newer than
+ * the installed one, newest first. A mod on a release is only offered releases.
+ */
+function olderVersions(versions, current, newest){
+    return versions
+        .filter(v => v.date_published < newest.date_published && v.date_published > current.date_published)
+        .filter(v => current.version_type !== 'release' || v.version_type === 'release')
+        .sort((a, b) => b.date_published.localeCompare(a.date_published))
+        .slice(0, MAX_OLDER)
+}
+
+/**
+ * The set of updates that loads together, each as new as it can be. Every mod starts at
+ * its newest version. One that cannot go in is swapped for its next older one and the
+ * whole set is checked again.
+ *
+ * @param {Object[]} items Installed mods, as for checkStaged.
+ * @param {{item: Object, version: Object}[]} updates Each mod's newest version.
+ * @param {{prepare: Function, older: Function}} steps prepare(item, version) downloads a version
+ *   with what it newly needs and gives {files: [{version, path, meta}], builtFor} or {error}.
+ *   older(item, newest) lists the versions to fall back to, newest first.
+ * @returns {Promise<{ok: Object[], blocked: {item: Object, problem: *}[],
+ *   partial: {item: Object, version: Object, problem: *}[]}>} ok is what to commit. blocked
+ *   stay as they are, partial got a version older than their newest. A problem is one from
+ *   checkStaged, or the error prepare gave, and is about the newest version.
+ */
+async function fitUpdates(items, updates, environment, { prepare, older }){
+    const picks = []
+    const reasons = new Map()
+    // The first real reason is about the newest version, which is the one to report.
+    const note = (item, problem) => {
+        if(!reasons.has(item.key) || reasons.get(item.key).kind === 'waits') reasons.set(item.key, problem)
+    }
+    const stepDown = async pick => {
+        pick.older ??= await older(pick.item, pick.newest)
+        while(pick.older.length){
+            const next = await prepare(pick.item, pick.older.shift())
+            if(!next.error){
+                Object.assign(pick, next)
+                return true
+            }
+        }
+        return false
+    }
+
+    for(const { item, version } of updates){
+        const pick = { item, newest: version }
+        const first = await prepare(item, version)
+        if(!first.error){
+            picks.push(Object.assign(pick, first))
+        } else {
+            note(item, first.error)
+            if(await stepDown(pick)) picks.push(pick)
+        }
+    }
+
+    let best = null
+    for(;;){
+        const files = new Map(picks.flatMap(p => p.files).map(f => [f.version.id, f]))
+        const staged = updateEntries(picks.map(p => ({ ...p, versions: p.files.map(f => f.version) })))
+            .map(entry => ({ ...files.get(entry.version.id), ...entry }))
+        const { ok, blocked } = checkStaged(items, staged, environment)
+        const count = ok.filter(e => e.item).length
+        if(!best || count > best.count) best = { ok, count }
+        const failed = blocked.filter(b => b.entry.item)
+        failed.forEach(b => note(b.entry.item, b.problem))
+
+        // One that only waits for another may fit once that one does, so it steps down last.
+        const waits = b => b.problem.kind === 'waits'
+        let stepped = false
+        for(const { entry } of [...failed.filter(b => !waits(b)), ...failed.filter(waits)]){
+            stepped = await stepDown(picks.find(p => p.item === entry.item))
+            if(stepped) break
+        }
+        if(!stepped) break
+    }
+    const done = new Map(best.ok.filter(e => e.item).map(e => [e.item, e.version]))
+    const why = item => ({ item, problem: reasons.get(item.key) })
+    return {
+        ok: best.ok,
+        blocked: updates.filter(u => !done.has(u.item)).map(u => why(u.item)),
+        partial: updates.filter(u => done.has(u.item) && done.get(u.item).id !== u.version.id)
+            .map(u => ({ ...why(u.item), version: done.get(u.item) }))
+    }
+}
+
+/** Everything that decides whether an update fits. It reads the same before and after updating. */
+function updateSet(items, environment){
+    const rows = items.map(i => JSON.stringify([i.current?.project_id ?? i.key, i.enabled, (i.update ?? i.current)?.id])).sort()
+    return crypto.createHash('sha1').update(JSON.stringify([environment, rows])).digest('hex')
+}
+
+/**
+ * Remember the newest versions that no update could fit, so they are not offered again.
+ *
+ * @param {Object[]} items Every installed mod, with what was newly added.
+ * @param {Object<string, {newest: string, at: string, reason: string}>} mods By project id:
+ *   the version that did not fit, the one installed instead and why.
+ */
+function hold(instanceDir, items, environment, mods){
+    const state = load(instanceDir)
+    const set = updateSet(items, environment)
+    state.held = { set, mods: { ...(state.held?.set === set ? state.held.mods : {}), ...mods } }
+    save(instanceDir, state)
+}
+
+/**
+ * The updates not worth offering: what did not fit before, while nothing that decides it
+ * has changed. A new release, another mod, a switch or another loader offers them again.
+ *
+ * @returns {Map<string, {newest: string, at: string, reason: string}>} By item key.
+ */
+function heldUpdates(instanceDir, items, environment){
+    const { held } = load(instanceDir)
+    if(!held || held.set !== updateSet(items, environment)) return new Map()
+    return new Map(items
+        .map(i => [i, held.mods[i.current?.project_id]])
+        .filter(([i, h]) => h && h.newest === i.update?.id && h.at === i.current.id)
+        .map(([i, h]) => [i.key, h]))
+}
+
+/**
+ * The other mods being updated that this version was built for a newer build of than
+ * the installed one. Its jar may accept the old build and still not work with it.
+ *
+ * @param {Object[]} chosen Installed mods being updated, each with its current Modrinth version.
+ * @returns {Promise<{project: string, name: string, date: string}[]>}
+ */
+async function builtFor(client, version, chosen){
+    const newer = []
+    for(const dep of version.dependencies){
+        const other = dep.dependency_type === 'required' && dep.version_id && chosen.find(i => i.current?.project_id === dep.project_id)
+        if(!other || other.current.id === dep.version_id) continue
+        const { date_published: date } = await client.version(dep.version_id)
+        if(date > other.current.date_published) newer.push({ project: dep.project_id, name: other.name, date })
+    }
+    return newer
 }
 
 /**
@@ -192,6 +354,10 @@ function checkStaged(items, staged, environment){
         blocked.push({ entry, problem })
     }
     for(;;){
+        for(const entry of [...ok]){
+            const left = entry.builtFor?.find(need => !ok.some(e => e.version?.project_id === need.project && !(e.version.date_published < need.date)))
+            if(left) block(entry, { kind: 'waits', mod: entry.meta ?? entry.item, target: left.name })
+        }
         const after = new Map(before)
         ok.forEach((entry, n) => {
             if(entry.meta && (!entry.item || entry.item.enabled)) after.set(entry.item ? entry.item.key : `new ${n}`, entry.meta)
@@ -199,9 +365,13 @@ function checkStaged(items, staged, environment){
         const problems = newProblems([...before.values()], [...after.values()], environment)
         if(problems.length === 0) return { ok, blocked }
         const involved = entry => problems.find(p => entry.meta && [p.mod.id, p.target, ...p.mod.provides].includes(entry.meta.id))
-        const offenders = ok.filter(involved)
+        // The jar that declares a clash goes first: the one it complains about may
+        // still fit once the clash is gone.
+        const declares = entry => problems.find(p => entry.meta && p.mod.id === entry.meta.id)
+        let offenders = ok.filter(declares)
+        if(!offenders.length) offenders = ok.filter(involved)
         for(const entry of offenders.length ? offenders : [...ok]){
-            const problem = involved(entry) || problems[0]
+            const problem = declares(entry) || involved(entry) || problems[0]
             block(entry, problem)
             for(const update of ok.filter(e => entry.neededBy?.includes(e.item?.key))) block(update, problem)
         }
@@ -250,5 +420,5 @@ async function commit(instanceDir, staged, { modsDir, trash }){
 
 module.exports = {
     flattenMods, load, save, overridePaths, revert, prune,
-    planUpdates, resolveInstall, stage, discard, updateEntries, checkStaged, commit
+    planUpdates, resolveInstall, builtFor, olderVersions, fitUpdates, hold, heldUpdates, stager, stage, discard, updateEntries, checkStaged, commit
 }

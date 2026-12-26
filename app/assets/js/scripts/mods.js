@@ -24,14 +24,21 @@ const MOD_PAGE = 20
 // What the Mods tab currently shows. online is null until Modrinth has answered.
 let modView = { ctx: null, items: [], online: null, generation: 0 }
 let modBusy = false
-// Changes to mod files run one after another, and a launch waits for them.
+// Changes to mod and pack files run one after another, and a launch waits for them.
 let modChanges = Promise.resolve()
+let pendingChanges = 0
 
 function changeMods(task){
-    const run = modChanges.then(task)
+    pendingChanges++
+    const run = modChanges.then(task).finally(() => pendingChanges--)
     modChanges = run.catch(() => {})
     return run
 }
+
+// How far each file of a running update is, by path: waiting, downloading, ready or done.
+const rowSteps = new Map()
+// The line above the list while a mod update runs.
+let updateLine = ''
 
 const byId = id => document.getElementById(id)
 const modText = (key, values) => Lang.queryJS(`mods.${key}`, values)
@@ -177,6 +184,78 @@ function modDialog(title, description, items = []){
     toggleOverlay(true)
 }
 
+/* Downloading a version before its first start */
+
+// By server id: the percentage downloaded, null while the files are being checked.
+const versionDownloads = new Map()
+
+/** The check and download a launch runs, without the launch. */
+async function repairVersion(serverId, onProgress){
+    // FullRepair and repairFailure come from landing.js.
+    const repair = new FullRepair(ConfigManager.getCommonDirectory(), ConfigManager.getInstanceDirectory(),
+        ConfigManager.getLauncherDirectory(), serverId, DistroAPI.isDevMode())
+    repair.spawnReceiver()
+    const child = repair.childProcess
+    const failed = repairFailure(child)
+    try {
+        const invalid = await Promise.race([repair.verifyFiles(() => {}), failed])
+        if(invalid) await Promise.race([repair.download(onProgress), failed])
+    } finally {
+        if(child.connected) repair.destroyReceiver()
+    }
+}
+
+/** Queued with the mod changes, so that a launch waits for it. */
+async function downloadVersion(serverId){
+    if(versionDownloads.has(serverId)) return
+    const step = percent => {
+        versionDownloads.set(serverId, percent)
+        drawStartNotes()
+    }
+    step(null)
+    try {
+        await changeMods(() => repairVersion(serverId, step))
+    } catch(err) {
+        loggerMods.warn('Could not download the version.', err)
+        modDialog(modText('errorTitle'), modText('downloadFailed'))
+    } finally {
+        versionDownloads.delete(serverId)
+        drawStartNotes()
+    }
+    await refreshModsTab()
+    await refreshPacksTab()
+}
+
+/** The notice over a version that is not downloaded, with the button that does it. */
+function drawStartNote(prefix, serverId, missing){
+    const note = byId(`${prefix}StartNote`)
+    note.hidden = !missing
+    const percent = versionDownloads.get(serverId)
+    const busy = versionDownloads.has(serverId)
+    const button = note.querySelector('button')
+    button.disabled = busy
+    button.textContent = !busy ? modText('download') : percent == null ? modText('checkingFiles') : modText('downloadingVersion', { percent })
+    button.onclick = () => downloadVersion(serverId)
+}
+
+function drawStartNotes(){
+    for(const [prefix, view] of [['mod', modView], ['pack', packView]]){
+        const note = byId(`${prefix}StartNote`)
+        if(view.ctx) drawStartNote(prefix, view.ctx.serv.rawServer.id, !note.hidden)
+    }
+}
+
+function offerDownload(serverId){
+    setOverlayContent(modText('notDownloadedTitle'), modText('notDownloaded'), modText('download'), Lang.queryJS('landing.cancel'))
+    setOverlayExtras({ tone: 'warning' })
+    setOverlayHandler(() => {
+        toggleOverlay(false, false)
+        downloadVersion(serverId)
+    })
+    setDismissHandler(() => toggleOverlay(false, false))
+    toggleOverlay(true, true)
+}
+
 const ERRORS = { offline: 'errorOffline', ratelimit: 'errorBusy', gone: 'errorGone', http: 'errorServer', notfound: 'errorServer' }
 const errorText = err => modText(ERRORS[err?.code] ?? 'errorOther')
 
@@ -255,7 +334,7 @@ function askAboutClashes(rows, canFix){
 async function checkModsBeforeLaunch(serv, attempt = 0){
     if(attempt === 0){
         // The game must not start while an update is still changing files.
-        if(modBusy) setLaunchDetails(modText('finishing'))
+        if(pendingChanges) setLaunchDetails(modText('finishing'))
         await modChanges
     }
     const ctx = modContext(serv)
@@ -329,11 +408,11 @@ async function refreshModsTab(){
     const known = new Map(changed ? [] : modView.items.map(i => [i.path, i]))
     const items = readInventory(ctx).map(item => {
         const old = known.get(item.path)
-        return { ...item, current: old?.current, update: old?.update, cached: modCache.lookup(item.cacheId) }
+        return { ...item, current: old?.current, update: old?.update, held: old?.held, cached: modCache.lookup(item.cacheId) }
     })
     modView = { ctx, items, online: changed ? null : modView.online, error: modView.error, generation }
     renderInstalled()
-    if(changed) resetBrowse()
+    if(changed) modBrowser.reset()
     bindFolderDropButton(byId('settingsDropinFileSystemButton'), () => ctx.modsDir, async files => {
         DropinModUtil.addDropinMods(files, ctx.modsDir)
         await refreshModsTab()
@@ -363,7 +442,9 @@ async function checkForUpdates(){
             const project = projects.get(projectOf(i))
             return { id: i.cacheId, title: project.title, iconUrl: project.icon_url }
         })
-        modView.items = items.map(item => ({ ...item, cached: modCache.lookup(item.cacheId), update: updates.get(item.key) }))
+        const checked = items.map(item => ({ ...item, cached: modCache.lookup(item.cacheId), update: updates.get(item.key) }))
+        const held = ModStore.heldUpdates(ctx.instanceDir, checked, ctx.environment)
+        modView.items = checked.map(item => ({ ...item, held: held.get(item.key) }))
         modView.online = true
     } catch(err) {
         if(generation !== modView.generation) return
@@ -406,6 +487,8 @@ function showPicture(id){
 function modIcon(url, name, loading = false){
     const letter = () => el('span', { className: 'modIcon', textContent: name.charAt(0).toUpperCase(), ariaHidden: 'true' })
     if(url?.startsWith('file:')) return el('img', { className: 'modIcon', src: url, alt: '' })
+    // A resource pack's own pack.png, usually pixel art.
+    if(url?.startsWith('data:image/png;')) return el('img', { className: 'modIcon modPixel', src: url, alt: '' })
     if(url?.startsWith('https://cdn.modrinth.com/')){
         const img = el('img', { className: 'modIcon modLoading', alt: '', loading: 'lazy' })
         img.onload = () => img.classList.remove('modLoading')
@@ -430,11 +513,31 @@ function modButton(label, onclick){
     return el('button', { className: 'modBtn', textContent: label, onclick })
 }
 
+/** What a row says in place of its buttons while an update runs. */
+function stepLabel(step){
+    return el('span', { className: `modStep${step === 'downloading' ? ' modLoading' : ''}`, textContent: modText(`step_${step}`) })
+}
+
+// A newer version that is known not to fit is told about, not offered.
+const offered = item => Boolean(item.update) && !item.held
+
 const rowName = item => item.kind === 'pack' ? item.name : item.cached?.title ?? item.name
 const searchText = item => `${rowName(item)} ${item.name}`.toLowerCase()
 // Switching a mod you added renames its file, the row stays the same one.
 const rowKey = key => key.replace(/\.disabled$/, '')
-const installedRowFor = key => [...byId('modInstalledPane').querySelectorAll('.modRow')].find(row => row.dataset.key === rowKey(key))
+const rowIn = (pane, key) => [...byId(pane).querySelectorAll('.modRow')].find(row => row.dataset.key === key)
+const installedRowFor = key => rowIn('modInstalledPane', rowKey(key))
+
+// Redrawing replaces the rows, so the keyboard is put back where it was.
+function keepFocus(pane, draw){
+    const row = document.activeElement?.closest(`#${pane} .modRow`)
+    const at = row && [...row.querySelectorAll('input, button')].indexOf(document.activeElement)
+    draw()
+    if(row){
+        const controls = rowIn(pane, row.dataset.key)?.querySelectorAll('input, button')
+        ;(controls?.[at] ?? controls?.[controls.length - 1])?.focus({ preventScroll: true })
+    }
+}
 
 function installedRow(item){
     const name = rowName(item)
@@ -447,18 +550,25 @@ function installedRow(item){
     const switchLabel = el('label', { className: 'toggleSwitch' }, toggle, el('span', { className: 'toggleSwitchSlider' }))
     if(item.required) switchLabel.setAttribute('reqmod', '')
 
+    const step = rowSteps.get(item.path)
+    const buttons = step ? [stepLabel(step)] : [
+        offered(item) && modButton(modText('update'), () => updateMods([item.key])),
+        item.updated && modButton(modText('revert'), () => runModTask(() => ModStore.revert(modView.ctx.instanceDir, [item.key]))),
+        item.kind === 'added' && modButton(Lang.queryJS('settings.remove'), () => runModTask(() => removeMod(item)))
+    ]
     const row = el('div', { className: 'modRow' },
         modIcon(item.cached?.icon, name, loading),
         el('div', { className: 'modMain' },
             el('span', { className: 'modName', textContent: name }),
             el('span', { className: 'modSub' },
                 version,
-                item.update && el('span', { className: 'modNewer', textContent: ` → ${item.update.version_number}` }),
-                `${version ? ' · ' : ''}${source}`)),
-        item.update && modButton(modText('update'), () => updateMods([item.key])),
-        item.updated && modButton(modText('revert'), () => runModTask(() => ModStore.revert(modView.ctx.instanceDir, [item.key]))),
-        item.kind === 'added' && modButton(Lang.queryJS('settings.remove'), () => runModTask(() => removeMod(item))),
+                offered(item) && el('span', { className: 'modNewer', textContent: ` → ${item.update.version_number}` }),
+                version && ' · ',
+                // The reason is long, it shows on hover.
+                item.held ? el('span', { title: item.held.reason, textContent: modText('heldNote', { version: item.update.version_number }) }) : source)),
+        ...buttons.filter(Boolean),
         switchLabel)
+    if(step) row.dataset.step = step
     row.dataset.key = rowKey(item.key)
     row.dataset.search = searchText(item)
     row.toggleAttribute('enabled', item.enabled)
@@ -473,43 +583,40 @@ async function removeMod(item){
 
 function renderInstalled(){
     const { items, online, checking } = modView
-    // Redrawing replaces the rows, so note where the keyboard was.
-    const focused = document.activeElement?.closest('#modInstalledPane .modRow')
-    const focusedAt = focused && [...focused.querySelectorAll('input, button')].indexOf(document.activeElement)
     const groups = [
         ['settingsReqModsContent', items.filter(i => i.kind === 'pack' && i.required)],
         ['settingsOptModsContent', items.filter(i => i.kind === 'pack' && !i.required)],
         ['settingsDropinModsContent', items.filter(i => i.kind === 'added')]
     ]
-    for(const [id, list] of groups){
-        byId(id).replaceChildren(...list.map(installedRow))
-    }
+    keepFocus('modInstalledPane', () => {
+        for(const [id, list] of groups){
+            byId(id).replaceChildren(...list.map(installedRow))
+        }
+    })
     byId('modInstalledCount').textContent = `(${items.length})`
     byId('modInstalledSearch').placeholder = modText('searchInstalled')
 
-    const updates = items.filter(i => i.update).length
+    const updates = items.filter(offered).length
+    const held = items.filter(i => i.held).length
     byId('modUpdateAll').hidden = updates === 0
     byId('modUpdateAll').textContent = modText('updateAll', { count: updates })
     byId('modRevertAll').hidden = !items.some(i => i.updated)
 
     // Without the pack's files nothing can be compared, let alone called up to date.
     const notStarted = items.some(i => i.kind === 'pack' && !i.exists)
-    byId('modStartNote').hidden = !notStarted
-    byId('modStartNote').textContent = modText('launchFirst')
+    byId('modStartNote').querySelector('span').textContent = modText('notDownloaded')
+    drawStartNote('mod', modView.ctx.serv.rawServer.id, notStarted)
 
     let status = ''
-    if(checking) status = modText('checking')
+    if(updateLine) status = updateLine
+    else if(checking) status = modText('checking')
     else if(online === false) status = errorText(modView.error)
     else if(online && updates) status = modText('updatesFound', { count: updates })
+    else if(online && held) status = modText('heldBack', { count: held })
     else if(online && !notStarted) status = modText('upToDate')
     byId('modInstalledStatus').textContent = status
     showModProgress()
     filterInstalled()
-
-    if(focused){
-        const controls = installedRowFor(focused.dataset.key)?.querySelectorAll('input, button')
-        ;(controls?.[focusedAt] ?? controls?.[controls.length - 1])?.focus()
-    }
 }
 
 function showModProgress(){
@@ -557,27 +664,70 @@ function updateMods(keys){
     return runModTask(async () => {
         // Read once: switching versions meanwhile must not swap the list underneath.
         const { ctx, items: listed } = modView
-        const chosen = listed.filter(i => keys.includes(i.key) && i.update)
+        const chosen = listed.filter(i => keys.includes(i.key) && offered(i))
+        // Only a try with everything on offer tells what cannot fit: one left out might have helped.
+        const everything = listed.filter(offered).every(i => keys.includes(i.key))
         const installed = installedProjects(listed)
-        const plans = [], blocked = []
-        for(const item of chosen){
-            const plan = await ModStore.resolveInstall(modrinth, item.update, { loader: ctx.loader, gameVersion: ctx.gameVersion, installed })
-            if(plan.error){
-                blocked.push([item.name, await dependencyText(plan)])
-                continue
-            }
-            plans.push({ item, versions: plan.versions })
+        const step = (item, value) => {
+            rowSteps.set(item.path, value)
+            const old = installedRowFor(item.key)
+            if(!old) return
+            const row = installedRow(item)
+            // A row the search box filtered out stays out.
+            row.hidden = old.hidden
+            keepFocus('modInstalledPane', () => old.replaceWith(row))
         }
-        if(plans.length){
+        const say = (key, values) => byId('modInstalledStatus').textContent = updateLine = modText(key, values)
+        try {
+            chosen.forEach(item => step(item, 'waiting'))
+            const fetch = await ModStore.stager(modrinth, ctx.instanceDir)
             const items = await withMetadata(listed)
-            const staged = await ModStore.stage(modrinth, ctx.instanceDir, ModStore.updateEntries(plans))
-            for(const entry of staged) entry.meta = await ModCompat.readModMetadata(entry.path)
-            const result = ModStore.checkStaged(items.filter(i => !i.unused), staged, ctx.environment)
+
+            /** A version of one mod with what it newly needs, downloaded and read. */
+            const prepare = async (item, version) => {
+                const name = rowName(item)
+                if(version === item.update) say('downloading', { n: chosen.indexOf(item) + 1, total: chosen.length, name })
+                else say('olderTry', { name, version: version.version_number })
+                const plan = await ModStore.resolveInstall(modrinth, version, { loader: ctx.loader, gameVersion: ctx.gameVersion, installed })
+                if(plan.error) return { error: await dependencyText(plan) }
+                const builtFor = await ModStore.builtFor(modrinth, version, chosen)
+                step(item, 'downloading')
+                const files = []
+                for(const needed of plan.versions){
+                    const file = await fetch(needed)
+                    files.push({ version: needed, path: file, meta: await ModCompat.readModMetadata(file) })
+                }
+                step(item, 'ready')
+                return { files, builtFor }
+            }
+            const older = async (item, newest) => ModStore.olderVersions(
+                await modrinth.projectVersions(item.current.project_id, ctx.loader, ctx.gameVersion), item.current, newest)
+
+            const result = await ModStore.fitUpdates(items.filter(i => !i.unused), chosen.map(item => ({ item, version: item.update })),
+                ctx.environment, { prepare, older })
+            say('installing')
             const names = modNames(items)
-            blocked.push(...result.blocked.filter(b => b.entry.item).map(b => [b.entry.item.name, reasonText(b.problem, names)]))
+            const why = problem => typeof problem === 'string' ? problem : reasonText(problem, names)
+            const left = [
+                ...result.blocked.map(b => ({ ...b, row: why(b.problem) })),
+                ...result.partial.map(p => ({ ...p, row: modText('partial', { version: p.version.version_number, newest: p.item.update.version_number, reason: why(p.problem) }) }))
+            ]
             await ModStore.commit(ctx.instanceDir, result.ok, { modsDir: ctx.modsDir, trash: trashFile })
+            if(everything){
+                const added = result.ok.filter(e => !e.item).map(e => ({ current: e.version, enabled: true }))
+                ModStore.hold(ctx.instanceDir, [...listed, ...added], ctx.environment, Object.fromEntries(left
+                    .filter(l => l.item.current)
+                    .map(l => [l.item.current.project_id, { newest: l.item.update.id, at: (l.version ?? l.item.current).id, reason: why(l.problem) }])))
+            }
+            if(left.length) {
+                // Something having been updated changes what there is to say.
+                const kind = result.ok.length ? 'partial' : 'blocked'
+                modDialog(modText(`${kind}Title`), modText(`${kind}Desc`), left.map(l => [l.item.name, l.row]))
+            }
+        } finally {
+            rowSteps.clear()
+            updateLine = ''
         }
-        if(blocked.length) modDialog(modText('blockedTitle'), modText('blockedDesc'), blocked)
     })
 }
 
@@ -588,77 +738,142 @@ async function dependencyText({ error, project }){
 
 /* Browse Modrinth */
 
-let browse = { offset: 0, hits: [], total: 0, generation: 0, loaded: false }
+/**
+ * One Modrinth search: the box, the sort and the results. The Mods and Packs tabs
+ * each have one, told apart by the prefix of their element ids.
+ *
+ * @param {string} prefix
+ * @param {Object} tab
+ * @param {() => {type: string, loader: string, gameVersion: string, showing: string, empty: string}} tab.query
+ * @param {() => Promise<() => void>} tab.identify Finds out what the installed files are, returns how to keep it.
+ * @param {() => Map} tab.installed Installed projects by Modrinth id.
+ * @param {(hit: object) => void} tab.install
+ */
+function createBrowser(prefix, tab){
+    const part = name => byId(`${prefix}${name}`)
+    let browse = { offset: 0, hits: [], total: 0, generation: 0, loaded: false }
 
-function resetBrowse(){
-    browse = { offset: 0, hits: [], total: 0, generation: browse.generation + 1, loaded: false }
-    byId('modBrowseResults').replaceChildren()
-    byId('modBrowseMore').hidden = true
-    if(!byId('modBrowsePane').hidden) searchModrinth()
-}
+    async function search(more = false){
+        const generation = ++browse.generation
+        const offset = more ? browse.offset + MOD_PAGE : 0
+        const status = part('BrowseStatus')
+        const results = part('BrowseResults')
+        status.textContent = modText('searching')
+        part('BrowseMore').hidden = true
+        if(more) results.append(...skeletonRows(3))
+        else results.replaceChildren(...skeletonRows(6))
+        try {
+            const { type, loader, gameVersion } = tab.query()
+            const result = await modrinth.search({
+                query: part('BrowseSearch').value.trim(),
+                sort: part('SortSelected').dataset.sort,
+                type, loader, gameVersion, offset,
+                limit: MOD_PAGE
+            })
+            // Marking what is installed needs to know what each file is.
+            const keep = await tab.identify()
+            if(generation !== browse.generation) return
+            keep()
+            browse = { offset, hits: more ? [...browse.hits, ...result.hits] : result.hits, total: result.total_hits, generation, loaded: true }
+            render()
+        } catch(err) {
+            if(generation !== browse.generation) return
+            loggerMods.warn('Search failed.', err)
+            results.querySelectorAll('.modSkeleton').forEach(row => row.remove())
+            part('BrowseMore').hidden = !more
+            status.textContent = errorText(err)
+        }
+    }
 
-async function searchModrinth(more = false){
-    const { ctx } = modView
-    const generation = ++browse.generation
-    const offset = more ? browse.offset + MOD_PAGE : 0
-    const status = byId('modBrowseStatus')
-    const results = byId('modBrowseResults')
-    status.textContent = modText('searching')
-    byId('modBrowseMore').hidden = true
-    if(more) results.append(...skeletonRows(3))
-    else results.replaceChildren(...skeletonRows(6))
-    try {
-        const result = await modrinth.search({
-            query: byId('modBrowseSearch').value.trim(),
-            sort: byId('modSortSelected').dataset.sort,
-            loader: ctx.loader,
-            gameVersion: ctx.gameVersion,
-            offset,
-            limit: MOD_PAGE
-        })
-        // Marking what is installed needs to know what each file is.
-        const { items } = await identify(modView.items)
-        if(generation !== browse.generation) return
-        modView.items = modView.items.map(item => ({ ...item, current: items.find(i => i.key === item.key)?.current ?? item.current }))
-        browse = { offset, hits: more ? [...browse.hits, ...result.hits] : result.hits, total: result.total_hits, generation, loaded: true }
-        renderBrowse()
-    } catch(err) {
-        if(generation !== browse.generation) return
-        loggerMods.warn('Search failed.', err)
-        results.querySelectorAll('.modSkeleton').forEach(row => row.remove())
-        byId('modBrowseMore').hidden = !more
-        status.textContent = errorText(err)
+    function render(){
+        const { type, showing, empty } = tab.query()
+        const installed = tab.installed()
+        part('BrowseResults').replaceChildren(...browse.hits.map(hit => {
+            const link = el('a', { href: `https://modrinth.com/${type}/${encodeURIComponent(hit.slug)}`, textContent: modText('view') })
+            return el('div', { className: 'modRow' },
+                modIcon(hit.icon_url, hit.title),
+                el('div', { className: 'modMain' },
+                    el('span', { className: 'modName', textContent: hit.title }),
+                    el('span', { className: 'modSub', textContent: hit.description }),
+                    el('span', { className: 'modSub' },
+                        `${modText('downloads', { count: Intl.NumberFormat(undefined, { notation: 'compact' }).format(hit.downloads) })} · ${hit.license.replace(/^LicenseRef-(.*)$/, (_, name) => name.replaceAll('-', ' ') || 'Custom')} · `,
+                        link)),
+                installed.has(hit.project_id)
+                    ? el('span', { className: 'modDone', textContent: modText('installed') })
+                    : modButton(modText('install'), () => tab.install(hit)))
+        }))
+        part('BrowseStatus').textContent = browse.hits.length ? showing : empty
+        part('BrowseMore').hidden = browse.hits.length >= browse.total
+    }
+
+    function renderSort(){
+        const selected = part('SortSelected')
+        selected.textContent = modText(`sort_${selected.dataset.sort}`)
+        part('SortOptions').replaceChildren(...MOD_SORTS.map(sort => el('div', {
+            textContent: modText(`sort_${sort}`),
+            onclick: () => {
+                selected.dataset.sort = sort
+                renderSort()
+                search()
+            }
+        })))
+    }
+
+    let timer
+    part('BrowseSearch').oninput = () => {
+        clearTimeout(timer)
+        // One request per pause in typing, not one per letter.
+        timer = setTimeout(() => {
+            part('SortSelected').dataset.sort = part('BrowseSearch').value.trim() ? 'relevance' : 'downloads'
+            renderSort()
+            search()
+        }, 400)
+    }
+    part('BrowseMore').onclick = () => search(true)
+    clearOnEscape(part('BrowseSearch'))
+
+    return {
+        render,
+        /** Forget the results, they belong to another version or kind. */
+        reset(){
+            browse = { offset: 0, hits: [], total: 0, generation: browse.generation + 1, loaded: false }
+            part('BrowseResults').replaceChildren()
+            part('BrowseMore').hidden = true
+            if(!part('BrowsePane').hidden) search()
+        },
+        /** The pane came on screen. */
+        open(){
+            part('BrowseSearch').placeholder = modText('searchModrinth')
+            renderSort()
+            if(browse.loaded) render()
+            else search()
+        }
     }
 }
 
-function renderBrowse(){
-    const { ctx } = modView
-    const installed = installedProjects(modView.items)
-    byId('modBrowseResults').replaceChildren(...browse.hits.map(hit => {
-        const link = el('a', { href: `https://modrinth.com/mod/${encodeURIComponent(hit.slug)}`, textContent: modText('view') })
-        return el('div', { className: 'modRow' },
-            modIcon(hit.icon_url, hit.title),
-            el('div', { className: 'modMain' },
-                el('span', { className: 'modName', textContent: hit.title }),
-                el('span', { className: 'modSub', textContent: hit.description }),
-                el('span', { className: 'modSub' },
-                    `${modText('downloads', { count: Intl.NumberFormat(undefined, { notation: 'compact' }).format(hit.downloads) })} · ${hit.license.replace(/^LicenseRef-(.+)$/, (_, name) => name.replaceAll('-', ' '))} · `,
-                    link)),
-            installed.has(hit.project_id)
-                ? el('span', { className: 'modDone', textContent: modText('installed') })
-                : modButton(modText('install'), () => installMod(hit)))
-    }))
-    byId('modBrowseStatus').textContent = browse.hits.length
-        ? modText('showing', { loader: ctx.loader === 'fabric' ? 'Fabric' : 'Forge', version: ctx.gameVersion })
-        : modText('noResults')
-    byId('modBrowseMore').hidden = browse.hits.length >= browse.total
-}
+const modBrowser = createBrowser('mod', {
+    query: () => {
+        const { loader, gameVersion } = modView.ctx
+        return { type: 'mod', loader, gameVersion, empty: modText('noResults'),
+            showing: modText('showing', { loader: loader === 'fabric' ? 'Fabric' : 'Forge', version: gameVersion }) }
+    },
+    identify: async () => {
+        const { ctx } = modView
+        const { items } = await identify(modView.items)
+        return () => {
+            if(modView.ctx !== ctx) return
+            modView.items = modView.items.map(item => ({ ...item, current: items.find(i => i.key === item.key)?.current ?? item.current }))
+        }
+    },
+    installed: () => installedProjects(modView.items),
+    install: installMod
+})
 
 function installMod(hit){
     return runModTask(async () => {
         const { ctx } = modView
         // Without the pack's files there is no telling what is already there.
-        if(readInventory(ctx).some(i => !i.exists)) return modDialog(modText('blockedTitle'), modText('launchFirst'))
+        if(readInventory(ctx).some(i => !i.exists)) return offerDownload(ctx.serv.rawServer.id)
         const { items } = await identify(await withMetadata(readInventory(ctx)))
         const version = Modrinth.preferredVersion(await modrinth.projectVersions(hit.project_id, ctx.loader, ctx.gameVersion))
         if(!version) return modDialog(modText('errorTitle'), modText('noVersion'))
@@ -681,65 +896,36 @@ function installMod(hit){
 // The new files have to be identified before the results can say they are installed.
 async function refreshModsAfterInstall(){
     modView.items = (await identify(readInventory(modView.ctx))).items
-    renderBrowse()
+    modBrowser.render()
 }
 
 /* Bindings */
 
-function selectModPane(name){
+function selectPane(prefix, name, browser){
     for(const pane of ['Installed', 'Browse']){
-        byId(`modTab${pane}`).setAttribute('aria-selected', String(pane === name))
-        byId(`mod${pane}Pane`).hidden = pane !== name
+        byId(`${prefix}Tab${pane}`).setAttribute('aria-selected', String(pane === name))
+        byId(`${prefix}${pane}Pane`).hidden = pane !== name
     }
-    if(name === 'Browse'){
-        byId('modBrowseSearch').placeholder = modText('searchModrinth')
-        renderSort()
-        if(browse.loaded) renderBrowse()
-        else searchModrinth()
-    }
-}
-
-function renderSort(){
-    const selected = byId('modSortSelected')
-    selected.textContent = modText(`sort_${selected.dataset.sort}`)
-    byId('modSortOptions').replaceChildren(...MOD_SORTS.map(sort => el('div', {
-        textContent: modText(`sort_${sort}`),
-        onclick: () => {
-            selected.dataset.sort = sort
-            renderSort()
-            searchModrinth()
-        }
-    })))
-}
-
-byId('modTabInstalled').onclick = () => selectModPane('Installed')
-byId('modTabBrowse').onclick = () => selectModPane('Browse')
-byId('modInstalledSearch').oninput = filterInstalled
-byId('modUpdateAll').onclick = () => updateMods(modView.items.filter(i => i.update).map(i => i.key))
-byId('modRevertAll').onclick = () => runModTask(() => ModStore.revert(modView.ctx.instanceDir, modView.items.filter(i => i.updated).map(i => i.key)))
-byId('modBrowseMore').onclick = () => searchModrinth(true)
-
-let modSearchTimer
-byId('modBrowseSearch').oninput = () => {
-    clearTimeout(modSearchTimer)
-    // One request per pause in typing, not one per letter.
-    modSearchTimer = setTimeout(() => {
-        byId('modSortSelected').dataset.sort = byId('modBrowseSearch').value.trim() ? 'relevance' : 'downloads'
-        renderSort()
-        searchModrinth()
-    }, 400)
+    if(name === 'Browse') browser.open()
 }
 
 // Escape in a search box empties it, instead of leaving the settings.
-for(const id of ['modInstalledSearch', 'modBrowseSearch']){
-    byId(id).addEventListener('keydown', e => {
-        if(e.key === 'Escape' && e.target.value){
+function clearOnEscape(box){
+    box.addEventListener('keydown', e => {
+        if(e.key === 'Escape' && box.value){
             e.stopPropagation()
-            e.target.value = ''
-            e.target.oninput()
+            box.value = ''
+            box.oninput()
         }
     })
 }
+
+byId('modTabInstalled').onclick = () => selectPane('mod', 'Installed', modBrowser)
+byId('modTabBrowse').onclick = () => selectPane('mod', 'Browse', modBrowser)
+byId('modInstalledSearch').oninput = filterInstalled
+clearOnEscape(byId('modInstalledSearch'))
+byId('modUpdateAll').onclick = () => updateMods(modView.items.filter(offered).map(i => i.key))
+byId('modRevertAll').onclick = () => runModTask(() => ModStore.revert(modView.ctx.instanceDir, modView.items.filter(i => i.updated).map(i => i.key)))
 
 // Ask Modrinth when the tab comes on screen, not when the launcher starts.
 new IntersectionObserver(([entry]) => {

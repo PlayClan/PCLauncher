@@ -131,7 +131,7 @@
                     <span class="settingsFieldTitle"><span data-lang='settings.launcher.startupVersion'></span></span>
                     <span class="settingsFieldDesc"><span data-lang='settings.launcher.startupVersionDesc'></span></span>
                 </div>
-                <div id="settingsShaderpackWrapper">
+                <div class="settingsFieldSelect">
                     <div class="settingsSelectContainer">
                         <div class="settingsSelectSelected" id="settingsStartupVersionSelected"></div>
                         <div class="settingsSelectOptions" id="settingsStartupVersionOptions" hidden>
@@ -193,7 +193,7 @@
                     <button class="modTab" id="modTabBrowse" role="tab" aria-selected="false"><span data-lang='settings.mods.browse'></span></button>
                 </div>
                 <div class="loadingBar" id="modProgress" hidden></div>
-                <p class="modWarning" id="modStartNote" hidden></p>
+                <div class="modWarning modStart" id="modStartNote" hidden><span></span><button type="button" class="modBtn"></button></div>
                 <div id="modInstalledPane">
                     <p class="modNotice"><span data-lang='settings.mods.installedNotice'></span></p>
                     <div class="modToolbar">
@@ -247,24 +247,45 @@
                 </div>
             </div>
             <div id="settingsPacksContainer">
-                <div id="settingsShadersContainer">
-                    <div class="settingsModsHeader"><span data-lang='settings.mods.shaders'></span></div>
-                    <div id="settingsShaderpackDesc"><span data-lang='settings.mods.shadersDesc'></span></div>
-                    <div id="settingsShaderpackWrapper">
-                        <button id="settingsShaderpackButton"> + </button>
-                        <div class="settingsSelectContainer">
-                            <div class="settingsSelectSelected" id="settingsShadersSelected"><span data-lang='settings.mods.shadersSelect'></span></div>
-                            <div class="settingsSelectOptions" id="settingsShadersOptions" hidden>
-
-                            </div>
-                        </div>
+                <div class="modTabs" role="tablist">
+                    <button class="modTab" role="tab" id="packTabInstalled" aria-controls="packInstalledPane" aria-selected="true"><span data-lang='settings.mods.installed'></span> <span id="packInstalledCount"></span></button>
+                    <button class="modTab" role="tab" id="packTabBrowse" aria-controls="packBrowsePane" aria-selected="false"><span data-lang='settings.mods.browse'></span></button>
+                </div>
+                <div class="loadingBar" id="packProgress" hidden></div>
+                <div class="modWarning modStart" id="packStartNote" hidden><span></span><button type="button" class="modBtn"></button></div>
+                <div id="packInstalledPane" role="tabpanel">
+                    <p class="modNotice"><span data-lang='settings.packs.installedNotice'></span></p>
+                    <p class="modStatus" id="packInstalledStatus" aria-live="polite"></p>
+                    <button class="modBtn" id="packUpdateAll" hidden></button>
+                    <div id="settingsShadersContainer">
+                        <div class="settingsModsHeader"><span data-lang='settings.mods.shaders'></span></div>
+                        <div id="settingsShaderpackDesc"><span data-lang='settings.mods.shadersDesc'></span></div>
+                        <div id="settingsShaderpackContent" role="radiogroup"></div>
+                        <button class="packAdd" id="settingsShaderpackButton"><span data-lang='settings.packs.addShaders'></span> <span class="packRefreshNote"><span data-lang='settings.mods.refresh'></span></span></button>
+                    </div>
+                    <div id="settingsResourcepacksContainer">
+                        <div class="settingsModsHeader"><span data-lang='settings.mods.resourcepacks'></span></div>
+                        <div id="settingsResourcepackDesc"><span data-lang='settings.mods.resourcepacksDesc'></span></div>
+                        <div id="settingsResourcepackContent"></div>
+                        <button class="packAdd" id="settingsResourcepackButton"><span data-lang='settings.mods.addResourcepacks'></span> <span class="packRefreshNote"><span data-lang='settings.mods.refresh'></span></span></button>
                     </div>
                 </div>
-                <div id="settingsResourcepacksContainer">
-                    <div class="settingsModsHeader"><span data-lang='settings.mods.resourcepacks'></span></div>
-                    <div id="settingsResourcepackDesc"><span data-lang='settings.mods.resourcepacksDesc'></span></div>
-                    <button id="settingsResourcepackButton"><span data-lang='settings.mods.addResourcepacks'></span> <span id="settingsResourcepackRefreshNote"><span data-lang='settings.mods.refresh'></span></span></button>
-                    <div id="settingsResourcepackContent"></div>
+                <div id="packBrowsePane" role="tabpanel" hidden>
+                    <div class="modWarning"><span data-lang='settings.packs.browseNotice'></span></div>
+                    <div class="packKinds">
+                        <button class="modBtn" data-pack-kind="shader" aria-pressed="true"><span data-lang='settings.mods.shaders'></span></button>
+                        <button class="modBtn" data-pack-kind="texture" aria-pressed="false"><span data-lang='settings.mods.resourcepacks'></span></button>
+                    </div>
+                    <div class="modToolbar">
+                        <input type="search" class="modSearch" id="packBrowseSearch">
+                        <div class="settingsSelectContainer modSort">
+                            <div class="settingsSelectSelected" id="packSortSelected" data-sort="downloads"></div>
+                            <div class="settingsSelectOptions" id="packSortOptions" hidden></div>
+                        </div>
+                    </div>
+                    <p class="modStatus" id="packBrowseStatus" aria-live="polite"></p>
+                    <div id="packBrowseResults"></div>
+                    <button class="modBtn" id="packBrowseMore" hidden><span data-lang='settings.mods.more'></span></button>
                 </div>
             </div>
         </div>
@@ -428,7 +449,7 @@
                     <span class="settingsFieldTitle"><span data-lang='settings.launcher.language'></span></span>
                     <span class="settingsFieldDesc"><span data-lang='settings.launcher.languageDesc'></span></span>
                 </div>
-                <div id="settingsShaderpackWrapper">
+                <div class="settingsFieldSelect">
                     <div class="settingsSelectContainer">
                         <div class="settingsSelectSelected" id="settingsLanguageSelected"><span data-lang='app.language'></span></div>
                         <div class="settingsSelectOptions" id="settingsLanguageOptions" hidden>
@@ -542,4 +563,5 @@
     </div>
     <script src="./assets/js/scripts/settings.js"></script>
     <script src="./assets/js/scripts/mods.js"></script>
+    <script src="./assets/js/scripts/packs.js"></script>
 </div>

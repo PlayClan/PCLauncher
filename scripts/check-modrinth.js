@@ -12,6 +12,7 @@ const { createClient, preferredVersion, safeFileName, projectOfUrl } = require(p
 const compat = require(path.join(assets, 'modcompat'))
 const store = require(path.join(assets, 'modstore'))
 const { createCache, fileId } = require(path.join(assets, 'modcache'))
+const packs = require(path.join(assets, 'packstore'))
 
 const sha512 = data => crypto.createHash('sha512').update(data).digest('hex')
 
@@ -65,6 +66,9 @@ async function client(){
     assert.strictEqual(calls[0].options.headers['User-Agent'], 'check')
     const facets = JSON.parse(new URL(calls[0].url).searchParams.get('facets'))
     assert.deepStrictEqual(facets.slice(0, 3), [['project_type:mod'], ['categories:fabric'], ['versions:26.2']])
+    await client.search({ type: 'resourcepack', loader: 'minecraft', gameVersion: '26.2' })
+    assert.deepStrictEqual(JSON.parse(new URL(calls[1].url).searchParams.get('facets')),
+        [['project_type:resourcepack'], ['categories:minecraft'], ['versions:26.2']], 'packs have no client or server side')
 
     await rejects(client.version('gone'), 'notfound')
     await rejects(fakeClient({ '/version': () => answer(410) }).client.version('x'), 'gone')
@@ -141,6 +145,25 @@ function ranges(){
     const alone = store.checkStaged(items, [newSodium], env)
     assert.strictEqual(alone.ok.length, 0)
     assert.strictEqual(alone.blocked[0].problem.mod.id, 'iris')
+
+    // Only the update that declares a clash stays out, when the other one is fine without it.
+    const here = [
+        { key: 'iris', enabled: true, meta: mod('iris', '1.11.2', { depends: { sodium: '0.9.x' } }) },
+        { key: 'sodium', enabled: true, meta: mod('sodium', '0.9.1') }
+    ]
+    const laterIris = { item: here[0], meta: mod('iris', '1.11.4', { depends: { sodium: '0.9.x' } }) }
+    const pickySodium = { item: here[1], meta: mod('sodium', '0.9.4', { breaks: { iris: '<=1.11.4' } }) }
+    const picky = store.checkStaged(here, [laterIris, pickySodium], env)
+    assert.deepStrictEqual(picky.ok.map(e => e.item.key), ['iris'])
+    assert.deepStrictEqual(picky.blocked.map(b => b.entry.item.key), ['sodium'])
+
+    // Built for a newer Sodium than can go in: it waits, although its jar would load.
+    const waiting = { ...laterIris, builtFor: [{ project: 'S', name: 'Sodium' }] }
+    const held = store.checkStaged(here, [waiting, { ...pickySodium, version: { project_id: 'S' } }], env)
+    assert.deepStrictEqual(held.ok, [])
+    assert.deepStrictEqual(held.blocked.map(b => b.problem.kind), ['breaks', 'waits'])
+    const calmSodium = { item: here[1], meta: mod('sodium', '0.9.2'), version: { project_id: 'S' } }
+    assert.strictEqual(store.checkStaged(here, [waiting, calmSodium], env).ok.length, 2)
 
     // A dependency may be bundled inside another jar, or missing altogether.
     const needs = mod('needs', '1', { depends: { lib: '>=2' } })
@@ -295,20 +318,179 @@ async function planning(){
 
     const need = project => ({ project_id: project, version_id: null, dependency_type: 'required' })
     const lib = version('L1', 'lib', [])
-    const fake = { projectVersions: async project => project === 'lib' ? [lib] : [], version: async () => lib }
+    const fake = { projectVersions: async project => project === 'lib' ? [lib] : [], version: async () => lib, projects: async () => [] }
     const context = { loader: 'fabric', gameVersion: '26.2', installed: new Map([['api', { enabled: true }], ['off', { enabled: false }]]) }
     const wants = (...projects) => version('M1', 'mod', [], { dependencies: projects.map(need) })
     assert.deepStrictEqual((await store.resolveInstall(fake, wants('api', 'lib'), context)).versions.map(v => v.id), ['M1', 'L1'])
     assert.deepStrictEqual(await store.resolveInstall(fake, wants('off'), context), { error: 'disabled', project: 'off' })
     assert.deepStrictEqual(await store.resolveInstall(fake, wants('nothing'), context), { error: 'missing', project: 'nothing' })
+
+    // A build shared with NeoForge lists what only NeoForge needs, which Fabric never asks for.
+    const shared = fakeClient({ '/project/forgeonly/version': [], '/project/later/version': [],
+        'ids=%5B%22forgeonly': [{ id: 'forgeonly', loaders: ['neoforge'] }], 'ids=%5B%22later': [{ id: 'later', loaders: ['fabric'] }] }).client
+    assert.strictEqual((await store.resolveInstall(shared, wants('forgeonly'), context)).versions.length, 1)
+    assert.deepStrictEqual(await store.resolveInstall(shared, wants('later'), context), { error: 'missing', project: 'later' })
     const clash = version('M2', 'mod', [], { dependencies: [{ project_id: 'api', dependency_type: 'incompatible' }] })
     assert.deepStrictEqual(await store.resolveInstall(fake, clash, context), { error: 'incompatible', project: 'api' })
+}
+
+async function packFiles(dir){
+    const instance = path.join(dir, 'packs-instance')
+    const at = (...p) => path.join(instance, ...p)
+    const read = p => fs.readFileSync(at(p), 'utf8')
+    const zipped = (id, name, more) => {
+        const data = Buffer.from(`${id} ${name}`)
+        return { data, version: version(id, 'P1', [{ filename: name, url: `https://cdn.modrinth.com/${id}`, hashes: { sha512: sha512(data) } }], { version_number: id, ...more }) }
+    }
+    const files = {}
+    const serve = z => { files[`cdn.modrinth.com/${z.version.id}`] = () => answer(200, z.data); return z.version }
+    const { client } = fakeClient(files)
+    const trashed = []
+    const trash = async file => { trashed.push(path.basename(file)); await fs.remove(file); return true }
+    const install = (kind, v, more = {}) => packs.install(client, instance, kind, v, { shipped: new Set(), trash, ...more })
+
+    assert.strictEqual(await install('shader', serve(zipped('v1', 'Glow_1.zip'))), 'Glow_1.zip')
+    assert.strictEqual(read('shaderpacks/Glow_1.zip'), 'v1 Glow_1.zip')
+
+    // An update takes over what the game points at, shaders staying off if they were off.
+    fs.outputFileSync(at('config/iris.properties'), 'enableShaders=false\nshaderPack=Glow_1.zip\n')
+    fs.outputFileSync(at('shaderpacks/Glow_1.zip.txt'), 'BLOOM=false')
+    await install('shader', serve(zipped('v2', 'Glow_2.zip')), { replaces: 'Glow_1.zip' })
+    assert.strictEqual(read('config/iris.properties'), 'enableShaders=false\nshaderPack=Glow_2.zip\n')
+    assert.strictEqual(read('shaderpacks/Glow_2.zip.txt'), 'BLOOM=false', 'the pack keeps its settings')
+    assert.deepStrictEqual(trashed.splice(0), ['Glow_1.zip'])
+
+    // The pack's own zip stays, the file check would only download it again.
+    fs.outputFileSync(at('shaderpacks/Pack.zip'), 'shipped')
+    const shipped = new Set(['shaderpacks/Pack.zip', 'shaderpacks/Later.zip'])
+    fs.outputFileSync(at('config/iris.properties'), 'shaderPack=Pack.zip\n')
+    await install('shader', serve(zipped('v3', 'Pack_2.zip')), { shipped, replaces: 'Pack.zip' })
+    assert.strictEqual(read('shaderpacks/Pack.zip'), 'shipped')
+    assert.strictEqual(read('config/iris.properties'), 'shaderPack=Pack_2.zip\n')
+    assert.deepStrictEqual(trashed, [])
+
+    // Never written over, not even before the first start has downloaded it.
+    assert.strictEqual(await install('shader', serve(zipped('v4', 'Pack.zip')), { shipped, replaces: 'Pack.zip' }), 'Pack (v4).zip')
+    assert.strictEqual(await install('shader', serve(zipped('v5', 'Later.zip')), { shipped }), 'Later (v5).zip')
+    assert.strictEqual(read('shaderpacks/Pack.zip'), 'shipped')
+
+    // The same file name for the new version of your own pack simply takes its place.
+    await install('texture', serve(zipped('t1', 'Faithful.zip')))
+    fs.outputFileSync(at('options.txt'), 'fov:0.5\r\nresourcePacks:["vanilla","file/Faithful.zip"]\r\nincompatibleResourcePacks:[]\r\n')
+    assert.strictEqual(await install('texture', serve(zipped('t2', 'Faithful.zip')), { replaces: 'Faithful.zip' }), 'Faithful.zip')
+    assert.strictEqual(read('resourcepacks/Faithful.zip'), 't2 Faithful.zip')
+    await install('texture', serve(zipped('t3', 'Faithful 3.zip')), { replaces: 'Faithful.zip' })
+    assert.strictEqual(read('options.txt'), 'fov:0.5\r\nresourcePacks:["vanilla","file/Faithful 3.zip"]\r\nincompatibleResourcePacks:[]\r\n')
+
+    const damaged = zipped('t4', 'Bad.zip')
+    damaged.data = Buffer.from('not what was promised')
+    await rejects(install('texture', serve(damaged)), 'badfile')
+    await rejects(install('texture', serve(zipped('t5', 'evil.jar'))), 'badfile')
+    assert.ok(!fs.existsSync(at('modrinth-pack-staging')), 'no half download is left behind')
+
+    const file = path => ({ rawModule: { artifact: { path } }, subModules: [] })
+    assert.deepStrictEqual([...packs.shippedFiles([{ ...file(), subModules: [file('shaderpacks/A.zip')] }])], ['shaderpacks/A.zip'])
+
+    // Only the newest copy of a pack you have is offered an update.
+    const was = (id, date) => ({ id, project_id: 'P1', version_type: 'release', date_published: date })
+    const current = { a: was('1', '2025-01-01'), b: was('2', '2025-06-01') }
+    const items = [{ sha1: 'a' }, { sha1: 'b' }, { sha1: 'unknown' }]
+    const newer = was('3', '2026-01-01')
+    const answers = { current, releases: { a: newer, b: newer }, latest: {} }
+    assert.deepStrictEqual(packs.planPackUpdates(items, answers).map(u => u.item.sha1), ['b'])
+    assert.deepStrictEqual(packs.planPackUpdates(items, { current, releases: { a: was('2', '2025-06-01') }, latest: {} }), [])
+
+    // Only a zip the distribution brought is hidden by a newer copy, never one the player added.
+    const copy = (key, shipped, date, project = 'p') => ({ key, shipped, current: { project_id: project, date_published: date } })
+    const copies = [copy('old', true, '2025-01-01'), copy('mine', false, '2025-02-01'), copy('new', false, '2025-06-01'),
+        copy('alone', true, '2025-01-01', 'q'), { key: 'unknown', shipped: true }]
+    assert.deepStrictEqual([...packs.supersededPacks(copies)], ['old'])
+}
+
+async function pins(){
+    const chosen = [{ name: 'Sodium', current: { id: 'old', project_id: 'S', date_published: '2026-01-01' } }]
+    const fake = { version: async id => ({ date_published: id === 'newer' ? '2026-02-01' : '2025-01-01' }) }
+    const pinned = id => ({ dependencies: [{ dependency_type: 'required', project_id: 'S', version_id: id }] })
+    assert.deepStrictEqual(await store.builtFor(fake, pinned('newer'), chosen), [{ project: 'S', name: 'Sodium', date: '2026-02-01' }])
+    for(const id of ['old', 'older', null]) assert.deepStrictEqual(await store.builtFor(fake, pinned(id), chosen), [])
+}
+
+// What did not fit is not offered again until something that decides it changes.
+function holds(dir){
+    const item = (key, current, update) => ({ key, enabled: true, current: { id: current, project_id: `P-${key}` }, update: update && { id: update } })
+    const before = [item('sodium', 's1', 's3'), item('iris', 'i1', 'i2')]
+    const after = [item('sodium', 's2', 's3'), item('iris', 'i2', null)]
+    const loader = { fabricloader: '0.19.3' }
+    store.hold(dir, before, loader, { 'P-sodium': { newest: 's3', at: 's2', reason: 'breaks' } })
+    const held = (items, environment = loader) => [...store.heldUpdates(dir, items, environment).keys()]
+    assert.deepStrictEqual(held(after), ['sodium'])
+    assert.deepStrictEqual(held([item('sodium', 's1', 's3'), after[1]]), [], 'a reverted mod is offered again')
+    assert.deepStrictEqual(held(after, { fabricloader: '0.20.1' }), [], 'another loader')
+    assert.deepStrictEqual(held([after[0], item('iris', 'i2', 'i3')]), [], 'a new release of another mod')
+    assert.deepStrictEqual(held([after[0], { ...after[1], enabled: false }]), [], 'another mod switched off')
+    assert.deepStrictEqual(store.load(dir).overrides, {})
+}
+
+// The newest of several mods do not load together. Each should still get as far as it can.
+async function fallback(){
+    const day = n => `2026-0${n}-01`
+    const list = ['1', '2', '3', '4'].map((n, i) => ({ id: n, version_type: i === 2 ? 'beta' : 'release', date_published: day(i + 1) }))
+    const older = current => store.olderVersions(list, { ...list[current], version_type: 'release' }, list[3]).map(v => v.id)
+    assert.deepStrictEqual(older(0), ['2'], 'older than the newest, newer than installed, releases only')
+    assert.deepStrictEqual(older(1), [])
+
+    const meta = (id, version, extra = {}) => ({ id, name: id, version, provides: [], environment: '*', depends: {}, breaks: {}, bundled: [], ...extra })
+    const items = [['iris', '1.11.2', { depends: { sodium: '0.9.x' } }], ['sodium', '0.9.1'], ['options', '1', { depends: { sodium: '>=0.9.1' } }],
+        ['kotlin', '1'], ['extra', '1']].map(([key, version, extra]) => ({ key, name: key, enabled: true, meta: meta(key, version, extra) }))
+    const builds = new Map()
+    const build = (key, version, date, extra, builtFor = []) => {
+        const v = { id: `${key}-${version}`, project_id: key, date_published: day(date), dependencies: [] }
+        builds.set(v.id, { files: [{ version: v, path: v.id, meta: meta(key, version, extra) }], builtFor })
+        return v
+    }
+    const forNewerSodium = [{ project: 'sodium', name: 'sodium', date: day(3) }]
+    const newLoader = { depends: { fabricloader: '>=0.19.5' } }
+    const newest = {
+        iris: build('iris', '1.11.4', 4, { depends: { sodium: '0.9.x' } }, forNewerSodium),
+        sodium: build('sodium', '0.9.4', 6, { breaks: { iris: '<=1.11.4' } }),
+        options: build('options', '2.2.9', 6, { depends: { sodium: '=0.9.4' } }),
+        kotlin: build('kotlin', '2.0.0', 6, newLoader),
+        extra: build('extra', '9.0.0', 6, newLoader)
+    }
+    const back = {
+        iris: [build('iris', '1.11.3', 2, { depends: { sodium: '0.9.x' } })],
+        sodium: [build('sodium', '0.9.2', 3, {})],
+        options: [build('options', '2.2.7', 5, { depends: { sodium: '=0.9.4' } }), build('options', '2.2.4', 3, { depends: { sodium: '>=0.9.2' } })],
+        kotlin: [build('kotlin', '1.5.0', 5, newLoader), build('kotlin', '1.2.0', 4, {})],
+        extra: []
+    }
+    const fit = async fallbacks => {
+        const tried = []
+        const result = await store.fitUpdates(items, items.map(item => ({ item, version: newest[item.key] })), { minecraft: '26.2', fabricloader: '0.19.3' }, {
+            prepare: async (item, version) => { tried.push(version.id); return builds.get(version.id) },
+            older: async item => [...fallbacks[item.key]]
+        })
+        const partial = result.partial.map(p => `${p.version.id} ${p.problem.kind}`)
+        return { got: result.ok.map(e => e.version.id).sort(), left: result.blocked.map(b => `${b.item.key} ${b.problem.kind}`), partial, tried }
+    }
+    const best = await fit(back)
+    assert.deepStrictEqual(best.got, ['iris-1.11.4', 'kotlin-1.2.0', 'options-2.2.4', 'sodium-0.9.2'])
+    assert.deepStrictEqual(best.left, ['extra depends'])
+    assert.deepStrictEqual(best.partial, ['sodium-0.9.2 breaks', 'options-2.2.4 depends', 'kotlin-1.2.0 depends'])
+    assert.ok(!best.tried.includes('iris-1.11.3'), 'one that only waits keeps its version')
+    // With no Sodium to move to, the one waiting for it steps back instead.
+    const stuck = await fit({ ...back, sodium: [] })
+    assert.deepStrictEqual(stuck.got, ['iris-1.11.3', 'kotlin-1.2.0'])
+    assert.deepStrictEqual(stuck.left, ['sodium breaks', 'options depends', 'extra depends'])
 }
 
 async function main(){
     const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'modrinth-check-'))
     try {
         await client()
+        await pins()
+        await fallback()
+        holds(path.join(dir, 'holds'))
         await downloads(dir)
         ranges()
         fixes()
@@ -317,6 +499,7 @@ async function main(){
         await planning()
         await blocking()
         await distributionCheck(dir)
+        await packFiles(dir)
         console.log('Modrinth checks passed.')
     } finally {
         await fs.remove(dir)
