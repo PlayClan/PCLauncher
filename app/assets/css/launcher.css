@@ -4,6 +4,8 @@
 /* How long the shop, news and events panels take to slide. SLIDE_MS in landing.js matches it. */
 :root {
     --slide: 1s;
+    /* Side margin shared by all four corners of the landing view. */
+    --edge: clamp(32px, 5vw, 72px);
 }
 
 /*******************************************************************************
@@ -2937,7 +2939,8 @@ input:checked + .toggleSwitchSlider:before {
     display: inline-flex;
     width: 15%;
     height: 100%;
-    justify-content: flex-end;
+    box-sizing: border-box;
+    padding-left: var(--edge);
 }
 #landingContainer > #upper > #content {
     display: inline-flex;
@@ -2948,6 +2951,9 @@ input:checked + .toggleSwitchSlider:before {
     display: inline-flex;
     width: 15%;
     height: 100%;
+    justify-content: flex-end;
+    box-sizing: border-box;
+    padding-right: var(--edge);
 }
 
 /* Lower content container. */
@@ -3029,6 +3035,9 @@ input:checked + .toggleSwitchSlider:before {
     height: 100%;
     width: 33%;
     display: inline-flex;
+    justify-content: flex-end;
+    box-sizing: border-box;
+    padding-right: var(--edge);
 }
 
 /*******************************************************************************
@@ -4162,7 +4171,7 @@ input:checked + .toggleSwitchSlider:before {
     justify-content: flex-start;
 }
 [data-off~="serverStatus"] #landingContainer > #lower > #left #content {
-    left: 3vw;
+    left: calc(var(--edge) - 6px); /* minus the button padding */
     z-index: 1;
 }
 .landingShortcut {
@@ -4502,11 +4511,18 @@ input:checked + .toggleSwitchSlider:before {
     text-shadow: 0px 0px 20px #4CAF50;
 }
 
+/* Keep the Start row and progress at their natural width, growing leftwards from the margin. */
+#landingContainer > #lower > #right > .bot_wrapper {
+    flex-shrink: 0;
+}
+
 /* Launch details main container, hidden until launch processing begins. */
 #launch_details {
     position: relative;
     top: 25px;
     display: none;
+    /* Room for the cancel button, which overflows the fixed width set in uicore.js. */
+    margin-right: 42px;
 }
  
 /* Left side of launch details container, displays percentage and a divider. */

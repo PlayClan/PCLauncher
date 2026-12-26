@@ -157,43 +157,16 @@ document.getElementById('launch_button').addEventListener('click', async e => {
         )
         setOverlayHandler(() => {
             toggleOverlay(false, false)
-            onLaunchConfirmed()
+            launchGame()
         })
         setDismissHandler(() => {
             toggleOverlay(false, false)
         })
         toggleOverlay(true, true)
     } else {
-        onLaunchConfirmed()
-    }
-})
-
-function onLaunchConfirmed(){
-    if (FEATURES.serverConnect && ConfigManager.getAutoConnect() && !ConfigManager.getAutoConnectAsked()) {
-        setOverlayContent(
-            Lang.queryJS('landing.autoConnectTitle'),
-            Lang.queryJS('landing.autoConnectContent'),
-            Lang.queryJS('landing.autoConnectYes'),
-            Lang.queryJS('landing.autoConnectNo')
-        )
-        setOverlayHandler(() => {
-            ConfigManager.setAutoConnect(false)
-            ConfigManager.setAutoConnectAsked(true)
-            toggleOverlay(false, false)
-            launchGame()
-        })
-        setDismissHandler(() => {
-            ConfigManager.setAutoConnect(true)
-            ConfigManager.setAutoConnectAsked(true)
-            toggleOverlay(false, false)
-            launchGame()
-        })
-        toggleOverlay(true, true)
-    } else {
-        ConfigManager.setAutoConnectAsked(true)
         launchGame()
     }
-}
+})
 
 async function launchGame() {
     try {

@@ -76,7 +76,7 @@ const DEFAULT_CONFIG = {
             resWidth: 1280,
             resHeight: 720,
             fullscreen: false,
-            autoConnect: true,
+            autoConnect: false,
             launchDetached: true
         },
         launcher: {
@@ -88,7 +88,6 @@ const DEFAULT_CONFIG = {
             launchOnStartup: false,
             startupVersion: 'noversion',
             language: 'hu_HU',
-            autoConnectAsked: false,
             languageAsked: false,
             launcherVersion: null,
             dataDirectory: dataPath
@@ -879,14 +878,6 @@ exports.getLanguage = function(def = false){
 
 exports.setLanguage = function(language){
     config.settings.launcher.language = language
-}
-
-exports.getAutoConnectAsked = function(def = false){
-    return !def ? config.settings.launcher.autoConnectAsked : DEFAULT_CONFIG.settings.launcher.autoConnectAsked
-}
-
-exports.setAutoConnectAsked = function(autoConnectAsked){
-    config.settings.launcher.autoConnectAsked = autoConnectAsked
 }
 
 exports.getLanguageAsked = function(def = false){

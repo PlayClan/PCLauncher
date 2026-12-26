@@ -234,10 +234,6 @@ errorLaunchLibraryButtonAlt = "Libraries mappa megnyitása"
 launched = "Kész. Jó játékot!"
 offlineSessionTitle = "Nem sikerült megújítani a Microsoft bejelentkezést"
 offlineSessionContent = "Ellenőrizd az internetkapcsolatot. Az online szerverek elutasíthatnak, amíg a bejelentkezés meg nem újul."
-autoConnectTitle = "Automatikus csatlakozás a szerverre"
-autoConnectContent = "Szeretnéd-e bekapcsolva hagyni az automatikus csatlakozást? Ezzel a beállítással automatikusan csatlakozni fogsz a szerverhez, amikor elindítod a Minecraft-ot."
-autoConnectYes = "Kikapcsolás"
-autoConnectNo = "Maradjon bekapcsolva"
 eventsButton = "Események"
 
 [js.discord]
