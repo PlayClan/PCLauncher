@@ -11,6 +11,8 @@ buildDependenciesFromSource: false
 
 files:
   - '!{dist,.gitignore,.vscode,docs,dev-app-update.yml,.nvmrc,eslint.config.mjs}'
+  # They hold the signing credentials and must never ship.
+  - '!{.env,.env.*,*.env}'
 
 extraResources:
   - 'libraries'
@@ -35,6 +37,11 @@ mac:
       arch:
         - 'x64'
         - 'arm64'
+    # The updater installs from the zip. The dmg is for first installs.
+    - target: 'zip'
+      arch:
+        - 'x64'
+        - 'arm64'
   artifactName: 'PlayClan-Launcher-setup-${version}-${arch}.${ext}'
   category: 'public.app-category.games'
   notarize: false
@@ -51,6 +58,10 @@ afterSign: 'scripts/notarize.js'
 linux: 
   target:
     - target: 'AppImage'
+      arch:
+        - 'x64'
+        - 'arm64'
+    - target: 'deb'
       arch:
         - 'x64'
         - 'arm64'

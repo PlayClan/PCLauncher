@@ -42,6 +42,8 @@ webFrame.setVisualZoomLevelLimits(1, 1)
 
 // Initialize auto updates in production environments.
 let updateCheckListener
+// The update a Mac is fetching, so a failed download or install can still offer the disk image.
+let macUpdateVersion = null
 if(!isDev){
     ipcRenderer.on('autoUpdateNotification', (event, arg, info) => {
         switch(arg){
@@ -51,21 +53,22 @@ if(!isDev){
                 break
             case 'update-available':
                 loggerAutoUpdater.info('New update available', info.version)
-                showUpdateUI(info)
-                
                 if(process.platform === 'darwin'){
-                    info.darwindownload = `https://github.com/PlayClan/PCLauncher/releases/download/v${info.version}/PlayClan-Launcher-setup-${info.version}${process.arch === 'arm64' ? '-arm64' : '-x64'}.dmg`
-                    showUpdateUI(info)
+                    macUpdateVersion = info.version
                 }
-                
+                showUpdateUI(info)
                 populateSettingsUpdateInformation(info)
                 break
             case 'update-downloaded':
                 loggerAutoUpdater.info('Update ' + info.version + ' ready to be installed.')
+                // Another check would only stage the same update again.
+                clearInterval(updateCheckListener)
                 settingsUpdateButtonStatus(Lang.queryJS('uicore.installNow'), false, () => {
-                    if(!isDev){
-                        const window = remote.getCurrentWindow()
-                        window.close()
+                    if(process.platform === 'darwin'){
+                        // Closing the window does not install on a Mac.
+                        ipcRenderer.send('autoUpdateAction', 'installUpdateNow')
+                    } else {
+                        remote.getCurrentWindow().close()
                     }
                 })
                 showUpdateUI(info)
@@ -82,7 +85,12 @@ if(!isDev){
                 break
             case 'realerror':
                 // A failed check or download must not leave the button busy.
-                settingsUpdateButtonStatus(Lang.queryJS('settings.searchForUpdate'))
+                if(macUpdateVersion != null){
+                    const dmg = `https://github.com/PlayClan/PCLauncher/releases/download/v${macUpdateVersion}/PlayClan-Launcher-setup-${macUpdateVersion}-${process.arch === 'arm64' ? 'arm64' : 'x64'}.dmg`
+                    settingsUpdateButtonStatus(Lang.queryJS('settings.updateDarwin'), false, () => shell.openExternal(dmg))
+                } else {
+                    settingsUpdateButtonStatus(Lang.queryJS('settings.searchForUpdate'))
+                }
                 if(info != null && info.code != null){
                     if(info.code === 'ERR_UPDATER_INVALID_RELEASE_FEED'){
                         loggerAutoUpdater.info('No suitable releases found.')

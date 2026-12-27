@@ -3,7 +3,7 @@ remoteMain.initialize()
 
 // Requirements
 const { app, BrowserWindow, ipcMain, Menu, shell, dialog, ipcRenderer } = require('electron')
-const autoUpdater                       = require('electron-updater').autoUpdater
+const electronUpdater                   = require('electron-updater')
 const ejse                              = require('ejs-electron')
 const fs                                = require('fs')
 const isDev                             = require('./app/assets/js/isdev')
@@ -25,6 +25,9 @@ if(!isFirstInstance) {
     app.quit()
 }
 
+// The deb build can leave its marker inside the AppImage, which would hand AppImage users to the deb updater.
+const autoUpdater = process.env.APPIMAGE ? new electronUpdater.AppImageUpdater() : electronUpdater.autoUpdater
+
 let isUpdateDownloaded = false
 let localWebServerPort = 0
 let loginSession = '';
@@ -42,9 +45,6 @@ function initAutoUpdater(event, data) {
     if(isDev){
         autoUpdater.autoInstallOnAppQuit = false
         autoUpdater.updateConfigPath = path.join(__dirname, 'dev-app-update.yml')
-    }
-    if(process.platform === 'darwin'){
-        autoUpdater.autoDownload = false
     }
     autoUpdater.on('update-available', (info) => {
         event.sender.send('autoUpdateNotification', 'update-available', info)

@@ -1744,13 +1744,7 @@ function populateSettingsUpdateInformation(data){
         settingsUpdateChangelogText.innerHTML = data.releaseNotes
         populateVersionInformation(data.version, settingsUpdateVersionValue, settingsUpdateVersionTitle, settingsUpdateVersionCheck)
         
-        if(process.platform === 'darwin'){
-            settingsUpdateButtonStatus(Lang.queryJS('settings.updateDarwin'), false, () => {
-                shell.openExternal(data.darwindownload)
-            })
-        } else {
-            settingsUpdateButtonStatus(Lang.queryJS('settings.download'), true)
-        }
+        settingsUpdateButtonStatus(Lang.queryJS('settings.download'), true)
     } else {
         settingsUpdateTitle.innerHTML = Lang.queryJS('settings.noUpdate')
         settingsUpdateChangelogCont.style.display = 'none'
