@@ -8,9 +8,9 @@
                 <div id="settingsNavItemsContent">
                     <button class="settingsNavItem" rSc="settingsTabAccount" id="settingsNavAccount" selected><span data-lang='settings.navbar.account'></span></button>
                     <button class="settingsNavItem" rSc="settingsTabMinecraft"><span data-lang='settings.navbar.minecraft'></span></button>
-                    <button class="settingsNavItem" id="settingsNavMods" rSc="settingsTabMods"><span data-lang='settings.navbar.mods'></span></button>
-                    <button class="settingsNavItem" id="settingsNavPacks" rSc="settingsTabPacks"><span data-lang='settings.navbar.packs'></span></button>
-                    <button class="settingsNavItem" rSc="settingsTabJava"><span data-lang='settings.navbar.java'></span></button>
+                    <button class="settingsNavItem needsVersion" id="settingsNavMods" rSc="settingsTabMods"><span data-lang='settings.navbar.mods'></span></button>
+                    <button class="settingsNavItem needsVersion" id="settingsNavPacks" rSc="settingsTabPacks"><span data-lang='settings.navbar.packs'></span></button>
+                    <button class="settingsNavItem needsVersion" rSc="settingsTabJava"><span data-lang='settings.navbar.java'></span></button>
                     <button class="settingsNavItem" rSc="settingsTabLauncher"><span data-lang='settings.navbar.launcher'></span></button>
                     <div class="settingsNavSpacer"></div>
                     <button class="settingsNavItem" rSc="settingsTabAbout" id="settingsNavAbount"><span data-lang='settings.navbar.about'></span></button>
@@ -140,7 +140,7 @@
                     </div>
                 </div>
             </div>
-            <div class="settingsFieldContainer">
+            <div class="settingsFieldContainer needsVersion">
                 <div class="settingsFieldLeft">
                     <span class="settingsFieldTitle"><span data-lang='settings.minecraft.folders'></span></span>
                     <span class="settingsFieldDesc"><span data-lang='settings.minecraft.foldersDesc'></span></span>
@@ -150,7 +150,7 @@
                     <button class="settingsFolderButton" data-folder="screenshots"><span data-lang='settings.minecraft.openScreenshots'></span></button>
                 </div>
             </div>
-            <div class="settingsFieldContainer">
+            <div class="settingsFieldContainer needsVersion">
                 <div class="settingsFieldLeft">
                     <span class="settingsFieldTitle"><span data-lang='settings.minecraft.copy'></span></span>
                     <span class="settingsFieldDesc"><span data-lang='settings.minecraft.copyDesc'></span></span>
@@ -162,7 +162,7 @@
                     </div>
                 </div>
             </div>
-            <div class="settingsFieldContainer">
+            <div class="settingsFieldContainer needsVersion">
                 <div class="settingsFieldLeft">
                     <span class="settingsFieldTitle"><span data-lang='settings.minecraft.backup'></span></span>
                     <span class="settingsFieldDesc"><span data-lang='settings.minecraft.backupDesc'></span></span>
@@ -171,7 +171,7 @@
                     <button class="settingsFolderButton" id="settingsBackupButton"><span data-lang='settings.minecraft.backupButton'></span></button>
                 </div>
             </div>
-            <div id="settingsBackupList"></div>
+            <div id="settingsBackupList" class="needsVersion"></div>
             <div class="settingsFieldContainer">
                 <div class="settingsFieldLeft">
                     <span class="settingsFieldTitle" id="title-PruneBackups"><span data-lang='settings.minecraft.prune'></span></span>
@@ -184,7 +184,7 @@
                     </label>
                 </div>
             </div>
-            <div class="settingsFieldContainer" id="settingsImportContainer" hidden>
+            <div class="settingsFieldContainer needsVersion" id="settingsImportContainer" hidden>
                 <div class="settingsFieldLeft">
                     <span class="settingsFieldTitle"><span data-lang='settings.minecraft.import'></span></span>
                     <span class="settingsFieldDesc"><span data-lang='settings.minecraft.importDesc'></span></span>

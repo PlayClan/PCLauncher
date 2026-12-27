@@ -464,6 +464,13 @@ async function quickJoin(server, version, button){
     }
     // Looking the release up takes a moment, and another dialog may have opened in it.
     if(launchBusy() || isOverlayVisible()) return
+    if(!wanted && !release){
+        setOverlayContent(serverText('mismatchTitle'), serverText('noVersions'), Lang.queryJS('settings.ok'))
+        setOverlayExtras({ tone: 'warning' })
+        setOverlayHandler(null)
+        toggleOverlay(true)
+        return
+    }
 
     const installed = () => (wanted === selected
         ? distro.getServerById(ConfigManager.getSelectedServer())
@@ -513,8 +520,8 @@ async function quickJoin(server, version, button){
         ...(release && {
             choices: [
                 { value: 'create', label: serverText('createOption', { version: release }), detail: serverText('createDetail') },
-                { value: 'join', label: serverText('joinWith', { version: wanted }), detail: serverText('joinWithDetail') }
-            ],
+                wanted && { value: 'join', label: serverText('joinWith', { version: wanted }), detail: serverText('joinWithDetail') }
+            ].filter(Boolean),
             chosen: 'create'
         })
     })

@@ -462,6 +462,11 @@ function updateSelectedServer(serv){
     }
     ConfigManager.setSelectedServer(serv != null ? serv.rawServer.id : null)
     ConfigManager.save()
+    // Settings of a version have nothing to show without one.
+    document.body.toggleAttribute('data-no-version', serv == null)
+    if(serv == null && document.querySelector('.settingsNavItem.needsVersion[selected]')){
+        settingsNavItemListener(document.getElementById('settingsNavAccount'), false)
+    }
     checkForBadge(serv)
     server_selection_button.innerHTML = '\u2022 ' + (serv != null ? serv.rawServer.name + (serv.rawServer.mainServer || serv.rawServer.custom ? '' : ' <span class="warning">(!)</span>') : Lang.queryJS('landing.noServer'))
     if(getCurrentView() === VIEWS.settings){
@@ -1226,8 +1231,10 @@ async function dlAsync(login = true) {
             setLaunchDetails(Lang.queryJS('landing.launched'))
 
             // Init Discord Hook
-            DiscordWrapper.initRPC(distro.rawDistribution.discord, serv.rawServer.discord)
-            hasRPC = true
+            if(distro.rawDistribution.discord && serv.rawServer.discord){
+                DiscordWrapper.initRPC(distro.rawDistribution.discord, serv.rawServer.discord)
+                hasRPC = true
+            }
             if (ConfigManager.getAllowLauncherHide()) {
                 ipcRenderer.send('hide-window')
                 toggleLaunchArea(false)

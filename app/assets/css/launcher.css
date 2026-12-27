@@ -5188,6 +5188,10 @@ input:checked + .toggleSwitchSlider:before {
 .customAction:focus-visible {
     opacity: 1;
 }
+/* Set by updateSelectedServer. */
+[data-no-version] .needsVersion {
+    display: none !important;
+}
 .customEmpty {
     width: 300px;
     margin: 13px auto;

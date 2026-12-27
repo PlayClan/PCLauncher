@@ -281,6 +281,12 @@ function syncModConfigurations(data){
         }
     }
 
+    // Without the official list its versions are not gone, only unknown, so their choices stay.
+    if(data.rawDistribution.servers.length === 0){
+        const synced = new Set(syncedCfgs.map(cfg => cfg.id))
+        syncedCfgs.push(...ConfigManager.getModConfigurations().filter(cfg => !synced.has(cfg.id)))
+    }
+
     ConfigManager.setModConfigurations(syncedCfgs)
     ConfigManager.save()
 }

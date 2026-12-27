@@ -151,6 +151,16 @@ async function main(){
     fs.writeJsonSync(distroFile, distribution)
     DistroAPI.commonDir = path.join(tmp, 'common')
     DistroAPI.instanceDir = path.join(tmp, 'instances')
+    // No server and no saved copy: only the player's own versions, and nothing is written.
+    const pullRemote = DistroAPI.pullRemote
+    DistroAPI.pullRemote = async () => ({ data: null })
+    const alone = await DistroAPI.getDistribution()
+    assert.deepStrictEqual(alone.servers.map(serv => serv.rawServer.id), [record.id])
+    assert.strictEqual(alone.getMainServer().rawServer.id, record.id)
+    assert.ok(!fs.existsSync(path.join(tmp, 'distribution.json')))
+    DistroAPI.pullRemote = pullRemote
+    DistroAPI.rawDistribution = null
+
     DistroAPI.toggleDevMode(true)
     const listed = () => distro.servers.map(serv => serv.rawServer.id)
     const distro = await DistroAPI.getDistribution()

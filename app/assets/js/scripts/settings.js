@@ -135,6 +135,7 @@ async function initSettingsValues(){
     for(const v of sEls) {
         const cVal = v.getAttribute('cValue')
         const serverDependent = v.hasAttribute('serverDependent') // Means the first argument is the server id.
+        if(serverDependent && !ConfigManager.getSelectedServer()) continue
         const gFn = ConfigManager['get' + cVal]
         const gFnOpts = []
         if(serverDependent) {
@@ -191,6 +192,7 @@ function saveSettingsValues(){
     Array.from(sEls).map((v, index, arr) => {
         const cVal = v.getAttribute('cValue')
         const serverDependent = v.hasAttribute('serverDependent') // Means the first argument is the server id.
+        if(serverDependent && !ConfigManager.getSelectedServer()) return
         const sFn = ConfigManager['set' + cVal]
         const sFnOpts = []
         if(serverDependent) {
@@ -1585,6 +1587,7 @@ function bindMinMaxRam(server) {
  */
 async function prepareJavaTab(){
     const server = (await DistroAPI.getDistribution()).getServerById(ConfigManager.getSelectedServer())
+    if(!server) return
     bindMinMaxRam(server)
     bindRangeSlider(server)
     populateMemoryStatus()
@@ -1807,7 +1810,7 @@ async function prepareSettings(first = false) {
         initSettingsValidators()
         prepareUpdateTab()
         bindInstantSave()
-    } else {
+    } else if(ConfigManager.getSelectedServer()){
         await prepareModsTab()
         await prepareCopySettings()
         // Not awaited, measuring large backups must not hold the settings back.

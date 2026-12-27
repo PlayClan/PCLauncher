@@ -366,7 +366,7 @@ async function populateServerListings(){
     const distro = await DistroAPI.getDistribution()
     const giaSel = ConfigManager.getSelectedServer()
     const servers = distro.servers.filter(serv => !serv.rawServer.custom)
-    let htmlString = ''
+    let htmlString = servers.length ? '' : `<p class="customEmpty">${Lang.queryJS('overlay.emptyOfficial')}</p>`
     for(const serv of servers){
         htmlString += `<button class="serverListing" servid="${serv.rawServer.id}" ${serv.rawServer.id === giaSel ? 'selected' : ''}>
             <img class="serverListingImg" src="${serv.rawServer.icon}"/>
@@ -420,7 +420,9 @@ async function prepareServerSelectionList(){
     const distro = await DistroAPI.getDistribution()
     populateCustomListings(distro)
     setServerListingHandlers()
-    showVersionPane(distro.getServerById(ConfigManager.getSelectedServer())?.rawServer.custom ? 'custom' : 'official')
+    const selected = distro.getServerById(ConfigManager.getSelectedServer())
+    const official = selected ? !selected.rawServer.custom : distro.servers.some(serv => !serv.rawServer.custom)
+    showVersionPane(official ? 'official' : 'custom')
 }
 
 function prepareAccountSelectionList(){

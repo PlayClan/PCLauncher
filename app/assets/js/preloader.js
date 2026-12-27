@@ -25,6 +25,9 @@ DistroAPI['instanceDir'] = ConfigManager.getInstanceDirectory()
 // Load Strings
 LangLoader.setupLanguage()
 
+// The page listens once its scripts have run. A result sent before that, as when offline, would be lost.
+const pageReady = new Promise(resolve => document.addEventListener('DOMContentLoaded', resolve, { once: true }))
+
 /**
  * 
  * @param {HeliosDistribution} data 
@@ -35,11 +38,11 @@ function onDistroLoad(data){
         // Resolve the selected server if its value has yet to be set.
         if(ConfigManager.getSelectedServer() == null || data.getServerById(ConfigManager.getSelectedServer()) == null){
             logger.info('Determining default selected server..')
-            ConfigManager.setSelectedServer(data.getMainServer().rawServer.id)
+            ConfigManager.setSelectedServer(data.getMainServer()?.rawServer.id ?? null)
             ConfigManager.save()
         }
     }
-    ipcRenderer.send('distributionIndexDone', data != null)
+    pageReady.then(() => ipcRenderer.send('distributionIndexDone', data != null))
 }
 
 // Ensure Distribution is downloaded and cached.

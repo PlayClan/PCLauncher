@@ -16,6 +16,14 @@ class LauncherDistributionAPI extends DistributionAPI {
         return res
     }
 
+    /** With neither the server nor a saved copy, the player's own versions still work. Nothing is saved, so the next start asks again. */
+    async loadDistribution(){
+        return super.loadDistribution().catch(err => {
+            console.warn('Starting without the official versions.', err)
+            return { version: '1.0.0', servers: [] }
+        })
+    }
+
     async getDistribution(){
         return this.withCustomVersions(await super.getDistribution())
     }
