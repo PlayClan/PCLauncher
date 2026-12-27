@@ -5193,7 +5193,32 @@ input:checked + .toggleSwitchSlider:before {
     display: flex;
     flex-direction: column;
     gap: 12px;
-    width: 300px;
+    width: 316px;
+    padding: 0px 8px;
+    box-sizing: border-box;
+    min-height: 0;
+}
+/* The form is taller than a list, and in a small window only its fields scroll. */
+#serverSelectContent:has(> #customForm:not([hidden])) {
+    height: 92%;
+}
+#customFields {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    min-height: 0;
+    overflow-y: auto;
+    margin: 0px -8px;
+    padding: 2px 8px;
+}
+#customFields > * {
+    flex-shrink: 0;
+}
+#customFields::-webkit-scrollbar {
+    width: 2px;
+}
+#customFields::-webkit-scrollbar-thumb {
+    background: rgba(255, 255, 255, 0.5);
 }
 #customForm label {
     display: flex;

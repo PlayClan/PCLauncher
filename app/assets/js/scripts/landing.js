@@ -267,10 +267,10 @@ async function offerBringOver(dist, target){
  * @param {Object} dist The distribution.
  * @param {{id: string?, dir: string}} source The folder to copy from.
  * @param {Object} target The version to copy into.
- * @param {{title: string, content: string, yes: string, no: string}} text The question.
+ * @param {{title: string, content: string, yes: string, no: string, failed?: string}} text The question.
  * @returns {Promise<'copied'|'declined'|false>} False when the question was left unanswered.
  */
-async function askToBring(dist, source, target, { title, content, yes, no }){
+async function askToBring(dist, source, target, { title, content, yes, no, failed = Lang.queryJS('landing.bringOverFailed') }){
     const items = [
         [Lang.queryJS('landing.bringOverWorlds'), await DropinModUtil.countWorlds(source.dir)],
         [Lang.queryJS('landing.bringOverScreenshots'), await DropinModUtil.countScreenshots(source.dir)]
@@ -312,13 +312,13 @@ async function askToBring(dist, source, target, { title, content, yes, no }){
                 const shippedBy = servers => new Set(servers.flatMap(serv => serv.modules.map(mdl => mdl.rawModule.artifact?.path)))
                 await changeMods(() => DropinModUtil.bringOver(
                     { dir: source.dir, fabric: fs.existsSync(path.join(source.dir, 'config', 'iris.properties')), shipped: shippedBy(dist.servers) },
-                    { dir: path.join(ConfigManager.getInstanceDirectory(), target.rawServer.id), fabric: target.modules.some(mdl => mdl.rawModule.type === Type.Fabric), shipped: shippedBy([target]) },
+                    { dir: path.join(ConfigManager.getInstanceDirectory(), target.rawServer.id), fabric: CustomVersions.usesIris(target), shipped: shippedBy([target]) },
                     packs
                 ))
                 finish('copied')
             } catch(err) {
                 loggerLanding.error('Could not bring over the older version', err)
-                tell(Lang.queryJS('landing.bringOverFailed'), { tone: 'error', detail: err.message.split(',')[0] })
+                tell(failed, { tone: 'error', detail: err.message.split(',')[0] })
             }
         })
         // Escape clicks this button from script. That closes the question without deciding it.

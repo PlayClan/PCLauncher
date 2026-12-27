@@ -43,6 +43,7 @@ microsoft = "Microsoft fiók"
 cancel = "Mégse"
 
 [ejs.overlay]
+copyFromLabel = "Másolás innen"
 forgeSteps = "A Forge azt kéri, hogy a telepítőjét a játékosok maguk töltsék le. Töltsd le az Installer fájlt az oldaláról, majd válaszd ki itt."
 forgePage = "A Forge letöltési oldalának megnyitása"
 chooseInstaller = "Telepítő kiválasztása"
@@ -214,6 +215,8 @@ desc = "A PlayClan Launcher új verzióra frissült! Itt találhatók a legfriss
 close = "Bezárás"
 
 [js.landing]
+copyIntoContent = "Innen: {source}. Ide: {target}. Az eredeti változatlan marad. Egy újabb Minecraftban használt világ nem biztos, hogy biztonságosan megnyílik."
+copyIntoFailed = "Nem sikerült mindent átmásolni. Az eredetiek változatlanok."
 installingLoader = "A {loader} telepítése, ez néhány percig is tarthat..."
 installerMissing = "A Forge telepítő eltűnt. Válaszd ki újra a Modok lapon."
 bringOverTitle = "Átmásoljuk a dolgaidat?"
@@ -650,6 +653,8 @@ noUpdate = "Frissítések keresése"
 off = "Kikapcsolva"
 
 [js.overlay]
+copyNothing = "Semmi"
+copyOfficial = "Minecraft Launcher"
 notInstaller = "Ez a fájl nem Forge telepítő."
 wrongMinecraft = "Ez a telepítő a Minecraft {found} verzióhoz való. Válassz egyet a {wanted} verzióhoz."
 mismatch = "Ez a fájl nem egyezik azzal, amit a Forge közzétett. Töltsd le újra."
@@ -706,6 +711,13 @@ noEvents = "Nincs esemény jelenleg"
 noEventsDesc = "Jelenleg nincs esemény. Kérlek nézz vissza később."
 
 [js.servers]
+mismatchCreate = "Egyik verziód sem egyezik a szerverével."
+continue = "Tovább"
+createOption = "Minecraft {version} verzió létrehozása"
+createDetail = "Letölti, majd csatlakozik a szerverhez."
+joinWith = "Belépés Minecraft {version} verzióval"
+joinWithDetail = "Lehet, hogy a szerver nem enged be."
+creating = "Minecraft {version} verzió létrehozása..."
 join = "Gyors belépés"
 players = "{players} / {max} játékos"
 offline = "Nem elérhető"

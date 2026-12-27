@@ -15,31 +15,37 @@
             <button class="modBtn" id="customNew"><span data-lang='overlay.newVersion'></span></button>
         </div>
         <form id="customForm" hidden>
-            <label id="customMinecraftField">
-                <span>Minecraft</span>
-                <select id="customMinecraft" class="modSearch"></select>
-            </label>
-            <label id="customLoaderField">
-                <span data-lang='overlay.loaderLabel'></span>
-                <select id="customLoader" class="modSearch"></select>
-            </label>
-            <label id="customLoaderVersionField" hidden>
-                <span data-lang='overlay.loaderVersionLabel'></span>
-                <select id="customLoaderVersion" class="modSearch"></select>
-            </label>
-            <div id="customInstallerField" hidden>
-                <p data-lang='overlay.forgeSteps'></p>
-                <a id="customForgeLink" href="#" data-lang='overlay.forgePage'></a>
-                <div>
-                    <button type="button" class="modBtn" id="customInstallerPick" data-lang='overlay.chooseInstaller'></button>
-                    <span id="customInstallerName"></span>
+            <div id="customFields">
+                <label id="customMinecraftField">
+                    <span>Minecraft</span>
+                    <select id="customMinecraft" class="modSearch"></select>
+                </label>
+                <label id="customLoaderField">
+                    <span data-lang='overlay.loaderLabel'></span>
+                    <select id="customLoader" class="modSearch"></select>
+                </label>
+                <label id="customLoaderVersionField" hidden>
+                    <span data-lang='overlay.loaderVersionLabel'></span>
+                    <select id="customLoaderVersion" class="modSearch"></select>
+                </label>
+                <div id="customInstallerField" hidden>
+                    <p data-lang='overlay.forgeSteps'></p>
+                    <a id="customForgeLink" href="#" data-lang='overlay.forgePage'></a>
+                    <div>
+                        <button type="button" class="modBtn" id="customInstallerPick" data-lang='overlay.chooseInstaller'></button>
+                        <span id="customInstallerName"></span>
+                    </div>
+                    <input type="file" id="customInstaller" accept=".jar" hidden>
                 </div>
-                <input type="file" id="customInstaller" accept=".jar" hidden>
+                <label>
+                    <span data-lang='overlay.nameLabel'></span>
+                    <input type="text" id="customName" class="modSearch" maxlength="40" autocomplete="off" spellcheck="false">
+                </label>
+                <label id="customCopyField" hidden>
+                    <span data-lang='overlay.copyFromLabel'></span>
+                    <select id="customCopyFrom" class="modSearch"></select>
+                </label>
             </div>
-            <label>
-                <span data-lang='overlay.nameLabel'></span>
-                <input type="text" id="customName" class="modSearch" maxlength="40" autocomplete="off" spellcheck="false">
-            </label>
             <p class="modStatus" id="customStatus" aria-live="polite"></p>
             <div id="customFormActions">
                 <button type="button" class="modBtn" id="customBack"><span data-lang='overlay.back'></span></button>

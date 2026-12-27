@@ -11,6 +11,7 @@ let loaderLookup = 0
 const versionElement = id => document.getElementById(id)
 const overlayText = (key, names) => Lang.queryJS(`overlay.${key}`, names)
 
+const OFFICIAL_SOURCE = ':official'
 const forgePage = minecraft => `https://files.minecraftforge.net/net/minecraftforge/forge/index_${encodeURIComponent(minecraft)}.html`
 
 /** What to say about a Forge installer that will not do, or null for any other error. */
@@ -75,6 +76,8 @@ async function openCustomForm(serv){
     versionElement('customLoaderVersionField').hidden = true
     versionElement('customInstallerField').hidden = true
     versionElement('customInstaller').value = ''
+    versionElement('customCopyField').hidden = true
+    versionElement('customCopyFrom').replaceChildren()
     name.value = serv?.rawServer.name ?? ''
     name.placeholder = serv?.rawServer.minecraftVersion ?? ''
     submit.textContent = overlayText(renamedVersion ? 'save' : 'create')
@@ -97,8 +100,40 @@ async function openCustomForm(serv){
     }
     select.replaceChildren(...CustomVersions.playableReleases(manifest).map(id => new Option(id, id)))
     versionElement('customLoader').replaceChildren(...Object.entries(CustomVersions.LOADERS).map(([type, label]) => new Option(label, type)))
+    await showCopySources()
     await showLoaderChoices()
     select.focus()
+}
+
+/** Lists where a new version can take worlds and settings from. Nothing is picked to begin with. */
+async function showCopySources(){
+    const distro = await DistroAPI.getDistribution()
+    const candidates = [
+        [OFFICIAL_SOURCE, overlayText('copyOfficial'), DropinModUtil.officialMinecraftDir()],
+        ...distro.servers.map(serv => [serv.rawServer.id, serv.rawServer.name, path.join(ConfigManager.getInstanceDirectory(), serv.rawServer.id)])
+    ]
+    const useful = await Promise.all(candidates.map(([, , dir]) => DropinModUtil.hasSomethingToImport(dir)))
+    const sources = candidates.filter((_, i) => useful[i])
+    versionElement('customCopyFrom').replaceChildren(new Option(overlayText('copyNothing'), ''), ...sources.map(([value, label]) => new Option(label, value)))
+    versionElement('customCopyField').hidden = sources.length === 0
+}
+
+/** Shows what the chosen folder holds and copies it into the version just made, once the player agrees. */
+async function copyIntoNewVersion(from){
+    const distro = await DistroAPI.getDistribution()
+    const target = distro.getServerById(ConfigManager.getSelectedServer())
+    const official = from === OFFICIAL_SOURCE
+    const source = official
+        ? { id: null, dir: DropinModUtil.officialMinecraftDir() }
+        : { id: from, dir: path.join(ConfigManager.getInstanceDirectory(), from) }
+    const names = { source: distro.getServerById(source.id)?.rawServer.name, target: target.rawServer.name }
+    await askToBring(distro, source, target, {
+        title: Lang.queryJS('landing.bringOverTitle'),
+        content: Lang.queryJS(official ? 'landing.bringOverOfficialContent' : 'landing.copyIntoContent', names),
+        yes: Lang.queryJS('landing.bringOverYes'),
+        no: Lang.queryJS('landing.bringOverNo'),
+        failed: Lang.queryJS('landing.copyIntoFailed')
+    })
 }
 
 /** Offers the loaders that have a build for the chosen release, with the newest stable one picked. */
@@ -258,7 +293,10 @@ versionElement('customForm').onsubmit = async e => {
             await renameVersion(renamedVersion, name)
         } else {
             const minecraft = versionElement('customMinecraft').value
+            const from = versionElement('customCopyFrom').value
             await createVersion(minecraft, name, await chosenLoader(minecraft))
+            // The version is made by now, so a failure here is not one of saving it.
+            if(from) await copyIntoNewVersion(from).catch(err => console.error('Could not copy into the new version', err))
         }
     } catch(err) {
         console.error('Could not save the version', err)

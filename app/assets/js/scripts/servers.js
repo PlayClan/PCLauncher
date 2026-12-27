@@ -441,18 +441,28 @@ function launchBusy(){
         || (document.getElementById('launch_button').disabled && ConfigManager.getSelectedServer() != null)
 }
 
+/** The newest release this computer can play that the server says it takes, or null. */
+async function releaseFor(server){
+    const manifest = await new MojangIndexProcessor(ConfigManager.getCommonDirectory(), '').loadVersionManifest().catch(() => null)
+    return manifest ? ServerBrowser.pickVersion(server, CustomVersions.playableReleases(manifest)) : null
+}
+
 /** Says which server and which Minecraft version before anything starts. */
 async function quickJoin(server, version){
     if(launchBusy()) return
     const { distro, versions, selected } = await installedVersions()
     // With no version that matches the server, the newest is offered and the player decides.
     const wanted = version ?? ServerBrowser.newest(versions)
+    // With none that matches, a version of the server's release can be made instead.
+    const release = version ? null : await releaseFor(server)
+    // Looking the release up takes a moment, and another dialog may have opened in it.
+    if(launchBusy() || isOverlayVisible()) return
 
-    const join = () => {
-        const target = wanted === selected
-            ? distro.getServerById(ConfigManager.getSelectedServer())
-            : distro.servers.find(serv => serv.rawServer.minecraftVersion === wanted)
-        const serv = target ?? distro.getMainServer()
+    const installed = () => (wanted === selected
+        ? distro.getServerById(ConfigManager.getSelectedServer())
+        : distro.servers.find(serv => serv.rawServer.minecraftVersion === wanted)) ?? distro.getMainServer()
+
+    const join = serv => {
         if(serv.rawServer.id !== ConfigManager.getSelectedServer()) updateSelectedServer(serv)
         // Back to the landing screen, where the launch shows its progress.
         if(eventsActive) document.getElementById('eventsButton').click()
@@ -463,22 +473,49 @@ async function quickJoin(server, version){
         requestLaunch({ hostname: server.host, port: server.port })
     }
 
+    const createAndJoin = async () => {
+        setOverlayContent(serverText('mismatchTitle'), serverText('creating', { version: release }), Lang.queryJS('settings.ok'))
+        setOverlayExtras({ busy: true })
+        toggleOverlay(true)
+        try {
+            // Closes the dialog and selects what it made.
+            await createVersion(release, '', { type: 'vanilla' })
+        } catch(err) {
+            loggerServers.warn('Could not make a version for the server', err)
+            setOverlayContent(serverText('mismatchTitle'), overlayText('createFailed'), Lang.queryJS('settings.ok'))
+            setOverlayExtras({ tone: 'error' })
+            setOverlayHandler(() => toggleOverlay(false))
+            toggleOverlay(true)
+            return
+        }
+        join(distro.getServerById(ConfigManager.getSelectedServer()))
+    }
+
     setOverlayContent(
         serverText(version ? 'confirmTitle' : 'mismatchTitle'),
-        serverText(version ? 'confirm' : 'mismatch'),
-        serverText(version ? 'confirmJoin' : 'joinAnyway'),
+        serverText(version ? 'confirm' : release ? 'mismatchCreate' : 'mismatch'),
+        serverText(version ? 'confirmJoin' : release ? 'continue' : 'joinAnyway'),
         serverText('cancel'))
     setOverlayExtras({
         tone: version ? 'info' : 'warning',
         items: [
             [serverText('server'), server.name],
             !version && [serverText('serverVersion'), server.version],
-            [serverText('gameVersion'), wanted]
-        ].filter(Boolean)
+            !release && [serverText('gameVersion'), wanted]
+        ].filter(Boolean),
+        ...(release && {
+            choices: [
+                { value: 'create', label: serverText('createOption', { version: release }), detail: serverText('createDetail') },
+                { value: 'join', label: serverText('joinWith', { version: wanted }), detail: serverText('joinWithDetail') }
+            ],
+            chosen: 'create'
+        })
     })
     setOverlayHandler(() => {
+        const create = release && overlayChoice() === 'create'
         toggleOverlay(false, false)
-        join()
+        if(create) createAndJoin()
+        else join(installed())
     })
     setDismissHandler(() => {
         toggleOverlay(false, false)

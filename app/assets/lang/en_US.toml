@@ -43,6 +43,7 @@ microsoft = "Microsoft account"
 cancel = "Cancel"
 
 [ejs.overlay]
+copyFromLabel = "Copy from"
 forgeSteps = "Forge asks players to download its installer themselves. Get the Installer file from its page, then choose it here."
 forgePage = "Open Forge's download page"
 chooseInstaller = "Choose installer"
@@ -214,6 +215,8 @@ desc = "PlayClan Launcher has been updated to the newest version! Here you can f
 close = "Close"
 
 [js.landing]
+copyIntoContent = "From {source} into {target}. The original stays as it is. A world from a newer Minecraft may not open safely."
+copyIntoFailed = "Not everything could be copied. The originals are unchanged."
 installingLoader = "Installing {loader}, this can take a few minutes..."
 installerMissing = "The Forge installer is gone. Choose it again in the Mods tab."
 bringOverTitle = "Bring your things over?"
@@ -651,6 +654,8 @@ noUpdate = "Check for updates"
 off = "Turned OFF"
 
 [js.overlay]
+copyNothing = "Nothing"
+copyOfficial = "Minecraft Launcher"
 notInstaller = "That file is not a Forge installer."
 wrongMinecraft = "That installer is for Minecraft {found}. Choose one for {wanted}."
 mismatch = "That file does not match what Forge published. Download it again."
@@ -707,6 +712,13 @@ noEvents = "No events available"
 noEventsDesc = "There are no events available at the moment. Please check back later."
 
 [js.servers]
+mismatchCreate = "None of your versions matches this server."
+continue = "Continue"
+createOption = "Make a Minecraft {version} version"
+createDetail = "Downloads it, then joins the server."
+joinWith = "Join with Minecraft {version}"
+joinWithDetail = "The server may refuse you."
+creating = "Making a Minecraft {version} version..."
 join = "Quick join"
 players = "{players} / {max} online"
 offline = "Offline"

@@ -151,6 +151,7 @@ async function main(){
     assert.strictEqual(DropinModUtil.hasPlayed(instances), false)
 
     await installers()
+    await copying()
     console.log('check-custom passed')
 }
 
@@ -224,6 +225,24 @@ async function installers(){
     fs.writeFileSync(kept, forgeJar)
     await forge.ensure(forgeOptions)
     assert.strictEqual(runs, 3)
+}
+
+// Copying into a new version takes worlds and settings, leaves packs behind and only reads the source.
+async function copying(){
+    const from = path.join(tmp, 'official-minecraft')
+    const to = path.join(tmp, 'new-version')
+    for(const [file, text] of [['options.txt', 'key_key.jump:key.keyboard.space\n'], ['saves/My World/level.dat', 'world'], ['screenshots/a.png', 'shot'], ['servers.dat', 'list'], ['resourcepacks/Old.zip', 'pack'], ['mods/a.jar', 'mod']]){
+        fs.outputFileSync(path.join(from, file), text)
+    }
+    fs.ensureDirSync(to)
+    const tree = dir => fs.readdirSync(dir, { recursive: true }).map(String).sort()
+        .map(name => [name, fs.statSync(path.join(dir, name)).isFile() ? fs.readFileSync(path.join(dir, name), 'utf8') : ''])
+    const before = tree(from)
+    const side = dir => ({ dir, fabric: false, shipped: new Set() })
+    await DropinModUtil.bringOver(side(from), side(to))
+    assert.deepStrictEqual(tree(from), before)
+    assert.deepStrictEqual(tree(to).filter(([, text]) => text).map(([name]) => name.replaceAll('\\', '/')),
+        ['options.txt', 'saves/My World/level.dat', 'screenshots/a.png', 'servers.dat'])
 }
 
 main().finally(() => fs.removeSync(tmp)).catch(err => {
