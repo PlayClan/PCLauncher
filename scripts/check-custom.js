@@ -93,9 +93,6 @@ async function main(){
         assert.ok(!CustomVersions.isValid({ ...quilt, loader }), JSON.stringify(loader))
     }
     const raw = CustomVersions.toRawServer(quilt)
-    // Forge and NeoForge stay on the game's own Java, the others may use a newer one.
-    const javaOf = type => CustomVersions.toRawServer({ ...quilt, java: 17, loader: { type, version: '1' } }).javaOptions.supported
-    assert.deepStrictEqual(['vanilla', 'fabric', 'quilt', 'neoforge', 'forge'].map(javaOf), ['>=17.x', '>=17.x', '>=17.x', '17.x', '17.x'])
     assert.deepStrictEqual([raw.loader, raw.loaderVersion, raw.description], ['quilt', '0.30.2', 'Quilt 0.30.2'])
     assert.strictEqual(CustomVersions.loaderOf({ rawServer: raw, modules: [] }), 'quilt')
     assert.strictEqual(CustomVersions.loaderOf({ rawServer: {}, modules: [{ rawModule: { type: 'Fabric' } }] }), 'fabric')
@@ -118,7 +115,7 @@ async function main(){
     ConfigManager.addCustomVersion(record)
     ConfigManager.addCustomVersion({ id: '../x' })
     const distroFile = path.join(tmp, 'distribution_dev.json')
-    const distribution = { version: '1.0.0', servers: [{ id: 'Official-1.21.4', name: 'Official', minecraftVersion: '1.21.4', address: 'localhost', mainServer: true, discord: { shortId: 'Official' }, modules: [] }] }
+    const distribution = { version: '1.0.0', servers: [{ id: 'Official-1.21.4', name: 'Official', minecraftVersion: '1.21.4', address: 'localhost', mainServer: true, discord: { shortId: 'Official' }, javaOptions: { supported: '>=21', suggestedMajor: 21 }, modules: [] }] }
     fs.writeJsonSync(distroFile, distribution)
     DistroAPI.commonDir = path.join(tmp, 'common')
     DistroAPI.instanceDir = path.join(tmp, 'instances')
@@ -131,6 +128,8 @@ async function main(){
     assert.strictEqual(custom.effectiveJavaOptions.supported, '8.x')
     assert.strictEqual(custom.rawServer.discord.shortId, '1.12.2')
     assert.strictEqual(distro.getMainServer().rawServer.id, 'Official-1.21.4')
+    // The distribution says 21 or newer, the launcher takes 21 itself.
+    assert.strictEqual(distro.getMainServer().effectiveJavaOptions.supported, '21.x')
     assert.strictEqual(distro.rawDistribution.servers.length, 1)
     assert.strictEqual(await DistroAPI.getDistribution(), distro)
 

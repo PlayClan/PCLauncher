@@ -38,6 +38,12 @@ class LauncherDistributionAPI extends DistributionAPI {
         const discord = this.distribution.getMainServer()?.rawServer.discord
         this.distribution.servers = official.concat(ConfigManager.getCustomVersions().map(record =>
             new HeliosServer(CustomVersions.toRawServer(record, discord), this.commonDir, this.instanceDir)))
+        // A version runs on the Java major it names, never on whatever newer one is installed.
+        for(const serv of this.distribution.servers){
+            if(serv.rawServer.javaOptions?.suggestedMajor){
+                serv.effectiveJavaOptions.supported = `${serv.effectiveJavaOptions.suggestedMajor}.x`
+            }
+        }
     }
 }
 

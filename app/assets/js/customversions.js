@@ -79,8 +79,6 @@ exports.newRecord = (minecraft, name, java, loader = { type: 'vanilla' }) => ({
 exports.toRawServer = function(record, discord){
     const { type, version } = record.loader
     const name = exports.cleanName(record.name) || exports.defaultName(record.minecraft, type)
-    // Forge and NeoForge releases are made for the Java Mojang ships with the game, not whichever is newest.
-    const exactJava = record.java === 8 || exports.usesInstaller(type)
     return {
         id: record.id,
         name,
@@ -96,7 +94,7 @@ exports.toRawServer = function(record, discord){
         custom: true,
         loader: type,
         loaderVersion: version,
-        javaOptions: { supported: exactJava ? `${record.java}.x` : `>=${record.java}.x`, suggestedMajor: record.java },
+        javaOptions: { supported: `${record.java}.x`, suggestedMajor: record.java },
         ...(discord && { discord: { ...discord, shortId: name } })
     }
 }
