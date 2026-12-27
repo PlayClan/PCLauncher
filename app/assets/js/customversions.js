@@ -11,7 +11,8 @@ const PREFIX = 'custom-'
 // The id names the game folder, so nothing in it may leave the instances folder.
 const ID = /^custom-[a-z0-9.-]+$/
 const RELEASE = /^\d+\.\d+(\.\d+)?$/
-const LOADER_VERSION = /^[\w.+-]+$/
+// Never only dots, it names a folder.
+const LOADER_VERSION = /^(?!\.+$)[\w.+-]+$/
 const LOADERS = { vanilla: 'Vanilla', fabric: 'Fabric', quilt: 'Quilt', neoforge: 'NeoForge', forge: 'Forge' }
 // Older releases lay their assets out in a way the launcher does not build.
 const OLDEST = '1.7.10'
