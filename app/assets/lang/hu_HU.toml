@@ -3,6 +3,7 @@ loading = "Betöltés folyamatban..."
 language = "Magyar (HU)"
 
 [ejs.landing]
+sponsor = "Támogató: PlayDev"
 players = "JÁTÉKOSOK"
 shopButton = "PlayClan Shop"
 shopOpen = "SHOP MEGNYITÁSA"

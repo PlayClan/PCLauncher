@@ -3842,7 +3842,27 @@ input:checked + .toggleSwitchSlider:before {
 
 /* Social media URL shared styles. */
 .mediaURL {
+    position: relative;
+    display: flex;
     outline: none;
+}
+
+/* The links under the gear are its size, at rest and on hover. */
+#internalMedia .mediaURL .mediaSVG {
+    height: 15px;
+}
+#internalMedia .mediaURL:hover .mediaSVG,
+#internalMedia .mediaURL:focus-visible .mediaSVG {
+    height: 23px;
+}
+
+/* The code symbol is drawn with lines, not filled. */
+#playdevURL .mediaSVG {
+    fill: none;
+    stroke: #ffffff;
+    stroke-width: 2.4;
+    stroke-linecap: round;
+    stroke-linejoin: round;
 }
 
 /* Internal media button shared styles. */
@@ -3870,8 +3890,10 @@ input:checked + .toggleSwitchSlider:before {
     height: 23px;
 }
 
-/* Settings tooltip styles. */
-#settingsTooltip {
+/* Tooltip to the left of an icon button. */
+.mediaTooltip {
+    /* Without it the ones inside links take the link colour. */
+    color: white;
     visibility: hidden;
     opacity: 0;
     width: max-content;
@@ -3887,7 +3909,7 @@ input:checked + .toggleSwitchSlider:before {
     line-height: 20px;
     transition: visibility 0s linear 0.25s, opacity 0.25s ease;
 }
-#settingsTooltip::after {
+.mediaTooltip::after {
     content: " ";
     position: absolute;
     top: 50%;
@@ -3897,9 +3919,11 @@ input:checked + .toggleSwitchSlider:before {
     border-style: solid;
     border-color: transparent transparent transparent rgba(0, 0, 0, 0.75);
 }
-.mediaButton:hover #settingsTooltip,
-.mediaButton:focus #settingsTooltip,
-.mediaButton:active #settingsTooltip {
+.mediaButton:hover .mediaTooltip,
+.mediaButton:focus .mediaTooltip,
+.mediaButton:active .mediaTooltip,
+.mediaURL:hover .mediaTooltip,
+.mediaURL:focus-visible .mediaTooltip {
     visibility: visible;
     opacity: 1;
     transition-delay:0s;

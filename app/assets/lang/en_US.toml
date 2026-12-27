@@ -3,6 +3,7 @@ loading = "Loading in progress..."
 language = "English (US)"
 
 [ejs.landing]
+sponsor = "Sponsored by PlayDev"
 players = "PLAYERS"
 shopButton = "PlayClan Shop"
 shopOpen = "OPEN SHOP"
