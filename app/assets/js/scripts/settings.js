@@ -990,6 +990,19 @@ function confirmCopySettings(source, target){
     toggleOverlay(true, true)
 }
 
+// A version brought over from another launcher can have its own window and environment.
+
+function prepareOwnLaunch(){
+    const id = ConfigManager.getSelectedServer()
+    const items = launchItems(ConfigManager.getLaunchOverrides(id))
+    document.getElementById('settingsOwnLaunch').hidden = items.length === 0
+    document.getElementById('settingsOwnLaunchItems').textContent = items.map(([label, value]) => `${label}: ${value}`).join(' \u00b7 ')
+    document.getElementById('settingsOwnLaunchClear').onclick = () => {
+        ConfigManager.clearLaunchOverrides(id)
+        prepareOwnLaunch()
+    }
+}
+
 // Import from the official Minecraft Launcher, offered only when it has something.
 
 async function prepareImport(){
@@ -1900,6 +1913,7 @@ async function prepareSettings(first = false) {
     } else if(ConfigManager.getSelectedServer()){
         await prepareModsTab()
         await prepareCopySettings()
+        prepareOwnLaunch()
         // Not awaited, measuring large backups must not hold the settings back.
         prepareBackupList().catch(err => console.warn('Could not list the backups', err))
         await prepareImport()

@@ -25,8 +25,9 @@ function makeApp(name, tables, customDir = null){
     const dir = path.join(tmp, name)
     fs.ensureDirSync(dir)
     const db = new DatabaseSync(path.join(dir, 'app.db'))
-    db.exec('PRAGMA journal_mode = WAL; CREATE TABLE settings (custom_dir TEXT); CREATE TABLE processes (pid INTEGER);' + tables)
-    db.prepare('INSERT INTO settings VALUES (?)').run(customDir)
+    db.exec('PRAGMA journal_mode = WAL; CREATE TABLE processes (pid INTEGER);' + `CREATE TABLE settings (custom_dir TEXT, extra_launch_args JSONB, custom_env_vars JSONB, mc_memory_max INTEGER,
+        mc_force_fullscreen INTEGER, mc_game_resolution_x INTEGER, mc_game_resolution_y INTEGER, hook_pre_launch TEXT, hook_wrapper TEXT, hook_post_exit TEXT);` + tables)
+    db.prepare('INSERT INTO settings VALUES (?, jsonb(\'[]\'), jsonb(\'[["APP", "1"]]\'), 2048, 0, 854, 480, NULL, NULL, NULL)').run(customDir)
     return { dir, db, put: (file, text = file) => fs.outputFileSync(path.join(customDir ?? dir, 'profiles', file), text) }
 }
 
@@ -41,7 +42,8 @@ async function main(){
     const { dir, db, put } = makeApp('new', `
         CREATE TABLE instances (id TEXT, path TEXT, applied_content_set_id TEXT, install_stage TEXT, name TEXT, last_played INTEGER);
         CREATE TABLE instance_content_sets (id TEXT, game_version TEXT, loader TEXT, loader_version TEXT);
-        CREATE TABLE instance_links (instance_id TEXT, link_kind TEXT, modrinth_project_id TEXT, modrinth_version_id TEXT);`, shared)
+        CREATE TABLE instance_links (instance_id TEXT, link_kind TEXT, modrinth_project_id TEXT, modrinth_version_id TEXT);
+        CREATE TABLE instance_launch_overrides (instance_id TEXT, overrides JSONB);`, shared)
     addInstance(db, { path: 'Own', played: 5 })
     addInstance(db, { path: 'Pack', played: 9, kind: 'modrinth_modpack', project: 'PROJ', packVersion: 'VER' })
     addInstance(db, { path: 'From file', kind: 'imported_modpack', loader: 'vanilla', version: null })
@@ -52,12 +54,22 @@ async function main(){
     for(const outside of ['../outside', '..']) addInstance(db, { path: outside })
     for(const name of ['Own', 'Pack', 'From file', 'Snapshot', 'Old NeoForge', 'Arriving', '../outside']) put(`${name}/options.txt`, name)
 
+    const override = (id, value) => db.prepare('INSERT INTO instance_launch_overrides VALUES (?, jsonb(?))').run(id, JSON.stringify(value))
+    override('Own', { hooks: { pre_launch: null, wrapper: null, post_exit: null } })
+    override('Pack', {
+        java_path: '/java', extra_launch_args: ['-Xmx3g', '-Xms1G', '-XX:+UseZGC'], custom_env_vars: [['A', 'b=c'], ['BAD=', 'x']], memory: { maximum: 8192 },
+        game_resolution: [1920, 1080], hooks: { post_exit: 'rm x' }
+    })
+
     // The app is open: what it wrote last is not in the main file yet.
     const found = app.listInstances(dir)
     assert.deepStrictEqual(found.map(({ name, loader, fromPack }) => [name, loader?.type ?? null, fromPack]), [
         ['The Pack', 'fabric', true], ['The Own', 'fabric', false], ['The From file', 'vanilla', true], ['The Old NeoForge', null, false], ['The Snapshot', null, false]
     ])
     const [pack, own] = found
+    // Only what the player set. Java uses the last memory it is given, and that is in the options here.
+    assert.deepStrictEqual(own.launch, { env: { APP: '1' } })
+    assert.deepStrictEqual(pack.launch, { memory: 3072, java: '/java', args: ['-XX:+UseZGC'], env: { A: 'b=c' }, width: 1920, height: 1080, hooks: true })
     assert.deepStrictEqual([pack.project, pack.packVersion, pack.loader, pack.minecraft], ['PROJ', 'VER', { type: 'fabric', version: '0.16.9' }, '1.21.4'])
     assert.deepStrictEqual([own.project, own.dir], [undefined, path.join(shared, 'profiles', 'Own')])
 
@@ -122,13 +134,24 @@ async function main(){
 
     // Before mid 2026.
     const old = makeApp('old', `CREATE TABLE profiles (path TEXT, name TEXT, install_stage TEXT, game_version TEXT, mod_loader TEXT, mod_loader_version TEXT,
-        linked_project_id TEXT, linked_version_id TEXT, last_played INTEGER);
-        INSERT INTO profiles VALUES ('A', 'A pack', 'installed', '1.21.4', 'quilt', '0.29.1', 'PROJ', 'VER', 2), ('B', 'Server', 'installed', '1.20.1', 'forge', '47.3.0', 'PROJ', '', 1)`)
+        linked_project_id TEXT, linked_version_id TEXT, last_played INTEGER, override_java_path TEXT, override_extra_launch_args JSONB, override_custom_env_vars JSONB,
+        override_mc_memory_max INTEGER, override_mc_force_fullscreen INTEGER, override_mc_game_resolution_x INTEGER, override_mc_game_resolution_y INTEGER,
+        override_hook_pre_launch TEXT, override_hook_wrapper TEXT, override_hook_post_exit TEXT);
+        INSERT INTO profiles VALUES
+            ('A', 'A pack', 'installed', '1.21.4', 'quilt', '0.29.1', 'PROJ', 'VER', 2, NULL, jsonb('["-Da=b"]'), jsonb('[]'), 6000, 1, 800, 600, NULL, NULL, NULL),
+            ('B', 'Server', 'installed', '1.20.1', 'forge', '47.3.0', 'PROJ', '', 1, NULL, jsonb('[]'), jsonb('[]'), NULL, NULL, NULL, NULL, NULL, 'x', NULL)`)
     old.put('A/options.txt')
     old.put('B/options.txt')
     assert.deepStrictEqual(app.listInstances(old.dir).map(({ name, loader, project, fromPack }) => [name, loader, project, fromPack]), [
         ['A pack', { type: 'quilt', version: '0.29.1' }, 'PROJ', true], ['Server', { type: 'forge', version: '47.3.0' }, undefined, false]
     ])
+    assert.deepStrictEqual(app.listInstances(old.dir).map(({ launch }) => launch), [
+        { memory: 6000, args: ['-Da=b'], env: { APP: '1' }, fullscreen: true }, { env: { APP: '1' }, hooks: true }
+    ])
+    // Settings this launcher cannot read do not stop the import.
+    old.db.exec('ALTER TABLE settings DROP COLUMN hook_wrapper')
+    console.warn = () => {}
+    assert.deepStrictEqual(app.listInstances(old.dir).map(({ launch }) => launch), [{}, {}])
     old.db.close()
 
     fs.outputFileSync(path.join(tmp, 'home', '.local', 'share', 'ModrinthApp', 'app.db'), '')

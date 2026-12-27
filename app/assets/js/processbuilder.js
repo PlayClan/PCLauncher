@@ -34,6 +34,7 @@ class ProcessBuilder {
         this.join = join
         this.gameDir = path.join(ConfigManager.getInstanceDirectory(), distroServer.rawServer.id)
         this.commonDir = ConfigManager.getCommonDirectory()
+        this.launch = ConfigManager.getLaunchOverrides(distroServer.rawServer.id)
         this.server = distroServer
         this.vanillaManifest = vanillaManifest
         this.modManifest = modManifest
@@ -96,6 +97,7 @@ class ProcessBuilder {
 
         const child = child_process.spawn(ConfigManager.getJavaExecutable(this.server.rawServer.id), args, {
             cwd: this.gameDir,
+            env: { ...process.env, ...this.launch.env },
             detached: ConfigManager.getLaunchDetached()
         })
 
@@ -514,7 +516,7 @@ class ProcessBuilder {
                         // We don't have many 'features' in the index at the moment.
                         // This should be fine for a while.
                         if(rule.features.has_custom_resolution != null && rule.features.has_custom_resolution === true){
-                            if(ConfigManager.getFullscreen()){
+                            if(this.launch.fullscreen ?? ConfigManager.getFullscreen()){
                                 args[i].value = [
                                     '--fullscreen',
                                     'true'
@@ -578,10 +580,10 @@ class ProcessBuilder {
                             val = this.vanillaManifest.type
                             break
                         case 'resolution_width':
-                            val = ConfigManager.getGameWidth()
+                            val = this.launch.width ?? ConfigManager.getGameWidth()
                             break
                         case 'resolution_height':
-                            val = ConfigManager.getGameHeight()
+                            val = this.launch.height ?? ConfigManager.getGameHeight()
                             break
                         case 'natives_directory':
                             val = args[i].replace(argDiscovery, tempNativePath)
@@ -675,14 +677,14 @@ class ProcessBuilder {
         this._processAutoConnectArg(mcArgs)
 
         // Prepare game resolution
-        if(ConfigManager.getFullscreen()){
+        if(this.launch.fullscreen ?? ConfigManager.getFullscreen()){
             mcArgs.push('--fullscreen')
             mcArgs.push(true)
         } else {
             mcArgs.push('--width')
-            mcArgs.push(ConfigManager.getGameWidth())
+            mcArgs.push(this.launch.width ?? ConfigManager.getGameWidth())
             mcArgs.push('--height')
-            mcArgs.push(ConfigManager.getGameHeight())
+            mcArgs.push(this.launch.height ?? ConfigManager.getGameHeight())
         }
         
         // Mod List File Argument

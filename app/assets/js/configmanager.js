@@ -622,6 +622,32 @@ exports.updateCustomPack = function(id, changes){
     exports.save()
 }
 
+/**
+ * How a custom version is started, where that differs from the settings for all versions.
+ *
+ * @returns {{fullscreen?: boolean, width?: number, height?: number, env?: Object<string, string>}}
+ */
+exports.getLaunchOverrides = function(id){
+    return config.customVersions.find(record => record.id === id)?.launch ?? {}
+}
+
+exports.clearLaunchOverrides = function(id){
+    delete config.customVersions.find(record => record.id === id).launch
+    exports.save()
+}
+
+/** Takes over how another launcher starts a version. Its Java settings must be there already. */
+exports.importLaunchSettings = function(id, { memory, java, args, fullscreen, width, height, env }){
+    if(memory) exports.setMaxRAM(id, `${memory}M`)
+    // The launcher looks for another one when this does not fit the game.
+    if(java) exports.setJavaExecutable(id, java)
+    if(args) exports.setJVMOptions(id, args)
+    if(fullscreen || width || env){
+        config.customVersions.find(record => record.id === id).launch = { ...(fullscreen && { fullscreen }), ...(width && { width, height }), ...(env && { env }) }
+    }
+    exports.save()
+}
+
 exports.removeCustomVersion = function(id){
     config.customVersions = config.customVersions.filter(record => record.id !== id)
     if(config.settings.launcher.startupVersion === id){

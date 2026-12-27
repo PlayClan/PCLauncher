@@ -24,6 +24,17 @@ const PROFILES = `SELECT path, name, install_stage AS stage, game_version AS min
         linked_project_id AS project, linked_version_id AS packVersion
     FROM profiles ORDER BY last_played DESC, name`
 
+// How instances are started. What an instance leaves open comes from the app's own settings.
+const OVERRIDES = 'SELECT i.path, json(o.overrides) AS overrides FROM instances i JOIN instance_launch_overrides o ON o.instance_id = i.id'
+const OLD_OVERRIDES = `SELECT path, override_java_path AS java, json(override_extra_launch_args) AS args, json(override_custom_env_vars) AS env,
+        override_mc_memory_max AS memory, override_mc_force_fullscreen AS fullscreen, override_mc_game_resolution_x AS width, override_mc_game_resolution_y AS height,
+        coalesce(override_hook_pre_launch, '') || coalesce(override_hook_wrapper, '') || coalesce(override_hook_post_exit, '') AS hooks
+    FROM profiles`
+const DEFAULTS = `SELECT json(extra_launch_args) AS args, json(custom_env_vars) AS env, mc_memory_max AS memory, mc_force_fullscreen AS fullscreen,
+        mc_game_resolution_x AS width, mc_game_resolution_y AS height,
+        coalesce(hook_pre_launch, '') || coalesce(hook_wrapper, '') || coalesce(hook_post_exit, '') AS hooks
+    FROM settings`
+
 /** Where the app keeps its things, or null when it was never used here. */
 exports.findDir = function(platform = process.platform, env = process.env, home = os.homedir()) {
     const candidates = platform === 'win32' ? [env.APPDATA ?? path.join(home, 'AppData', 'Roaming')]
@@ -52,16 +63,69 @@ function setup({ minecraft, loader, version }){
     }
 }
 
+// An instance with none of its own is stored with an empty list.
+const listOf = json => {
+    const list = JSON.parse(json ?? 'null')
+    return list?.length ? list : undefined
+}
+
+function fromRow({ java, args, env, memory, fullscreen, width, height, hooks }){
+    return { java, args: listOf(args), env: listOf(env), memory, fullscreen, size: width && height ? [width, height] : undefined, hooks }
+}
+
+function fromOverrides({ java_path: java, extra_launch_args: args, custom_env_vars: env, memory, force_fullscreen: fullscreen, game_resolution: size, hooks }){
+    return { java, args, env, memory: memory?.maximum, fullscreen, size, hooks: Object.values(hooks ?? {}).some(Boolean) }
+}
+
+/**
+ * What to take over from how the app starts an instance. What the player never changed in the app is left out,
+ * so this launcher's own defaults stay.
+ */
+function launchSettings(own, app){
+    const args = own.args ?? app.args ?? []
+    // Here the memory has a place of its own, and the last one given is the one Java uses.
+    const given = args.map(arg => /^-Xmx(\d+)([kmgt])?$/i.exec(arg)).findLast(Boolean)
+    const inArgs = given && Math.floor(given[1] * { k: 2 ** 10, m: 2 ** 20, g: 2 ** 30, t: 2 ** 40 }[given[2]?.toLowerCase()] / 2 ** 20)
+    const memory = inArgs || (own.memory ?? (app.memory !== 2048 ? app.memory : undefined))
+    const options = args.filter(arg => !/^-Xm[xs]/i.test(arg))
+    const env = (own.env ?? app.env ?? []).filter(([name]) => /^[^=\0]+$/.test(name))
+    const size = own.size ?? (app.size && app.size.join() !== '854,480' ? app.size : undefined)
+    return {
+        ...(memory > 0 && { memory }),
+        ...(own.java && { java: own.java }),
+        ...(options.length && { args: options }),
+        ...(env.length && { env: Object.fromEntries(env) }),
+        ...((own.fullscreen ?? app.fullscreen) ? { fullscreen: true } : size && { width: size[0], height: size[1] }),
+        // They can run any program, so they are only pointed out.
+        ...((own.hooks || app.hooks) && { hooks: true })
+    }
+}
+
+/** The settings of every instance, by its path. An app version that keeps them elsewhere must not stop the import. */
+function readLaunchSettings(db, isNew){
+    try {
+        const app = fromRow(db.prepare(DEFAULTS).get())
+        return new Map(db.prepare(isNew ? OVERRIDES : OLD_OVERRIDES).all()
+            .map(row => [row.path, launchSettings(isNew ? fromOverrides(JSON.parse(row.overrides)) : fromRow(row), app)]))
+    } catch(err) {
+        console.warn('Could not read the settings of the Modrinth App', err)
+        return new Map()
+    }
+}
+
 /**
  * @param {string} appDir What findDir returned.
- * @returns {{dir: string, name: string, minecraft: string, loader: Object|null, project?: string, packVersion?: string, fromPack: boolean}[]}
- *   The one played last comes first. loader is null when this launcher cannot run the instance.
+ * @returns {{dir: string, name: string, minecraft: string, loader: Object|null, project?: string, packVersion?: string, fromPack: boolean, launch: Object}[]}
+ *   The one played last comes first. loader is null when this launcher cannot run the instance. launch is how it is started:
+ *   memory in MB, java, args, env, fullscreen or width and height, and hooks when it runs commands. Only what was set.
  */
 exports.listInstances = function(appDir) {
     const db = new DatabaseSync(path.join(appDir, DATABASE), { readOnly: true })
     try {
         const tables = new Set(db.prepare('SELECT name FROM sqlite_master WHERE type = \'table\'').all().map(({ name }) => name))
-        const rows = db.prepare(tables.has('instances') ? INSTANCES : PROFILES).all()
+        const isNew = tables.has('instances')
+        const rows = db.prepare(isNew ? INSTANCES : PROFILES).all()
+        const launch = readLaunchSettings(db, isNew)
         const profiles = path.join(db.prepare('SELECT custom_dir FROM settings').get()?.custom_dir || appDir, 'profiles')
         return rows
             // A pack that is still arriving would be copied half.
@@ -75,7 +139,8 @@ exports.listInstances = function(appDir) {
                     minecraft: row.minecraft,
                     loader: known?.loader ?? null,
                     ...(linked && { project: row.project, packVersion: row.packVersion }),
-                    fromPack: linked || row.kind === 'imported_modpack'
+                    fromPack: linked || row.kind === 'imported_modpack',
+                    launch: launch.get(row.path) ?? {}
                 }
             })
     } finally {

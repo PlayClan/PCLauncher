@@ -413,6 +413,15 @@ async function openInstances(){
     await showInstance()
 }
 
+/** How a version is started, as rows for a dialog. Values can be secret, so of the environment only the names are shown. */
+const launchItems = ({ memory, java, args, env, fullscreen, width, height }) => [
+    memory && [overlayText('launchMemory'), `${Number((memory / 1024).toFixed(1))} GB`],
+    java && [overlayText('launchJava'), java],
+    args && [overlayText('launchArgs'), args.join(' ')],
+    env && [overlayText('launchEnv'), Object.keys(env).join(', ')],
+    fullscreen ? [overlayText('launchWindow'), overlayText('launchFullscreen')] : width && [overlayText('launchWindow'), `${width} \u00d7 ${height}`]
+].filter(Boolean)
+
 /** Shows what the picked instance holds. */
 async function showInstance(){
     const opened = openedPack
@@ -440,9 +449,11 @@ async function showInstance(){
         [overlayText('packLoader'), [CustomVersions.LOADERS[instance.loader.type], instance.loader.version].filter(Boolean).join(' ')],
         [overlayText('packMods'), held.mods],
         [overlayText('worlds'), held.worlds],
-        [Lang.queryJS('settings.mapSize'), fileSize(held.size)]
+        [Lang.queryJS('settings.mapSize'), fileSize(held.size)],
+        ...launchItems(instance.launch)
     ].flatMap(([label, value]) => [el('dt', { textContent: label }), el('dd', { textContent: value })]))
-    versionElement('customPackNotice').hidden = true
+    versionElement('customPackNotice').hidden = !instance.launch.hooks
+    versionElement('customPackNotice').textContent = overlayText('importHooks')
     versionElement('customUpdateNotice').hidden = false
     versionElement('customUpdateNotice').textContent = overlayText(instance.project ? 'importPackNotice' : 'importNotice')
     versionElement('customPack').hidden = false
@@ -555,7 +566,10 @@ async function installPack(opened, name){
             const loader = await packLoader(instance)
             const { record, origin, source: from } = await instanceOrigin(instance, options.signal)
             source = from
-            selected = await createVersion(instance.minecraft, name, loader, record, id => ModrinthApp.copy({ ...options, instance, origin, id }))
+            selected = await createVersion(instance.minecraft, name, loader, record, async id => {
+                await ModrinthApp.copy({ ...options, instance, origin, id })
+                return instance.launch
+            })
         } else if(update) await updatePack(opened, options)
         else selected = await createVersion(pack.minecraft, name, await packLoader(pack), packRecord(opened), id => PackInstall.install({ ...options, id }))
     } finally {
@@ -691,12 +705,14 @@ async function createVersion(minecraft, name, loader, modpack, fill){
     // Also leaves the version file on disk, for a later start without a connection.
     const versionJson = await new MojangIndexProcessor(ConfigManager.getCommonDirectory(), minecraft).getVersionJson()
     const record = CustomVersions.newRecord(minecraft, name, CustomVersions.javaMajor(versionJson), loader)
+    let launch
     if(fill){
         record.modpack = modpack
-        await fill(record.id)
+        launch = await fill(record.id)
     }
     ConfigManager.addCustomVersion(record)
     const distro = await applyCustomVersions()
+    if(launch) ConfigManager.importLaunchSettings(record.id, launch)
     // The player may have gone on to something else meanwhile. The version waits in the list.
     if(fill && (!isOverlayVisible() || versionElement('serverSelectContent').style.display === 'none')) return false
     updateSelectedServer(distro.getServerById(record.id))
