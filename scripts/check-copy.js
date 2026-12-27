@@ -86,6 +86,37 @@ const checks = {
         assert.deepStrictEqual(fs.readdirSync(dir), ['options.txt'])
     },
 
+    async 'worlds are backed up when the mods change'(){
+        const dir = at('auto')
+        const save = (world, data) => fs.outputFileSync(path.join(dir, 'saves', world, 'level.dat'), data)
+        const names = () => fs.readdirSync(path.join(dir, 'backups')).sort()
+        assert.strictEqual(await util.needsBackup(dir, ['a']), false, 'no worlds')
+        save('One', '1')
+        assert.strictEqual(await util.needsBackup(dir, ['a']), true, 'never started by this launcher')
+        util.recordSetup(dir, ['a'])
+        assert.strictEqual(await util.needsBackup(dir, ['a']), false, 'same mods')
+        assert.strictEqual(await util.needsBackup(dir, ['a', 'b']), true)
+        assert.strictEqual(await util.needsBackup(dir, []), true, 'a mod went away')
+
+        // A backup the player made, one the launcher did not finish, and something that is not ours.
+        for(const name of ['2020-01-01_10-00-00', '2020-01-02_10-00-00_auto.partial', 'mine_auto']) fs.outputFileSync(path.join(dir, 'backups', name, 'One', 'level.dat'), 'old')
+        for(const day of ['02', '03', '04']) fs.outputFileSync(path.join(dir, 'backups', `2020-01-${day}_10-00-00_auto`, 'One', 'level.dat'), 'old')
+        await util.autoBackupWorlds(dir)
+        const [made, ...rest] = await util.listBackups(dir)
+        assert.deepStrictEqual([made.auto, made.worlds], [true, ['One']])
+        assert.deepStrictEqual(rest.map(backup => backup.name), ['2020-01-04_10-00-00_auto', '2020-01-03_10-00-00_auto', '2020-01-01_10-00-00'])
+        assert.deepStrictEqual(names().filter(name => name.includes('partial') || name === 'mine_auto'), ['mine_auto'])
+
+        // Trying mods without opening a world must not push the older backups out.
+        assert.strictEqual(await util.needsBackup(dir, ['b']), false, 'this very world is saved')
+        save('Two', '1')
+        assert.strictEqual(await util.needsBackup(dir, ['b']), true, 'a new world')
+        fs.removeSync(path.join(dir, 'saves', 'Two'))
+        save('One', '2')
+        assert.strictEqual(await util.needsBackup(dir, ['b']), true, 'played since')
+        assert.strictEqual(await util.restoreWorld(dir, made.name, 'One'), 'One (2)')
+    },
+
     async 'the last played world'(){
         const text = value => Buffer.concat([Buffer.from([0, Buffer.byteLength(value)]), Buffer.from(value)])
         const world = (folder, played, name) => {

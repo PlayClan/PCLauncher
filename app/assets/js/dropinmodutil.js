@@ -35,8 +35,12 @@ const GAME_LOG = path.join('logs', 'latest.log')
 // An empty file for each running game, named after its process id.
 const GAME_RECORD = /^\.running-(\d+)$/
 // Only folders named like this are ours to delete, Minecraft and the player also use the backups folder.
-const BACKUP_NAME = /^\d{4}-\d\d-\d\d_\d\d-\d\d-\d\d$/
-const UNFINISHED_BACKUP = /^\d{4}-\d\d-\d\d_\d\d-\d\d-\d\d\.partial$/
+const BACKUP_NAME = /^\d{4}-\d\d-\d\d_\d\d-\d\d-\d\d(_auto)?$/
+const UNFINISHED_BACKUP = /^\d{4}-\d\d-\d\d_\d\d-\d\d-\d\d(_auto)?\.partial$/
+const AUTO_BACKUP = '_auto'
+const AUTO_BACKUPS_KEPT = 3
+// The mods and loader of the last start.
+const STARTED_WITH = '.started-with.json'
 // Larger than any real pack icon or metadata file.
 const PACK_FILE_LIMIT = 4 * 1024 * 1024
 const SHADER_CONFIG_FORGE = 'oculus.properties'
@@ -529,9 +533,10 @@ exports.countScreenshots = async function(instanceDir) {
  * that name once the copy is complete.
  *
  * @param {string} instanceDir The version's game folder.
+ * @param {string} suffix Added to the name.
  * @returns {Promise<string>} The folder holding the backup.
  */
-exports.backupWorlds = async function(instanceDir) {
+exports.backupWorlds = async function(instanceDir, suffix = '') {
     const backups = path.join(instanceDir, BACKUP_DIR)
     await fs.ensureDir(backups)
     // Left behind when the launcher was closed in the middle of a copy.
@@ -539,7 +544,7 @@ exports.backupWorlds = async function(instanceDir) {
         if(UNFINISHED_BACKUP.test(name)) await fs.remove(path.join(backups, name))
     }
     // Such as 2026-12-26_11-15-30.
-    const target = path.join(backups, new Date().toLocaleString('sv-SE').replace(' ', '_').replace(/:/g, '-'))
+    const target = path.join(backups, new Date().toLocaleString('sv-SE').replace(' ', '_').replace(/:/g, '-') + suffix)
     const partial = `${target}.partial`
     try {
         await copyTree(path.join(instanceDir, SAVES_DIR), partial)
@@ -549,6 +554,41 @@ exports.backupWorlds = async function(instanceDir) {
         throw err
     }
     return target
+}
+
+/** Back up the worlds without the player asking. Only the newest few of these are kept. */
+exports.autoBackupWorlds = async function(instanceDir) {
+    await exports.backupWorlds(instanceDir, AUTO_BACKUP)
+    const old = (await backupNames(instanceDir)).filter(name => name.endsWith(AUTO_BACKUP)).slice(AUTO_BACKUPS_KEPT)
+    for(const name of old){
+        await fs.remove(path.join(instanceDir, BACKUP_DIR, name)).catch(err => console.warn('Could not clear an old backup', err))
+    }
+}
+
+/**
+ * Whether the worlds are about to be opened with other mods than last time, and no backup has them as they are.
+ *
+ * @param {string} instanceDir The version's game folder.
+ * @param {string[]} setup What names the mods and the loader of this start.
+ * @returns {Promise<boolean>}
+ */
+exports.needsBackup = async function(instanceDir, setup) {
+    const before = await fs.readJson(path.join(instanceDir, STARTED_WITH)).catch(() => null)
+    if(JSON.stringify(before) === JSON.stringify(setup)) return false
+    const worlds = await worldsIn(path.join(instanceDir, SAVES_DIR))
+    const [newest] = await backupNames(instanceDir)
+    // Minecraft writes level.dat each time it saves a world.
+    const level = (...folder) => fs.readFile(path.join(instanceDir, ...folder, 'level.dat')).catch(() => null)
+    for(const world of worlds){
+        const [now, saved] = await Promise.all([level(SAVES_DIR, world), newest && level(BACKUP_DIR, newest, world)])
+        if(!now || !saved || !now.equals(saved)) return true
+    }
+    return false
+}
+
+/** Remember the mods and the loader of a start, for needsBackup. */
+exports.recordSetup = function(instanceDir, setup) {
+    fs.outputJsonSync(path.join(instanceDir, STARTED_WITH), setup)
 }
 
 // The names in a folder of saves that are worlds.
@@ -598,23 +638,27 @@ async function folderSize(dir){
     return total
 }
 
-/**
- * The backups made by backupWorlds, newest first. Other things in the folder are left out.
- *
- * @param {string} instanceDir The version's game folder.
- * @returns {Promise<{name: string, dir: string, worlds: string[], size: number}[]>}
- */
-exports.listBackups = async function(instanceDir) {
+// Newest first. Other things in the folder are left out.
+async function backupNames(instanceDir){
     const backups = path.join(instanceDir, BACKUP_DIR)
     if(!await fs.pathExists(backups)) return []
-    const names = (await fs.readdir(backups, { withFileTypes: true }))
+    return (await fs.readdir(backups, { withFileTypes: true }))
         .filter(entry => entry.isDirectory() && BACKUP_NAME.test(entry.name))
         .map(entry => entry.name)
         .sort()
         .reverse()
-    return Promise.all(names.map(async name => {
-        const dir = path.join(backups, name)
-        return { name, dir, worlds: await worldsIn(dir), size: await folderSize(dir) }
+}
+
+/**
+ * The backups of the worlds, newest first. auto is set on those the player did not ask for.
+ *
+ * @param {string} instanceDir The version's game folder.
+ * @returns {Promise<{name: string, dir: string, auto: boolean, worlds: string[], size: number}[]>}
+ */
+exports.listBackups = async function(instanceDir) {
+    return Promise.all((await backupNames(instanceDir)).map(async name => {
+        const dir = path.join(instanceDir, BACKUP_DIR, name)
+        return { name, dir, auto: name.endsWith(AUTO_BACKUP), worlds: await worldsIn(dir), size: await folderSize(dir) }
     }))
 }
 

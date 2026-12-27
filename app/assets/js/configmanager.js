@@ -81,7 +81,8 @@ const DEFAULT_CONFIG = {
             fullscreen: false,
             autoConnect: false,
             launchDetached: true,
-            pruneBackups: false
+            pruneBackups: false,
+            autoBackup: true
         },
         launcher: {
             allowPrerelease: false,
@@ -368,6 +369,15 @@ exports.getPruneBackups = function(def = false){
 
 exports.setPruneBackups = function(pruneBackups){
     config.settings.game.pruneBackups = pruneBackups
+}
+
+/** Whether worlds are backed up before the first start with other mods or another loader. */
+exports.getAutoBackup = function(def = false){
+    return !def ? config.settings.game.autoBackup : DEFAULT_CONFIG.settings.game.autoBackup
+}
+
+exports.setAutoBackup = function(autoBackup){
+    config.settings.game.autoBackup = autoBackup
 }
 
 /** Ids of the servers the player keeps on top of the server list. */

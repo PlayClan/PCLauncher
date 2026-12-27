@@ -1063,7 +1063,7 @@ async function prepareBackupList(){
         const remove = modButton(Lang.queryJS('settings.deleteBackup'), () => askDeleteBackup(backup))
         return el('div', { className: 'settingsBackupRow' },
             el('div', { className: 'modMain' },
-                el('span', { className: 'modName', textContent: date }),
+                el('span', { className: 'modName', textContent: backup.auto ? `${date} \u00b7 ${Lang.queryJS('settings.backupAuto')}` : date }),
                 el('span', { className: 'modSub', textContent: `${backup.worlds.join(', ')} \u00b7 ${fileSize(backup.size)}`, title: backup.worlds.join(', ') })),
             restore, remove)
     }))
@@ -1125,7 +1125,7 @@ document.getElementById('settingsBackupButton').onclick = async () => {
             const made = await DropinModUtil.backupWorlds(instanceDir)
             if(ConfigManager.getPruneBackups()){
                 // To the trash, so a backup cleared this way can still be had back.
-                for(const old of (await DropinModUtil.listBackups(instanceDir)).slice(BACKUPS_KEPT)){
+                for(const old of (await DropinModUtil.listBackups(instanceDir)).filter(backup => !backup.auto).slice(BACKUPS_KEPT)){
                     await DropinModUtil.trash(old.dir).catch(err => console.warn('Could not clear an old backup', err))
                 }
             }

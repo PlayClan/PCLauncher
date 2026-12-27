@@ -968,6 +968,53 @@ function stopRepair(repair){
     remote.getCurrentWindow().setProgressBar(-1)
 }
 
+/** What this start loads, to tell whether that changed since the last one. */
+function setupOf(serv, loaderId, withoutMods){
+    if(withoutMods) return [serv.rawServer.minecraftVersion, loaderId]
+    const ctx = modContext(serv)
+    const mods = readInventory(ctx)
+        // This one is left out of offline starts, which is no change of the player's mods.
+        .filter(item => item.enabled && item.exists && !item.unused && !/keeptheresourcepack/i.test(item.path))
+        .map(item => `${path.basename(item.path)} ${fs.statSync(item.path).size}`)
+    return [ctx.gameVersion, loaderId, serv.rawServer.loaderVersion ?? ctx.environment.fabricloader ?? '', ...mods.sort()]
+}
+
+/**
+ * Back up the worlds when this start would open them with other mods or another loader than the last one.
+ *
+ * @returns {Promise<boolean>} False when that failed and the player would rather not start.
+ */
+async function backupBeforeStart(serv, loaderId, withoutMods){
+    const instanceDir = path.join(ConfigManager.getInstanceDirectory(), serv.rawServer.id)
+    // An open world would be copied half-written. The next start sees the change too.
+    if(DropinModUtil.isGameAlive(instanceDir)) return true
+    try {
+        const setup = setupOf(serv, loaderId, withoutMods)
+        if(ConfigManager.getAutoBackup() && await DropinModUtil.needsBackup(instanceDir, setup)){
+            setLaunchDetails(Lang.queryJS('landing.backingUp'))
+            await changeMods(() => DropinModUtil.autoBackupWorlds(instanceDir))
+        }
+        DropinModUtil.recordSetup(instanceDir, setup)
+        return true
+    } catch(err) {
+        loggerLanding.error('Could not back up the worlds', err)
+        return new Promise(resolve => {
+            const answer = start => {
+                setOverlayReplacedHandler(null)
+                toggleOverlay(false)
+                resolve(start)
+            }
+            setOverlayContent(Lang.queryJS('landing.backupFailedTitle'), Lang.queryJS('landing.backupFailedContent'),
+                Lang.queryJS('landing.launchAnyway'), Lang.queryJS('landing.cancel'))
+            setOverlayExtras({ tone: 'warning', detail: err.message.split(',')[0] })
+            setOverlayReplacedHandler(() => resolve(false))
+            setOverlayHandler(() => answer(true))
+            setDismissHandler(() => answer(false))
+            toggleOverlay(true, true)
+        })
+    }
+}
+
 async function dlAsync(login = true) {
 
     // Login parameter is temporary for debug purposes. Allows testing the validation/downloads without
@@ -1221,6 +1268,11 @@ async function dlAsync(login = true) {
         }
 
         if(!withoutMods && !await checkModsBeforeLaunch(serv)){
+            toggleLaunchArea(false)
+            return
+        }
+
+        if(!await backupBeforeStart(serv, modLoaderData.id, withoutMods)){
             toggleLaunchArea(false)
             return
         }
