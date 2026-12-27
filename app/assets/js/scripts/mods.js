@@ -62,15 +62,19 @@ function modContext(serv){
     const chosen = serv.rawServer.loader === 'fabric' ? serv.rawServer.loaderVersion : undefined
     const packLoader = fabric?.mavenComponents.version ?? chosen
     const newerLoader = fabric && FabricLoader.active(instanceDir, libraryDir, gameVersion, packLoader)
+    const loader = CustomVersions.loaderOf(serv)
+    // Quilt stands in for Fabric Loader, under a version number that says nothing here.
+    const fabricloader = loader === 'quilt' ? 'unknown' : newerLoader?.version ?? packLoader
     return {
         serv,
         instanceDir,
         gameVersion,
         modsDir: path.join(instanceDir, 'mods'),
-        loader: CustomVersions.loaderOf(serv),
+        loader,
+        loaders: CustomVersions.modLoaders(loader),
         libraryDir,
         packLoader,
-        environment: { minecraft: gameVersion, ...(packLoader && { fabricloader: newerLoader?.version ?? packLoader }) }
+        environment: { minecraft: gameVersion, ...(fabricloader && { fabricloader }) }
     }
 }
 
@@ -311,7 +315,7 @@ async function findMissingDownloads(ctx, items, problems){
             const owner = known.items.find(i => i.meta === problem.mod)
             if(!owner?.current) continue
             const plan = await ModStore.resolveInstall(modrinth, owner.current, {
-                loader: ctx.loader, gameVersion: ctx.gameVersion, installed: installedProjects(known.items)
+                loader: ctx.loaders, gameVersion: ctx.gameVersion, installed: installedProjects(known.items)
             })
             const extra = plan.versions?.slice(1) ?? []
             if(extra.length){
@@ -453,8 +457,8 @@ async function findUpdates(ctx, installed){
     const { items, current } = await identify(installed)
     const released = items.filter(i => i.current?.version_type === 'release').map(i => i.sha1)
     const other = items.filter(i => i.current && i.current.version_type !== 'release').map(i => i.sha1)
-    const releases = await modrinth.latestByHash(released, ctx.loader, ctx.gameVersion, ['release'])
-    const latest = await modrinth.latestByHash(other, ctx.loader, ctx.gameVersion)
+    const releases = await modrinth.latestByHash(released, ctx.loaders, ctx.gameVersion, ['release'])
+    const latest = await modrinth.latestByHash(other, ctx.loaders, ctx.gameVersion)
     // Only Fabric can load a pack mod from somewhere else.
     const updates = new Map(ModStore.planUpdates(items, { current, releases, latest })
         .filter(u => u.item.kind === 'added' || ctx.loader === 'fabric')
@@ -757,18 +761,27 @@ async function runModTask(task){
 
 /* The Fabric Loader */
 
-/** Offers a newer loader when mods wait for one, and the way back once it is in use. */
+/**
+ * Offers a newer loader when mods wait for one, and the way back once it is in use. The
+ * player's own version has a loader to choose instead.
+ */
 function drawLoaderNote(){
     const { ctx, latestLoader } = modView
+    const { custom, loader, loaderVersion } = ctx.serv.rawServer
+    const chooses = Boolean(custom) && loader !== 'vanilla'
     const current = ctx.environment.fabricloader
     const offer = latestLoader && FabricLoader.newer(latestLoader, current)
-    const using = current !== ctx.packLoader
+    const using = !chooses && current !== ctx.packLoader
     const note = byId('modLoaderNote')
-    note.hidden = !offer && !using
+    // Naming the loader of the player's own version warns about nothing.
+    note.classList.toggle('modPlain', chooses)
+    note.hidden = !chooses && !offer && !using
     if(note.hidden) return
-    note.querySelector('span').textContent = offer
-        ? modText('loaderOld', { current, latest: latestLoader })
-        : modText('loaderNewer', { current, pack: ctx.packLoader })
+    note.querySelector('span').textContent = chooses
+        ? modText('loaderChosen', { loader: CustomVersions.LOADERS[loader], version: loaderVersion })
+        : offer
+            ? modText('loaderOld', { current, latest: latestLoader })
+            : modText('loaderNewer', { current, pack: ctx.packLoader })
     // Both at once when a newer one is offered over an installed one: a mod may refuse the newest.
     const set = (id, shown, label, task) => {
         const button = byId(id)
@@ -782,24 +795,56 @@ function drawLoaderNote(){
     }
     set('modLoaderUpdate', offer, 'loaderUpdate', () => updateLoader(ctx, latestLoader))
     set('modLoaderRevert', using, 'loaderRevert', () => FabricLoader.revert(ctx.instanceDir))
+    if(chooses){
+        set('modLoaderUpdate', true, 'loaderChange')
+        byId('modLoaderUpdate').onclick = e => chooseLoaderVersion(e.currentTarget)
+    }
 }
 
+async function chooseLoaderVersion(button){
+    const { ctx } = modView
+    const { id, name, loader, loaderVersion } = ctx.serv.rawServer
+    const version = await pickFrom(button, name, 'versionUse', async () => {
+        const builds = await loaderClient(loader).versions(ctx.gameVersion)
+        const newest = builds.find(b => b.stable)?.version
+        return {
+            choices: builds.map(b => ({
+                value: b.version,
+                label: b.version,
+                detail: [b.version === newest && modText('newestStable'), b.version === loaderVersion && modText('installed')].filter(Boolean).join(' · ')
+            })),
+            chosen: loaderVersion,
+            none: modText('errorOther')
+        }
+    })
+    if(!version || version === loaderVersion) return
+    runModTask(async () => {
+        if(!await updateLoader(ctx, version)) return
+        ConfigManager.setCustomLoaderVersion(id, version)
+        await applyCustomVersions()
+        // The version's description names its loader.
+        await loadSelectedServerOnModsTab()
+    })
+}
+
+/** @returns {Promise<true|void>} True once the loader is installed, nothing when a mod refuses it. */
 async function updateLoader(ctx, version){
     // A mod may refuse a newer loader too, so ask them all before anything changes.
     const metas = (await withMetadata(readInventory(ctx))).filter(i => i.enabled && !i.unused && i.meta).map(i => i.meta)
-    const environment = { ...ctx.environment, fabricloader: version }
+    const environment = ctx.loader === 'fabric' ? { ...ctx.environment, fabricloader: version } : ctx.environment
     const known = new Set(ModCompat.findProblems(metas, ctx.environment).map(p => p.key))
     const clashes = ModCompat.findProblems(metas, environment).filter(p => !known.has(p.key))
     if(clashes.length){
         const names = modNames(metas.map(meta => ({ meta })))
         return modDialog(modText('blockedTitle'), modText('blockedDesc'), clashes.map(p => [p.mod.name, reasonText(p, names)]))
     }
-    byId('modInstalledStatus').textContent = updateLine = modText('loaderDownloading', { version })
+    byId('modInstalledStatus').textContent = updateLine = modText('loaderDownloading', { loader: CustomVersions.LOADERS[ctx.loader], version })
     try {
-        await loaderClient('fabric').install({ instanceDir: ctx.instanceDir, libraryDir: ctx.libraryDir, gameVersion: ctx.gameVersion, version })
+        await loaderClient(ctx.loader).install({ instanceDir: ctx.instanceDir, libraryDir: ctx.libraryDir, gameVersion: ctx.gameVersion, version })
     } finally {
         updateLine = ''
     }
+    return true
 }
 
 /* Choosing a version */
@@ -814,14 +859,14 @@ function versionButton(text, choose){
 let picking = false
 
 /**
- * The versions of a project that run here, newest first, in a dialog.
+ * A dialog with one choice from a list that has to be fetched first.
  *
  * @param {HTMLElement} button What was pressed, it shimmers while the list is on its way.
- * @param {Object} of installed is the id of the version in use, shipped the paths of the pack's own files.
- *   here are versions already on disk. Modrinth may not mark them for this game version, they are listed anyway.
- * @returns {Promise<Object|null>} The picked version.
+ * @param {string} action The mods language key of the confirm button.
+ * @param {() => Promise<{choices: Object[], chosen: string, none: string}>} load none is said when the list is empty.
+ * @returns {Promise<string|null>} The value of the picked choice.
  */
-async function pickVersion(button, { name, project, loader, gameVersion, installed = null, shipped = [], here = [] }){
+async function pickFrom(button, name, action, load){
     if(picking || modBusy || packBusy) return null
     picking = true
     button.classList.add('modLoading')
@@ -830,30 +875,16 @@ async function pickVersion(button, { name, project, loader, gameVersion, install
     const asked = place()
     const movedOn = () => place() !== asked || isOverlayVisible() || modBusy || packBusy
     try {
-        const listed = await modrinth.projectVersions(project, loader, gameVersion)
-        // Hashed here: whatever is awaited before the place is noted goes unnoticed.
-        const shas = await Promise.all(shipped.filter(f => fs.existsSync(f)).map(sha1Of))
+        const { choices, chosen, none } = await load()
         if(movedOn()) return null
-        const versions = [...new Map([...listed, ...here].map(v => [v.id, v])).values()]
-            .sort((a, b) => b.date_published.localeCompare(a.date_published))
-        if(!versions.length){
-            modDialog(modText('errorTitle'), modText('noVersion'))
+        if(!choices.length){
+            modDialog(modText('errorTitle'), none)
             return null
         }
-        const choices = versions.map(v => ({
-            value: v.id,
-            label: v.version_number,
-            detail: [
-                modText(`type_${v.version_type}`),
-                new Date(v.date_published).toLocaleDateString(ConfigManager.getLanguage().replace('_', '-')),
-                v.id === installed && modText('installed'),
-                shas.some(sha1 => hasFile(v, sha1)) && modText('sourcePack')
-            ].filter(Boolean).join(' · ')
-        }))
-        const id = await new Promise(resolve => {
-            setOverlayContent(modText('versionTitle'), '', modText(installed ? 'versionUse' : 'install'), modText('cancel'))
+        return await new Promise(resolve => {
+            setOverlayContent(modText('versionTitle'), '', modText(action), modText('cancel'))
             byId('overlayDesc').textContent = name
-            setOverlayExtras({ choices, chosen: installed ?? Modrinth.preferredVersion(versions).id })
+            setOverlayExtras({ choices, chosen })
             const answer = value => {
                 setOverlayReplacedHandler(null)
                 toggleOverlay(false)
@@ -865,7 +896,6 @@ async function pickVersion(button, { name, project, loader, gameVersion, install
             toggleOverlay(true, true)
             document.querySelector('#overlayChoices input:checked')?.closest('label').scrollIntoView({ block: 'center' })
         })
-        return versions.find(v => v.id === id) ?? null
     } catch(err) {
         if(movedOn()) loggerMods.warn('Could not list versions.', err)
         else modError(err)
@@ -876,10 +906,41 @@ async function pickVersion(button, { name, project, loader, gameVersion, install
     }
 }
 
+/**
+ * The versions of a project that run here, newest first, in a dialog.
+ *
+ * @param {HTMLElement} button What was pressed.
+ * @param {Object} of installed is the id of the version in use, shipped the paths of the pack's own files.
+ *   here are versions already on disk. Modrinth may not mark them for this game version, they are listed anyway.
+ * @returns {Promise<Object|null>} The picked version.
+ */
+async function pickVersion(button, { name, project, loader, gameVersion, installed = null, shipped = [], here = [] }){
+    let versions = []
+    const id = await pickFrom(button, name, installed ? 'versionUse' : 'install', async () => {
+        const listed = await modrinth.projectVersions(project, loader, gameVersion)
+        // Hashed here: whatever is awaited before the place is noted goes unnoticed.
+        const shas = await Promise.all(shipped.filter(f => fs.existsSync(f)).map(sha1Of))
+        versions = [...new Map([...listed, ...here].map(v => [v.id, v])).values()]
+            .sort((a, b) => b.date_published.localeCompare(a.date_published))
+        const choices = versions.map(v => ({
+            value: v.id,
+            label: v.version_number,
+            detail: [
+                modText(`type_${v.version_type}`),
+                new Date(v.date_published).toLocaleDateString(ConfigManager.getLanguage().replace('_', '-')),
+                v.id === installed && modText('installed'),
+                shas.some(sha1 => hasFile(v, sha1)) && modText('sourcePack')
+            ].filter(Boolean).join(' · ')
+        }))
+        return { choices, chosen: installed ?? Modrinth.preferredVersion(versions)?.id, none: modText('noVersion') }
+    })
+    return versions.find(v => v.id === id) ?? null
+}
+
 async function chooseModVersion(item, button){
     const { ctx } = modView
     const version = await pickVersion(button, { name: rowName(item), project: item.current.project_id,
-        loader: ctx.loader, gameVersion: ctx.gameVersion, installed: item.current.id, shipped: item.kind === 'pack' ? [item.packPath] : [], here: [item.current] })
+        loader: ctx.loaders, gameVersion: ctx.gameVersion, installed: item.current.id, shipped: item.kind === 'pack' ? [item.packPath] : [], here: [item.current] })
     if(!version || version.id === item.current.id) return
     const packSha = item.kind === 'pack' && fs.existsSync(item.packPath) ? await sha1Of(item.packPath) : null
     runModTask(async () => {
@@ -919,7 +980,7 @@ function askAnyway(rows){
  * @returns {Promise<boolean>} Whether it went in.
  */
 async function putIn(ctx, items, { version, item = null, name, picked, packOwn = false }){
-    const plan = await ModStore.resolveInstall(modrinth, version, { loader: ctx.loader, gameVersion: ctx.gameVersion, installed: installedProjects(items) })
+    const plan = await ModStore.resolveInstall(modrinth, version, { loader: ctx.loaders, gameVersion: ctx.gameVersion, installed: installedProjects(items) })
     if(plan.error) return void modDialog(modText('blockedTitle'), modText('blockedDesc'), [[name, await dependencyText(plan)]])
     // A jar may accept an older mod than the one it was made for, Modrinth knows which.
     const builtFor = picked ? await ModStore.builtFor(modrinth, version, items.filter(i => i !== item && i.current)) : undefined
@@ -979,7 +1040,7 @@ function updateMods(keys){
                 const name = rowName(item)
                 if(version === item.update) say('downloading', { n: chosen.indexOf(item) + 1, total: chosen.length, name })
                 else say('olderTry', { name, version: version.version_number })
-                const plan = await ModStore.resolveInstall(modrinth, version, { loader: ctx.loader, gameVersion: ctx.gameVersion, installed })
+                const plan = await ModStore.resolveInstall(modrinth, version, { loader: ctx.loaders, gameVersion: ctx.gameVersion, installed })
                 if(plan.error) return { error: await dependencyText(plan) }
                 const builtFor = await ModStore.builtFor(modrinth, version, chosen)
                 step(item, 'downloading')
@@ -992,7 +1053,7 @@ function updateMods(keys){
                 return { files, builtFor }
             }
             const older = async (item, newest) => ModStore.olderVersions(
-                await modrinth.projectVersions(item.current.project_id, ctx.loader, ctx.gameVersion), item.current, newest)
+                await modrinth.projectVersions(item.current.project_id, ctx.loaders, ctx.gameVersion), item.current, newest)
 
             const result = await ModStore.fitUpdates(items.filter(i => !i.unused), chosen.map(item => ({ item, version: item.update })),
                 ctx.environment, { prepare, older })
@@ -1148,9 +1209,9 @@ function createBrowser(prefix, tab){
 
 const modBrowser = createBrowser('mod', {
     query: () => {
-        const { loader, gameVersion } = modView.ctx
-        return { type: 'mod', loader, gameVersion, empty: modText('noResults'),
-            showing: modText('showing', { loader: loader === 'fabric' ? 'Fabric' : 'Forge', version: gameVersion }) }
+        const { loader, loaders, gameVersion } = modView.ctx
+        return { type: 'mod', loader: loaders, gameVersion, empty: modText('noResults'),
+            showing: modText('showing', { loader: CustomVersions.LOADERS[loader] ?? 'Forge', version: gameVersion }) }
     },
     identify: async () => {
         const { ctx } = modView
@@ -1166,7 +1227,7 @@ const modBrowser = createBrowser('mod', {
         const { ctx } = modView
         // Said before the list, or the version would have to be picked twice.
         if(readInventory(ctx).some(i => !i.exists)) return offerDownload(ctx.serv.rawServer.id)
-        const version = await pickVersion(button, { name: hit.title, project: hit.project_id, loader: ctx.loader, gameVersion: ctx.gameVersion })
+        const version = await pickVersion(button, { name: hit.title, project: hit.project_id, loader: ctx.loaders, gameVersion: ctx.gameVersion })
         if(version) installMod(hit, version)
     }
 })
@@ -1176,7 +1237,7 @@ function installMod(hit, picked){
         // Without the pack's files there is no telling what is already there.
         if(readInventory(ctx).some(i => !i.exists)) return offerDownload(ctx.serv.rawServer.id)
         const { items } = await identify(await withMetadata(readInventory(ctx)))
-        const version = picked ?? Modrinth.preferredVersion(await modrinth.projectVersions(hit.project_id, ctx.loader, ctx.gameVersion))
+        const version = picked ?? Modrinth.preferredVersion(await modrinth.projectVersions(hit.project_id, ctx.loaders, ctx.gameVersion))
         if(!version) return modDialog(modText('errorTitle'), modText('noVersion'))
         if(await putIn(ctx, items, { version, name: hit.title, picked: Boolean(picked) })) await refreshModsAfterInstall(ctx)
     })

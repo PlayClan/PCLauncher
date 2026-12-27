@@ -558,6 +558,11 @@ exports.renameCustomVersion = function(id, name){
     exports.save()
 }
 
+exports.setCustomLoaderVersion = function(id, version){
+    config.customVersions.find(other => other.id === id).loader.version = version
+    exports.save()
+}
+
 exports.removeCustomVersion = function(id){
     config.customVersions = config.customVersions.filter(record => record.id !== id)
     if(config.settings.launcher.startupVersion === id){

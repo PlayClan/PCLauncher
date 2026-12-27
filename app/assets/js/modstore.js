@@ -116,6 +116,7 @@ function planUpdates(items, { current, releases, latest }){
  * @returns {Promise<{versions: object[]}|{error: 'incompatible'|'disabled'|'missing', project: string}>}
  */
 async function resolveInstall(client, version, { loader, gameVersion, installed }){
+    const runsHere = found => [].concat(loader).some(l => found.loaders.includes(l))
     const versions = [version]
     const chosen = new Set([version.project_id])
     for(let i = 0; i < versions.length; i++){
@@ -133,13 +134,13 @@ async function resolveInstall(client, version, { loader, gameVersion, installed 
                 if(!installed.get(project).enabled) return { error: 'disabled', project }
                 continue
             }
-            if(!wanted || !wanted.loaders.includes(loader) || !wanted.game_versions.includes(gameVersion)){
+            if(!wanted || !runsHere(wanted) || !wanted.game_versions.includes(gameVersion)){
                 wanted = preferredVersion(await client.projectVersions(project, loader, gameVersion))
             }
             if(!wanted){
                 // A build shared by several loaders also lists what only the others need.
                 const [info] = await client.projects([project]).catch(() => [])
-                if(info && !info.loaders.includes(loader)) continue
+                if(info && !runsHere(info)) continue
                 return { error: 'missing', project }
             }
             chosen.add(project)

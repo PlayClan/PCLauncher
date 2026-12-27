@@ -1819,6 +1819,10 @@ input:checked + .toggleSwitchSlider:before {
     line-height: 17px;
     margin-bottom: 10px;
 }
+.modWarning.modPlain {
+    border-color: rgba(255, 255, 255, 0.25);
+    background: rgba(255, 255, 255, 0.05);
+}
 .modStart {
     display: flex;
     align-items: center;

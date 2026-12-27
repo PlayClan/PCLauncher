@@ -358,6 +358,19 @@ async function planning(){
     assert.deepStrictEqual(await store.resolveInstall(shared, wants('later'), context), { error: 'missing', project: 'later' })
     const clash = version('M2', 'mod', [], { dependencies: [{ project_id: 'api', dependency_type: 'incompatible' }] })
     assert.deepStrictEqual(await store.resolveInstall(fake, clash, context), { error: 'incompatible', project: 'api' })
+
+    // Quilt takes Fabric files too, so every question names both loaders.
+    const both = fakeClient({ '/search': { hits: [] }, '/project/lib/version': [], '/update': {} })
+    await both.client.search({ loader: ['quilt', 'fabric'], gameVersion: '26.2' })
+    await both.client.projectVersions('lib', ['quilt', 'fabric'], '26.2')
+    await both.client.latestByHash(['a'], ['quilt', 'fabric'], '26.2')
+    const asked = both.calls.map(call => new URL(call.url).searchParams)
+    assert.deepStrictEqual(JSON.parse(asked[0].get('facets'))[1], ['categories:quilt', 'categories:fabric'])
+    assert.deepStrictEqual(JSON.parse(asked[1].get('loaders')), ['quilt', 'fabric'])
+    assert.deepStrictEqual(JSON.parse(both.calls[2].options.body).loaders, ['quilt', 'fabric'])
+    const onQuilt = { ...context, loader: ['quilt', 'fabric'] }
+    assert.deepStrictEqual((await store.resolveInstall(fake, wants('lib'), onQuilt)).versions.map(v => v.id), ['M1', 'L1'], 'a Fabric build of a dependency')
+    assert.deepStrictEqual(await store.resolveInstall(shared, wants('later'), onQuilt), { error: 'missing', project: 'later' })
 }
 
 async function packFiles(dir){

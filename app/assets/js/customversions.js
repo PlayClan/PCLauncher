@@ -27,6 +27,9 @@ exports.isCustomId = id => String(id).startsWith(PREFIX)
 /** The mod loader of a version, whether the distribution lists it or the player made it. */
 exports.loaderOf = serv => serv.rawServer.loader ?? (serv.modules.some(mdl => mdl.rawModule.type === Type.Fabric) ? 'fabric' : 'forge')
 
+/** The loaders whose Modrinth files run under this one. */
+exports.modLoaders = loader => loader === 'quilt' ? ['quilt', 'fabric'] : [loader]
+
 /** Quilt loads Fabric mods, so Iris keeps its shader choice in the same place under both. */
 exports.usesFabricMods = serv => ['fabric', 'quilt'].includes(exports.loaderOf(serv))
 

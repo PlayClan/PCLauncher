@@ -66,6 +66,17 @@ async function identifyPacks(items){
 }
 
 /**
+ * The copies of Iris in a version the player made, when none of them is on. Null when
+ * there is nothing to say: it is on, or the version is not one that shaders need it in.
+ */
+async function missingIris(serv){
+    if(!serv.rawServer.custom || !CustomVersions.usesFabricMods(serv)) return null
+    const mods = await withMetadata(readInventory(modContext(serv)))
+    const copies = mods.filter(i => i.meta?.id === 'iris')
+    return copies.some(i => i.enabled) ? null : copies
+}
+
+/**
  * Read the packs of the selected version and draw them. Modrinth is only asked
  * while the tab is on screen.
  */
@@ -75,6 +86,7 @@ async function refreshPacksTab(){
     const changed = packView.ctx?.serv.rawServer.id !== ctx.serv.rawServer.id
     if(!changed && packBusy) return
     const read = await readPacks(ctx)
+    const iris = await missingIris(ctx.serv)
     // A newer scan may have started while this one was reading. Only the newest one draws.
     if(scan !== packScan) return
 
@@ -83,7 +95,7 @@ async function refreshPacksTab(){
         const old = known.get(`${item.key} ${item.cacheId}`)
         return { ...item, current: old?.current, update: old?.update, cached: modCache.lookup(item.cacheId) }
     })
-    packView = { ctx, items, online: changed ? null : packView.online, error: packView.error, generation: scan }
+    packView = { ctx, items, iris, irisBuild: changed ? null : packView.irisBuild, online: changed ? null : packView.online, error: packView.error, generation: scan }
     renderPacks()
     if(changed) packBrowser.reset()
     for(const [id, kind, add] of [
@@ -118,6 +130,10 @@ async function checkPackUpdates(){
                 updates.set(item.key, version)
             }
         }
+        // Offered only where Iris has a build for this version.
+        const irisBuild = packView.iris?.length === 0
+            ? Modrinth.preferredVersion(await modrinth.projectVersions('iris', modContext(ctx.serv).loaders, ctx.gameVersion))
+            : null
         const ids = [...new Set(items.map(i => i.current?.project_id).filter(Boolean))]
         const projects = new Map((await modrinth.projects(ids)).map(p => [p.id, p]))
         if(generation !== packView.generation) return
@@ -126,6 +142,7 @@ async function checkPackUpdates(){
             return { id: i.cacheId, title: project.title, iconUrl: project.icon_url }
         })
         packView.items = items.map(item => ({ ...item, cached: modCache.lookup(item.cacheId), update: updates.get(item.key) }))
+        packView.irisBuild = irisBuild
         packView.online = true
     } catch(err) {
         if(generation !== packView.generation) return
@@ -230,6 +247,8 @@ function renderPacks(){
     byId('packStartNote').querySelector('span').textContent = packText('notDownloaded')
     drawStartNote('pack', ctx.serv.rawServer.id, notStarted)
 
+    drawIrisNote()
+
     let status = ''
     if(packLine) status = packLine
     else if(checking) status = modText('checking')
@@ -238,6 +257,34 @@ function renderPacks(){
     else if(online && items.some(i => i.current)) status = packText('upToDate')
     byId('packInstalledStatus').textContent = status
     showPackProgress()
+}
+
+function drawIrisNote(){
+    const { iris, irisBuild } = packView
+    const note = byId('packIrisNote')
+    const off = iris?.[0]
+    note.hidden = !off && !(iris && irisBuild)
+    if(note.hidden) return
+    note.querySelector('span').textContent = packText(off ? 'irisOff' : 'irisNeeded')
+    const button = note.querySelector('button')
+    button.textContent = packText(off ? 'irisTurnOn' : 'irisInstall')
+    button.disabled = packBusy
+    button.onclick = () => off ? runPackTask(ctx => setModEnabled(modContext(ctx.serv), off, true)) : installIris(irisBuild)
+}
+
+/** Iris goes in as a mod, with what it needs. */
+function installIris(version){
+    return runPackTask(async ctx => {
+        const mods = modContext(ctx.serv)
+        const { items } = await identify(await withMetadata(readInventory(mods)))
+        packLine = modText('downloading', { n: 1, total: 1, name: 'Iris' })
+        renderPacks()
+        try {
+            await putIn(mods, items, { version, name: 'Iris' })
+        } finally {
+            packLine = ''
+        }
+    })
 }
 
 function showPackProgress(){

@@ -98,6 +98,8 @@ async function main(){
     assert.strictEqual(CustomVersions.loaderOf({ rawServer: {}, modules: [] }), 'forge')
     assert.deepStrictEqual(['vanilla', 'fabric', 'quilt'].map(loader => CustomVersions.usesFabricMods({ rawServer: { loader }, modules: [] })), [false, true, true])
 
+    assert.deepStrictEqual(['quilt', 'fabric', 'forge'].map(CustomVersions.modLoaders), [['quilt', 'fabric'], ['fabric'], ['forge']])
+
     await loaders()
 
     // Only the releases with the Log4Shell hole get Mojang's log settings.
@@ -130,6 +132,10 @@ async function main(){
 
     ConfigManager.renameCustomVersion(record.id, '<Survival>')
     assert.strictEqual(ConfigManager.getCustomVersions()[0].name, 'Survival')
+    ConfigManager.addCustomVersion(quilt)
+    ConfigManager.setCustomLoaderVersion(quilt.id, '0.29.2')
+    assert.strictEqual(ConfigManager.getCustomVersions().find(v => v.id === quilt.id).loader.version, '0.29.2')
+    ConfigManager.removeCustomVersion(quilt.id)
     ConfigManager.removeCustomVersion(record.id)
     DistroAPI.listCustomVersions()
     assert.deepStrictEqual(listed(), ['Official-1.21.4'])
