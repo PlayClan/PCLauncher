@@ -37,6 +37,8 @@ Read on 2026-12-27.
 | NeoForge | 1.20.2 and newer | An installer jar, run with `--installClient <folder>` |
 | Forge | 1.1 and newer, per the promotions file | An installer jar. `--installClient` is confirmed for the current installer only. |
 
+Fabric and Quilt list every loader for every Minecraft version, also those that cannot start it. `fabricloader.js` leaves those out by the loader's ASM version. On 2026-12-27 Fabric 0.16.14 started Minecraft 26.2 and 0.16.13 did not. Quilt 0.30.0-beta.5 started it and 0.30.0-beta.0 did not.
+
 The Forge and NeoForge installers refuse a folder with no `launcher_profiles.json`. The launcher writes an empty one into `common/`, which already has the `versions/` and `libraries/` layout the installers expect.
 
 ## Limits in the first release

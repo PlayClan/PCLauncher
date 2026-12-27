@@ -48,14 +48,22 @@ async function loaders(){
         let body = null
         if(url.host === 'meta.quiltmc.org'){
             if(url.pathname.endsWith('/json')) body = JSON.stringify({ ...profile, ...change })
-            else if(url.pathname.endsWith('/26.2')) body = JSON.stringify(['0.20.0-beta.9', '0.29.2', '0.30.2', '0.31.0-beta.1', '0.3.0'].map(version => ({ loader: { version } })))
+            else if(url.pathname.endsWith('/26.2')) body = JSON.stringify(['0.30.0-beta.5', '0.30.0-beta.0', '0.29.2', '0.30.2', '0.31.0-beta.1', '0.3.0'].map(version => ({ loader: { version } })))
         } else if(url.href.endsWith('.sha1')) body = sha1(jars[url.href.slice(0, -5)] ?? '')
         else body = jars[url.href] ?? null
         return Object.assign(require('stream').Readable.from([Buffer.from(body ?? '')]), { statusCode: body === null ? 404 : 200 })
     } })
-    assert.deepStrictEqual((await client().versions('26.2')).map(v => v.version), ['0.31.0-beta.1', '0.30.2', '0.29.2', '0.20.0-beta.9', '0.3.0'])
+    assert.deepStrictEqual((await client().versions('26.2')).map(v => v.version), ['0.31.0-beta.1', '0.30.2', '0.30.0-beta.5'])
     assert.strictEqual(await client().latest('26.2'), '0.30.2')
     assert.deepStrictEqual(await client().versions('1.14'), [], 'an unsupported release')
+
+    // Fabric's site offers its first loader for the newest Minecraft too. Only those whose ASM reads the game stay.
+    const asm = { '0.20.1': '9.10.1', '0.16.14': '9.8', '0.16.13': '9.7.1', '0.14.20': '9.5', '0.14.19': '9.4', '0.11.2': '9.1', '0.11.1': '9.0', '0.1.0.48': '7.0' }
+    const list = Object.entries(asm).map(([version, v]) => ({ loader: { version, stable: true }, launcherMeta: { libraries: { client: [], common: [{ name: `org.ow2.asm:asm-tree:${v}` }, { name: `org.ow2.asm:asm:${v}` }] } } }))
+    const fabric = FabricLoader.createClient({ userAgent: 'test', request: async () => Object.assign(require('stream').Readable.from([Buffer.from(JSON.stringify(list))]), { statusCode: 200 }) })
+    for(const [minecraft, oldest] of [['26.4.1', '0.16.14'], ['26.1', '0.16.14'], ['1.21.11', '0.14.20'], ['1.20.5', '0.14.20'], ['1.20.4', '0.11.2'], ['1.18', '0.11.2'], ['1.17.1', '0.11.1'], ['1.16.5', '0.1.0.48']]){
+        assert.strictEqual((await fabric.versions(minecraft)).at(-1).version, oldest, minecraft)
+    }
 
     const options = { instanceDir: path.join(tmp, 'quilt'), libraryDir: path.join(tmp, 'libraries'), gameVersion: '26.2', version: '0.30.2' }
     const installed = () => FabricLoader.installed(options.instanceDir, options.libraryDir, '26.2', '0.30.2')

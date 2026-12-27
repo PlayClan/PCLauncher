@@ -5,6 +5,7 @@ const crypto = require('crypto')
 const fs     = require('fs-extra')
 const path   = require('path')
 
+const { mcVersionAtLeast } = require('helios-core/common')
 const { matches }      = require('./modcompat')
 const { patiently } = require('./patientdownload')
 const { httpsRequest, ModrinthError } = require('./modrinth')
@@ -27,6 +28,17 @@ const LOADERS = {
         hosts: ['https://maven.quiltmc.org/repository/release/', FABRIC_MAVEN]
     }
 }
+// Both sites list every loader for every Minecraft version, also those that cannot start it. A loader
+// reads the game with its ASM library, which has to know the Java the game was built for, newest first.
+// https://asm.ow2.io/versions.html
+const ASM_FOR = [
+    ['26.1', '9.8'],   // Java 25
+    ['1.20.5', '9.5'], // Java 21
+    ['1.18', '9.1'],   // Java 17
+    ['1.17', '9.0']    // Java 16
+]
+// Minecraft is no longer obfuscated since 26.1. Older Quilts stop there, this one was seen to start.
+const QUILT_FOR_26 = '0.30.0-beta.5'
 const STATE = 'fabric-loader.json'
 const VERSION = /^[\w.+-]+$/
 // Properties and plain on/off switches. Other options can run programs or load agents.
@@ -34,6 +46,14 @@ const JVM_ARGUMENT = /^(-D|-XX:[+-]\w+$)/
 
 const newer = (version, than) => matches(version, `>${than}`) === true
 const sha1 = data => crypto.createHash('sha1').update(data).digest('hex')
+
+/** Whether an entry of a loader site's list can start a Minecraft version. */
+function canStart(type, gameVersion, { loader, launcherMeta }){
+    if(type === 'quilt' && mcVersionAtLeast('26.1', gameVersion) && newer(QUILT_FOR_26, loader?.version)) return false
+    const needed = ASM_FOR.find(([minecraft]) => mcVersionAtLeast(minecraft, gameVersion))?.[1]
+    const asm = Object.values(launcherMeta?.libraries ?? {}).flat().find(l => l?.name?.startsWith('org.ow2.asm:asm:'))?.name.split(':')[2]
+    return !needed || !asm || !newer(needed, asm)
+}
 
 /** Where Maven keeps group:artifact:version. */
 function libraryPath(name, unsafe){
@@ -62,7 +82,7 @@ function createClient({ userAgent, request = httpsRequest, type = 'fabric' }){
     const known = new Map()
 
     return {
-        /** Every loader for a Minecraft version, newest first. Empty when the loader does not support it. */
+        /** The loaders that can start a Minecraft version, newest first. Empty when there are none. */
         async versions(gameVersion){
             if(!known.has(gameVersion)){
                 const list = await json(`${meta}/${encodeURIComponent(gameVersion)}`).catch(err => {
@@ -71,6 +91,7 @@ function createClient({ userAgent, request = httpsRequest, type = 'fabric' }){
                     throw err
                 })
                 known.set(gameVersion, list
+                    .filter(entry => canStart(type, gameVersion, entry))
                     // Quilt marks no version as stable, its test versions say so in the number.
                     .map(({ loader }) => ({ version: String(loader?.version), stable: loader?.stable ?? !String(loader?.version).includes('-') }))
                     .filter(entry => VERSION.test(entry.version))
