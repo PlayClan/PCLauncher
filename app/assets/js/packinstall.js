@@ -146,6 +146,32 @@ const manifestOf = (files, hashes) => ({ files: Object.fromEntries([
     ...[...hashes].map(([name, sha512]) => [name, { sha512 }])
 ]) })
 
+/** Notes in a game folder, made without this launcher, which files its modpack put there. Then update knows them. */
+async function writeManifest({ file, pack, dir, signal }){
+    const scratch = path.join(dir, '.pack')
+    try {
+        const hashes = await gather({ file, files: [], overrides: pack.overrides, to: scratch, signal })
+        await fs.writeJson(path.join(dir, MANIFEST), manifestOf(pack.files, hashes))
+    } finally {
+        await fs.remove(scratch)
+    }
+}
+
+/** Makes a game folder, which appears only once fill has put all of it in place. */
+async function build(instancesDir, id, signal, fill){
+    const staging = path.join(instancesDir, STAGING)
+    await sweep(instancesDir)
+    await fs.ensureDir(staging)
+    try {
+        await fill(staging)
+        signal.throwIfAborted()
+        await fs.move(staging, path.join(instancesDir, id))
+    } catch(err) {
+        await sweep(instancesDir).catch(() => {})
+        throw err
+    }
+}
+
 /**
  * @param {Object} options
  * @param {string} options.file The .mrpack file.
@@ -158,22 +184,14 @@ const manifestOf = (files, hashes) => ({ files: Object.fromEntries([
  * @throws {Error} With code download or notPack and the file as detail, ENOSPC, or the reason of the signal.
  */
 async function install({ file, pack, instancesDir, id, ...options }){
-    const staging = path.join(instancesDir, STAGING)
-    await sweep(instancesDir)
-    await fs.ensureDir(staging)
-    try {
+    await build(instancesDir, id, options.signal, async staging => {
         const hashes = await gather({ file, files: pack.files, overrides: pack.overrides, to: staging, ...options })
         // Optional mods start switched off, the Mods tab turns them on.
         for(const { path: name } of pack.files.filter(entry => entry.optional && MOD.test(entry.path) && !hashes.has(entry.path))){
             await fs.rename(path.join(staging, name), path.join(staging, name + OFF))
         }
         await fs.writeJson(path.join(staging, MANIFEST), manifestOf(pack.files, hashes))
-        options.signal.throwIfAborted()
-        await fs.move(staging, path.join(instancesDir, id))
-    } catch(err) {
-        await sweep(instancesDir).catch(() => {})
-        throw err
-    }
+    })
 }
 
 const isFile = file => fs.stat(file).then(stat => stat.isFile(), () => false)
@@ -294,4 +312,4 @@ async function swap({ dir, fresh, aside, wanted, gone }){
     }
 }
 
-module.exports = { install, update, download, unpack, sweep, packFile, readManifest }
+module.exports = { build, install, update, writeManifest, download, unpack, sweep, packFile, readManifest }

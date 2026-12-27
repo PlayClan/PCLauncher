@@ -127,4 +127,4 @@ async function read(file){
 const unchecked = pack => pack.overrides.filter(({ path }) => /\.jar(\.disabled)?$|^mods\/.*\.(zip|litemod)$/i.test(path)).length
     + pack.files.filter(({ urls }) => urls.some(url => new URL(url).host !== MODRINTH)).length
 
-module.exports = { INDEX, LOADER_IDS, OWN, read, unchecked, safePath }
+module.exports = { INDEX, LOADER_IDS, OWN, parseDependencies, read, unchecked, safePath }

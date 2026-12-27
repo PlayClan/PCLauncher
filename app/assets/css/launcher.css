@@ -5252,7 +5252,10 @@ input:checked + .toggleSwitchSlider:before {
     font-size: 13px;
     text-align: center;
 }
-#customNew {
+#customActions {
+    display: flex;
+    justify-content: center;
+    gap: 10px;
     margin-top: 10px;
     flex-shrink: 0;
 }
@@ -5278,12 +5281,20 @@ input:checked + .toggleSwitchSlider:before {
 }
 #modpackHeader {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
+    gap: 10px;
 }
-/* Only two buttons are left of it. */
+#modpackSearchTitle {
+    margin-right: auto;
+}
+/* Only buttons are left of it. */
 #modpackHeader:has(> #modpackSearchTitle[hidden]) {
     border-bottom: none;
+}
+#modpackHeader:has(> #modpackSearchTitle[hidden]) > .modBtn {
+    flex: 1 1 auto;
 }
 /* The form and the search are taller than a list, and in a small window only their middle scrolls. */
 #serverSelectContent:has(> #customForm:not([hidden]), > #modpackBrowsePane:not([hidden]) > #modpackSearch:not([hidden])) {

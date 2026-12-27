@@ -6,6 +6,7 @@
 const ModPack = require('./assets/js/mrpack')
 const PackInstall = require('./assets/js/packinstall')
 const PackExport = require('./assets/js/packexport')
+const ModrinthApp = require('./assets/js/modrinthapp')
 
 // The tab that is open, and that the form goes back to.
 let versionPane = 'official'
@@ -14,6 +15,7 @@ let renamedVersion = null
 // The modpack the form is about, null for any other version. file and pack, which is what was read from it,
 // are missing while a pack from Modrinth is on its way. Such a one also has its source, the versions there and
 // the version picked. update is the player's version it goes into, when it is not to be a new one.
+// It can also hold the instances of the Modrinth App, then instance is the picked one and holds what is in it.
 let openedPack = null
 // Stops the install that is running, or null.
 let packInstall = null
@@ -72,6 +74,8 @@ function showPackSearch(open){
 }
 
 function populateCustomListings(distro){
+    const hasApp = ModrinthApp.findDir() != null
+    for(const button of document.querySelectorAll('.importApp')) button.hidden = !hasApp
     const selected = ConfigManager.getSelectedServer()
     const rowOf = serv => {
         const { id, name, description, minecraftVersion, version } = serv.rawServer
@@ -142,12 +146,13 @@ async function openCustomForm(serv, opened = null){
     versionElement('customCopyFrom').replaceChildren()
     versionElement('customPack').hidden = true
     versionElement('customPackVersionField').hidden = true
+    versionElement('customInstanceField').hidden = !openedPack?.instances
     versionElement('customNameField').hidden = Boolean(openedPack?.update)
     versionElement('customProgress').hidden = true
     versionElement('customBack').textContent = overlayText('back')
     name.value = serv?.rawServer.name ?? ''
     name.placeholder = serv?.rawServer.minecraftVersion ?? ''
-    submit.textContent = overlayText(renamedVersion ? 'save' : openedPack?.update ? 'update' : openedPack ? 'install' : 'create')
+    submit.textContent = overlayText(renamedVersion ? 'save' : openedPack?.update ? 'update' : openedPack?.instances ? 'import' : openedPack ? 'install' : 'create')
     submit.disabled = false
     status.textContent = ''
     if(openedPack?.pack) showPack(openedPack.pack)
@@ -359,13 +364,118 @@ function showPack(pack){
 
     // A name the player typed stays when another version of the pack is picked.
     versionElement('customName').value ||= pack.name
-    versionElement('customName').placeholder = CustomVersions.defaultName(pack.minecraft, type)
-    if(type === 'forge' && !keptForgeBuild(pack)){
-        versionElement('customInstallerField').hidden = false
-        versionElement('customForgeLink').href = forgePage(pack.minecraft)
-        showInstallerName()
-        versionElement('customSubmit').disabled = true
+    showNeeds(pack)
+}
+
+/** Asks for the Forge installer when a pack or an instance needs one that is not here yet. */
+function showNeeds(wanted){
+    const { minecraft, loader: { type } } = wanted
+    versionElement('customName').placeholder = CustomVersions.defaultName(minecraft, type)
+    const asks = type === 'forge' && !keptForgeBuild(wanted)
+    versionElement('customInstallerField').hidden = !asks
+    versionElement('customSubmit').disabled = asks
+    if(!asks) return
+    versionElement('customForgeLink').href = forgePage(minecraft)
+    showInstallerName()
+}
+
+/* The Modrinth App. */
+
+/** Offers what the app has. */
+async function openInstances(){
+    let instances
+    try {
+        instances = ModrinthApp.listInstances(ModrinthApp.findDir())
+        const releases = await playableReleases()
+        for(const instance of instances) if(releases && !releases.includes(instance.minecraft)) instance.loader = null
+    } catch(err) {
+        console.error('Could not read the Modrinth App', err)
     }
+    const usable = instances?.filter(instance => instance.loader)
+    if(!usable?.length){
+        const pane = versionPane
+        setOverlayContent(overlayText('importTitle'), overlayText(instances ? 'importNone' : 'importUnreadable'), overlayText('deleteBack'))
+        setOverlayExtras({ tone: instances ? 'info' : 'error' })
+        setOverlayHandler(async () => {
+            await toggleServerSelection(true)
+            showVersionPane(pane)
+        })
+        toggleOverlay(true)
+        return
+    }
+    await openCustomForm(null, { instances })
+    versionElement('customInstance').replaceChildren(...instances.map((instance, i) => {
+        const option = new Option(instance.loader ? instance.name : `${instance.name} (${overlayText('importUnsupported')})`, i)
+        option.disabled = !instance.loader
+        return option
+    }))
+    versionElement('customInstance').value = instances.indexOf(usable[0])
+    await showInstance()
+}
+
+/** Shows what the picked instance holds. */
+async function showInstance(){
+    const opened = openedPack
+    const instance = opened.instances[versionElement('customInstance').value]
+    opened.instance = null
+    versionElement('customSubmit').disabled = true
+    versionElement('customPack').hidden = true
+    versionElement('customInstallerField').hidden = true
+    // An installer picked for another instance is of no use here.
+    versionElement('customInstaller').value = ''
+    versionElement('customName').value = CustomVersions.cleanName(instance.name)
+    versionElement('customStatus').textContent = overlayText('packPreparing')
+    let held
+    try {
+        held = await ModrinthApp.inspect(instance)
+    } catch(err) {
+        console.error('Could not look into an instance', err)
+    }
+    if(openedPack !== opened || instance !== opened.instances[versionElement('customInstance').value]) return
+    versionElement('customStatus').textContent = held ? '' : overlayText('importUnreadable')
+    if(!held) return
+    opened.instance = instance
+    versionElement('customPackItems').replaceChildren(...[
+        ['Minecraft', instance.minecraft],
+        [overlayText('packLoader'), [CustomVersions.LOADERS[instance.loader.type], instance.loader.version].filter(Boolean).join(' ')],
+        [overlayText('packMods'), held.mods],
+        [overlayText('worlds'), held.worlds],
+        [Lang.queryJS('settings.mapSize'), fileSize(held.size)]
+    ].flatMap(([label, value]) => [el('dt', { textContent: label }), el('dd', { textContent: value })]))
+    versionElement('customPackNotice').hidden = true
+    versionElement('customUpdateNotice').hidden = false
+    versionElement('customUpdateNotice').textContent = overlayText(instance.project ? 'importPackNotice' : 'importNotice')
+    versionElement('customPack').hidden = false
+    showNeeds(instance)
+}
+
+/**
+ * What an instance's modpack is on Modrinth, so this launcher can update it from there.
+ *
+ * @returns {Promise<{record?: Object|true, origin?: {file: string, pack: Object}, source?: {project: string, icon: string}}>}
+ */
+async function instanceOrigin(instance, signal){
+    if(!instance.project) return { record: instance.fromPack || undefined }
+    const [[project], version] = await Promise.all([modrinth.projects([instance.project]), modrinth.version(instance.packVersion).catch(err => {
+        // Taken down since. Its files are here all the same.
+        if(err.code === 'notfound') return null
+        throw err
+    })])
+    signal.throwIfAborted()
+    if(!project || !version) return { record: true }
+    const { filename, url, hashes } = Modrinth.primaryFile(version)
+    const file = PackInstall.packFile(ConfigManager.getInstanceDirectory())
+    // The pack shown before this may still be on its way out.
+    await packFiles
+    await PackInstall.download({ path: filename, urls: [url], sha512: hashes.sha512 }, file, { userAgent, signal, received: () => {} })
+    const pack = await ModPack.read(file).catch(err => {
+        // The app takes some packs that this launcher does not. It plays the same, without updates.
+        if(PACK_FAULTS.includes(err.code)) return null
+        throw err
+    })
+    if(!pack) return { record: true }
+    const source = { project: project.id, icon: project.icon_url }
+    return { record: packRecord({ source, version }), origin: { file, pack }, source }
 }
 
 /** The loader a pack was made with. Forge needs the installer of that very build. */
@@ -410,7 +520,8 @@ async function updatePack(opened, options){
 }
 
 async function installPack(opened, name){
-    const { file, pack, source, update } = opened
+    const { file, pack, update, instance } = opened
+    let { source } = opened
     const bar = versionElement('customProgress')
     const status = versionElement('customStatus')
     packInstall = new AbortController()
@@ -436,10 +547,16 @@ async function installPack(opened, name){
                 shown = Date.now()
                 bar.value = finished ? 100 : size ? Math.min(99, received / size * 100) : done / total * 100
                 status.textContent = finished ? overlayText('packUnpacking')
-                    : overlayText('packDownloading', { done, total, received: fileSize(received), size: fileSize(size) })
+                    : overlayText(instance ? 'importCopying' : 'packDownloading', { done, total, received: fileSize(received), size: fileSize(size) })
             }
         }
-        if(update) await updatePack(opened, options)
+        if(instance){
+            if(ModrinthApp.isPlaying(ModrinthApp.findDir())) throw Object.assign(new Error('The game is running.'), { code: 'playing' })
+            const loader = await packLoader(instance)
+            const { record, origin, source: from } = await instanceOrigin(instance, options.signal)
+            source = from
+            selected = await createVersion(instance.minecraft, name, loader, record, id => ModrinthApp.copy({ ...options, instance, origin, id }))
+        } else if(update) await updatePack(opened, options)
         else selected = await createVersion(pack.minecraft, name, await packLoader(pack), packRecord(opened), id => PackInstall.install({ ...options, id }))
     } finally {
         packInstall = null
@@ -456,8 +573,10 @@ async function installPack(opened, name){
 function packError(err){
     if(err.name === 'AbortError') return ''
     if(err.code === 'running') return modText('gameRunning')
+    if(err.code === 'playing') return overlayText('importPlaying')
     if(err.code === 'ENOSPC') return overlayText('packSpace')
     if(err.code === 'download') return overlayText('packDownload', { file: err.detail })
+    if(openedPack?.instances) return ERRORS[err.code] ? errorText(err) : overlayText('importFailed')
     return overlayText(PACK_FAULTS.includes(err.code) ? err.code : 'packFailed')
 }
 
@@ -742,6 +861,8 @@ versionElement('customPackVersion').onchange = loadPackVersion
 versionElement('versionTabOfficial').onclick = () => showVersionPane('official')
 versionElement('versionTabCustom').onclick = () => showVersionPane('custom')
 versionElement('customNew').onclick = () => openCustomForm()
+versionElement('customInstance').onchange = showInstance
+for(const button of document.querySelectorAll('.importApp')) button.onclick = openInstances
 versionElement('customBack').onclick = () => packInstall ? packInstall.abort() : showVersionPane(versionPane)
 versionElement('customPackPick').onclick = () => versionElement('customPackFile').click()
 versionElement('customPackFile').onchange = async e => {

@@ -571,7 +571,7 @@ exports.backupWorlds = async function(instanceDir, suffix = '') {
 }
 
 // Whether a copy takes no space until the world changes, as on APFS.
-async function sharesSpace(file, dir){
+exports.sharesSpace = async function(file, dir) {
     const probe = path.join(dir, `.probe-${process.pid}`)
     try {
         await fs.promises.copyFile(file, probe, fs.constants.COPYFILE_FICLONE_FORCE)
@@ -587,7 +587,7 @@ async function checkSpace(instanceDir){
     const backups = await readyBackupDir(instanceDir)
     const saves = path.join(instanceDir, SAVES_DIR)
     const [world] = await worldsIn(saves)
-    const size = await sharesSpace(path.join(saves, world, 'level.dat'), backups) ? 0 : await folderSize(saves)
+    const size = await exports.sharesSpace(path.join(saves, world, 'level.dat'), backups) ? 0 : await folderSize(saves)
     const { bavail, bsize } = await fs.promises.statfs(backups)
     const space = { needed: size + KEEP_FREE, free: bavail * bsize }
     if(space.free < space.needed) throw Object.assign(new Error('Not enough free space for a backup.'), { space })
