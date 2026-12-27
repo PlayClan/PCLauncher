@@ -27,6 +27,15 @@
                 <span data-lang='overlay.loaderVersionLabel'></span>
                 <select id="customLoaderVersion" class="modSearch"></select>
             </label>
+            <div id="customInstallerField" hidden>
+                <p data-lang='overlay.forgeSteps'></p>
+                <a id="customForgeLink" href="#" data-lang='overlay.forgePage'></a>
+                <div>
+                    <button type="button" class="modBtn" id="customInstallerPick" data-lang='overlay.chooseInstaller'></button>
+                    <span id="customInstallerName"></span>
+                </div>
+                <input type="file" id="customInstaller" accept=".jar" hidden>
+            </div>
             <label>
                 <span data-lang='overlay.nameLabel'></span>
                 <input type="text" id="customName" class="modSearch" maxlength="40" autocomplete="off" spellcheck="false">

@@ -12,7 +12,7 @@ const PREFIX = 'custom-'
 const ID = /^custom-[a-z0-9.-]+$/
 const RELEASE = /^\d+\.\d+(\.\d+)?$/
 const LOADER_VERSION = /^[\w.+-]+$/
-const LOADERS = { vanilla: 'Vanilla', fabric: 'Fabric', quilt: 'Quilt' }
+const LOADERS = { vanilla: 'Vanilla', fabric: 'Fabric', quilt: 'Quilt', neoforge: 'NeoForge', forge: 'Forge' }
 // Older releases lay their assets out in a way the launcher does not build.
 const OLDEST = '1.7.10'
 // Mojang ships no Apple Silicon libraries before this one.
@@ -30,8 +30,14 @@ exports.loaderOf = serv => serv.rawServer.loader ?? (serv.modules.some(mdl => md
 /** The loaders whose Modrinth files run under this one. */
 exports.modLoaders = loader => loader === 'quilt' ? ['quilt', 'fabric'] : [loader]
 
-/** Quilt loads Fabric mods, so Iris keeps its shader choice in the same place under both. */
+/** Quilt loads Fabric mods. */
 exports.usesFabricMods = serv => ['fabric', 'quilt'].includes(exports.loaderOf(serv))
+
+/** Iris keeps its shader choice in the same place under all of these. */
+exports.usesIris = serv => ['fabric', 'quilt', 'neoforge'].includes(exports.loaderOf(serv))
+
+/** Loaders that come as an installer, which writes its own version file. */
+exports.usesInstaller = loader => ['neoforge', 'forge'].includes(loader)
 
 exports.defaultName = (minecraft, loader) => loader === 'vanilla' ? minecraft : `${minecraft} ${LOADERS[loader]}`
 
@@ -73,6 +79,8 @@ exports.newRecord = (minecraft, name, java, loader = { type: 'vanilla' }) => ({
 exports.toRawServer = function(record, discord){
     const { type, version } = record.loader
     const name = exports.cleanName(record.name) || exports.defaultName(record.minecraft, type)
+    // Forge and NeoForge releases are made for the Java Mojang ships with the game, not whichever is newest.
+    const exactJava = record.java === 8 || exports.usesInstaller(type)
     return {
         id: record.id,
         name,
@@ -88,7 +96,7 @@ exports.toRawServer = function(record, discord){
         custom: true,
         loader: type,
         loaderVersion: version,
-        javaOptions: { supported: record.java === 8 ? '8.x' : `>=${record.java}.x`, suggestedMajor: record.java },
+        javaOptions: { supported: exactJava ? `${record.java}.x` : `>=${record.java}.x`, suggestedMajor: record.java },
         ...(discord && { discord: { ...discord, shortId: name } })
     }
 }

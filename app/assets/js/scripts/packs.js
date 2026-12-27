@@ -27,7 +27,7 @@ async function packContext(){
         serv,
         instanceDir: path.join(ConfigManager.getInstanceDirectory(), serv.rawServer.id),
         gameVersion: serv.rawServer.minecraftVersion,
-        fabric: CustomVersions.usesFabricMods(serv),
+        fabric: CustomVersions.usesIris(serv),
         shipped: PackStore.shippedFiles(serv.modules)
     }
 }
@@ -70,9 +70,10 @@ async function identifyPacks(items){
  * there is nothing to say: it is on, or the version is not one that shaders need it in.
  */
 async function missingIris(serv){
-    if(!serv.rawServer.custom || !CustomVersions.usesFabricMods(serv)) return null
+    if(!serv.rawServer.custom || !CustomVersions.usesIris(serv)) return null
     const mods = await withMetadata(readInventory(modContext(serv)))
-    const copies = mods.filter(i => i.meta?.id === 'iris')
+    // Its NeoForge build says nothing a Fabric reader understands, the file name has to do.
+    const copies = mods.filter(i => i.meta?.id === 'iris' || /^iris[-_+.]/i.test(i.name))
     return copies.some(i => i.enabled) ? null : copies
 }
 

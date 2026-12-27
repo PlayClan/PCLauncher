@@ -10,13 +10,15 @@ const ModStore   = require('./assets/js/modstore')
 const ModCompat  = require('./assets/js/modcompat')
 const ModCache   = require('./assets/js/modcache')
 const FabricLoader = require('./assets/js/fabricloader')
+const InstallerLoader = require('./assets/js/installerloader')
 const nodeCrypto = require('crypto')
 
 const loggerMods = LoggerUtil.getLogger('Mods')
 const userAgent = `PlayClan/PCLauncher/${remote.app.getVersion()} (github.com/PlayClan/PCLauncher)`
 const modrinth = Modrinth.createClient({ userAgent })
 const loaderClients = {}
-const loaderClient = type => loaderClients[type] ??= FabricLoader.createClient({ userAgent, type })
+const loaderClient = type => loaderClients[type] ??=
+    (CustomVersions.usesInstaller(type) ? InstallerLoader : FabricLoader).createClient({ userAgent, type })
 
 const modCache = ModCache.createCache(path.join(ConfigManager.getLauncherDirectory(), 'modrinth-cache'))
 
@@ -138,13 +140,17 @@ function readInventory(ctx){
         unused: ctx.loader === 'fabric' && (dropin.ext !== 'jar' || dropin.fullName.includes(path.sep))
     }))
 
-    return [...pack, ...added]
+    // A jar made for several loaders says things about Fabric that must not count on NeoForge or Forge.
+    const fabricRules = ctx.loaders.includes('fabric')
+    return [...pack, ...added].map(item => ({ ...item, fabricRules }))
 }
+
+const stagedMeta = (ctx, file) => ctx.loaders.includes('fabric') ? ModCompat.readModMetadata(file) : null
 
 async function withMetadata(items){
     return Promise.all(items.map(async item => ({
         ...item,
-        meta: item.exists ? await metaOf(item.path) : null,
+        meta: item.exists && item.fabricRules ? await metaOf(item.path) : null,
         packMeta: item.updated && fs.existsSync(item.packPath) ? await metaOf(item.packPath) : null
     })))
 }
@@ -778,7 +784,8 @@ function drawLoaderNote(){
     note.hidden = !chooses && !offer && !using
     if(note.hidden) return
     note.querySelector('span').textContent = chooses
-        ? modText('loaderChosen', { loader: CustomVersions.LOADERS[loader], version: loaderVersion })
+        // Fabric and Quilt call theirs a loader, NeoForge and Forge do not.
+        ? modText('loaderChosen', { loader: CustomVersions.LOADERS[loader] + (CustomVersions.usesInstaller(loader) ? '' : ' Loader'), version: loaderVersion })
         : offer
             ? modText('loaderOld', { current, latest: latestLoader })
             : modText('loaderNewer', { current, pack: ctx.packLoader })
@@ -795,10 +802,40 @@ function drawLoaderNote(){
     }
     set('modLoaderUpdate', offer, 'loaderUpdate', () => updateLoader(ctx, latestLoader))
     set('modLoaderRevert', using, 'loaderRevert', () => FabricLoader.revert(ctx.instanceDir))
-    if(chooses){
+    if(chooses && loader === 'forge'){
+        // Forge's installer is the player's to fetch, so the version comes from the file they pick.
+        set('modLoaderUpdate', true, 'chooseInstaller')
+        byId('modLoaderUpdate').onclick = () => byId('modForgeInstaller').click()
+        set('modLoaderRevert', true, 'forgePage')
+        byId('modLoaderRevert').onclick = () => shell.openExternal(forgePage(ctx.gameVersion))
+    } else if(chooses){
         set('modLoaderUpdate', true, 'loaderChange')
         byId('modLoaderUpdate').onclick = e => chooseLoaderVersion(e.currentTarget)
     }
+}
+
+function changeLoaderVersion(id, version){
+    ConfigManager.setCustomLoaderVersion(id, version)
+    // The version's description names its loader.
+    return applyCustomVersions().then(loadSelectedServerOnModsTab)
+}
+
+byId('modForgeInstaller').onchange = e => {
+    const [chosen] = e.target.files
+    const file = chosen && require('electron').webUtils.getPathForFile(chosen)
+    // Or picking the same file again would say nothing.
+    e.target.value = ''
+    if(!file) return
+    runModTask(async ctx => {
+        try {
+            const version = await loaderClient('forge').importInstaller({ file, commonDir: ConfigManager.getCommonDirectory(), gameVersion: ctx.gameVersion })
+            await changeLoaderVersion(ctx.serv.rawServer.id, version)
+        } catch(err) {
+            const known = installerError(err)
+            if(!known) throw err
+            modDialog(modText('errorTitle'), known)
+        }
+    })
 }
 
 async function chooseLoaderVersion(button){
@@ -819,11 +856,9 @@ async function chooseLoaderVersion(button){
     })
     if(!version || version === loaderVersion) return
     runModTask(async () => {
-        if(!await updateLoader(ctx, version)) return
-        ConfigManager.setCustomLoaderVersion(id, version)
-        await applyCustomVersions()
-        // The version's description names its loader.
-        await loadSelectedServerOnModsTab()
+        // NeoForge's installer runs at the next start, with the version's Java.
+        if(!CustomVersions.usesInstaller(loader) && !await updateLoader(ctx, version)) return
+        await changeLoaderVersion(id, version)
     })
 }
 
@@ -989,7 +1024,7 @@ async function putIn(ctx, items, { version, item = null, name, picked, packOwn =
         : plan.versions.map(v => ({ version: v, builtFor: v === version ? builtFor : undefined }))
 
     const staged = await ModStore.stage(modrinth, ctx.instanceDir, entries)
-    for(const entry of staged) entry.meta = await ModCompat.readModMetadata(entry.path)
+    for(const entry of staged) entry.meta = await stagedMeta(ctx, entry.path)
     const { blocked } = ModStore.checkStaged(items.filter(i => !i.unused), staged, ctx.environment)
     if(blocked.length){
         const names = modNames(items)
@@ -1047,7 +1082,7 @@ function updateMods(keys){
                 const files = []
                 for(const needed of plan.versions){
                     const file = await fetch(needed)
-                    files.push({ version: needed, path: file, meta: await ModCompat.readModMetadata(file) })
+                    files.push({ version: needed, path: file, meta: await stagedMeta(ctx, file) })
                 }
                 step(item, 'ready')
                 return { files, builtFor }

@@ -11,6 +11,13 @@ let loaderLookup = 0
 const versionElement = id => document.getElementById(id)
 const overlayText = (key, names) => Lang.queryJS(`overlay.${key}`, names)
 
+const forgePage = minecraft => `https://files.minecraftforge.net/net/minecraftforge/forge/index_${encodeURIComponent(minecraft)}.html`
+
+/** What to say about a Forge installer that will not do, or null for any other error. */
+function installerError(err){
+    return ['notInstaller', 'wrongMinecraft', 'mismatch'].includes(err.code) ? overlayText(err.code, err.details) : null
+}
+
 /** Shows the official list, the player's list or the form. */
 function showVersionPane(pane){
     versionElement('serverSelectList').hidden = pane !== 'official'
@@ -66,6 +73,8 @@ async function openCustomForm(serv){
         versionElement(id).hidden = renamedVersion != null
     }
     versionElement('customLoaderVersionField').hidden = true
+    versionElement('customInstallerField').hidden = true
+    versionElement('customInstaller').value = ''
     name.value = serv?.rawServer.name ?? ''
     name.placeholder = serv?.rawServer.minecraftVersion ?? ''
     submit.textContent = overlayText(renamedVersion ? 'save' : 'create')
@@ -123,10 +132,20 @@ async function showLoaderChoices(){
     const list = builds[loader.value] ?? []
     version.replaceChildren(...list.map(entry => new Option(entry.version, entry.version)))
     version.value = (list.find(entry => entry.stable) ?? list[0])?.version ?? ''
-    versionElement('customLoaderVersionField').hidden = loader.value === 'vanilla'
+    const forge = loader.value === 'forge'
+    versionElement('customLoaderVersionField').hidden = forge || loader.value === 'vanilla'
+    versionElement('customInstallerField').hidden = !forge
+    versionElement('customForgeLink').href = forgePage(minecraft)
+    // A file picked for another release is of no use here.
+    versionElement('customInstaller').value = ''
+    showInstallerName()
     versionElement('customName').placeholder = CustomVersions.defaultName(minecraft, loader.value)
     status.textContent = failed ? overlayText('loadersFailed') : ''
-    submit.disabled = false
+    submit.disabled = forge
+}
+
+function showInstallerName(){
+    versionElement('customInstallerName').textContent = versionElement('customInstaller').files[0]?.name ?? ''
 }
 
 /** Brings the launcher up to date with a changed list of the player's versions. */
@@ -136,6 +155,16 @@ async function applyCustomVersions(){
     syncModConfigurations(distro)
     ensureJavaSettings(distro)
     return distro
+}
+
+/** The loader as the form has it. A Forge installer is taken in first, it says which build it is. */
+async function chosenLoader(minecraft){
+    const type = versionElement('customLoader').value
+    if(type === 'vanilla') return { type }
+    if(type !== 'forge') return { type, version: versionElement('customLoaderVersion').value }
+    const file = require('electron').webUtils.getPathForFile(versionElement('customInstaller').files[0])
+    const version = await loaderClient(type).importInstaller({ file, commonDir: ConfigManager.getCommonDirectory(), gameVersion: minecraft })
+    return { type, version }
 }
 
 async function createVersion(minecraft, name, loader){
@@ -212,6 +241,12 @@ versionElement('customNew').onclick = () => openCustomForm()
 versionElement('customBack').onclick = () => showVersionPane('custom')
 versionElement('customMinecraft').onchange = showLoaderChoices
 versionElement('customLoader').onchange = showLoaderChoices
+versionElement('customInstallerPick').onclick = () => versionElement('customInstaller').click()
+versionElement('customInstaller').onchange = e => {
+    showInstallerName()
+    versionElement('customStatus').textContent = ''
+    versionElement('customSubmit').disabled = !e.target.files.length
+}
 versionElement('customForm').onsubmit = async e => {
     e.preventDefault()
     const name = versionElement('customName').value
@@ -222,13 +257,12 @@ versionElement('customForm').onsubmit = async e => {
         if(renamedVersion){
             await renameVersion(renamedVersion, name)
         } else {
-            const type = versionElement('customLoader').value
-            const version = versionElement('customLoaderVersion').value
-            await createVersion(versionElement('customMinecraft').value, name, type === 'vanilla' ? { type } : { type, version })
+            const minecraft = versionElement('customMinecraft').value
+            await createVersion(minecraft, name, await chosenLoader(minecraft))
         }
     } catch(err) {
         console.error('Could not save the version', err)
-        versionElement('customStatus').textContent = overlayText('createFailed')
+        versionElement('customStatus').textContent = installerError(err) ?? overlayText('createFailed')
         submit.disabled = false
     }
 }

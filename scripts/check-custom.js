@@ -16,6 +16,7 @@ Module._load = function(request, ...rest){
 
 const CustomVersions = require('../app/assets/js/customversions')
 const FabricLoader = require('../app/assets/js/fabricloader')
+const InstallerLoader = require('../app/assets/js/installerloader')
 const ConfigManager = require('../app/assets/js/configmanager')
 const DropinModUtil = require('../app/assets/js/dropinmodutil')
 const { DistroAPI } = require('../app/assets/js/distromanager')
@@ -88,10 +89,13 @@ async function main(){
     const quilt = CustomVersions.newRecord('26.2', '', 25, { type: 'quilt', version: '0.30.2' })
     assert.strictEqual(quilt.name, '26.2 Quilt')
     assert.ok(CustomVersions.isValid(quilt))
-    for(const loader of [{ type: 'quilt' }, { type: 'quilt', version: '../1' }, { type: 'forge', version: '1' }]){
+    for(const loader of [{ type: 'quilt' }, { type: 'quilt', version: '../1' }, { type: 'liteloader', version: '1' }]){
         assert.ok(!CustomVersions.isValid({ ...quilt, loader }), JSON.stringify(loader))
     }
     const raw = CustomVersions.toRawServer(quilt)
+    // Forge and NeoForge stay on the game's own Java, the others may use a newer one.
+    const javaOf = type => CustomVersions.toRawServer({ ...quilt, java: 17, loader: { type, version: '1' } }).javaOptions.supported
+    assert.deepStrictEqual(['vanilla', 'fabric', 'quilt', 'neoforge', 'forge'].map(javaOf), ['>=17.x', '>=17.x', '>=17.x', '17.x', '17.x'])
     assert.deepStrictEqual([raw.loader, raw.loaderVersion, raw.description], ['quilt', '0.30.2', 'Quilt 0.30.2'])
     assert.strictEqual(CustomVersions.loaderOf({ rawServer: raw, modules: [] }), 'quilt')
     assert.strictEqual(CustomVersions.loaderOf({ rawServer: {}, modules: [{ rawModule: { type: 'Fabric' } }] }), 'fabric')
@@ -147,7 +151,80 @@ async function main(){
     assert.strictEqual(DropinModUtil.findVersionToBringFrom(instances, 'Official-1.21.4', '1.21.4'), null)
     assert.strictEqual(DropinModUtil.hasPlayed(instances), false)
 
+    await installers()
     console.log('check-custom passed')
+}
+
+// NeoForge is fetched and run. Forge is only run once the player handed over the published file.
+async function installers(){
+    const sha1 = data => require('crypto').createHash('sha1').update(data).digest('hex')
+    const AdmZip = require('adm-zip')
+    const commonDir = path.join(tmp, 'installers-common')
+    const zip = new AdmZip()
+    zip.addFile('install_profile.json', Buffer.from(JSON.stringify({ version: '26.2-forge-65.1.10' })))
+    const forgeJar = zip.toBuffer()
+    const picked = path.join(tmp, 'forge-installer.jar')
+    fs.writeFileSync(picked, forgeJar)
+
+    const published = {
+        'https://maven.neoforged.net/api/maven/versions/releases/net/neoforged/neoforge': JSON.stringify({ versions: ['26.2.0.9', '26.2.0.95', '26.2.1.0', '26.4.1.0-beta', '21.0.1', '21.1.2'] }),
+        'https://files.minecraftforge.net/net/minecraftforge/forge/promotions_slim.json': JSON.stringify({ promos: { '26.2-recommended': '65.1.10', '26.2-latest': '65.1.10', '1.12.2-latest': '14.23.5.2860' } }),
+        'https://maven.minecraftforge.net/net/minecraftforge/forge/26.2-65.1.10/forge-26.2-65.1.10-installer.jar.sha1': sha1(forgeJar),
+        'https://maven.neoforged.net/releases/net/neoforged/neoforge/26.2.0.95/neoforge-26.2.0.95-installer.jar': 'neo',
+        'https://maven.neoforged.net/releases/net/neoforged/neoforge/26.2.0.95/neoforge-26.2.0.95-installer.jar.sha1': sha1('neo')
+    }
+    const request = async url => {
+        const body = published[url.href]
+        return { statusCode: body == null ? 404 : 200, resume(){}, toArray: async () => [Buffer.from(body)] }
+    }
+
+    let runs = 0
+    let leaveOut = false
+    const run = async (java, args) => {
+        runs++
+        const id = args[2].includes('neoforge') ? 'neoforge-26.2.0.95' : '26.2-forge-65.1.10'
+        assert.ok(fs.existsSync(path.join(commonDir, 'launcher_profiles.json')))
+        const artifact = 'net/example/lib/1/lib-1-universal.jar'
+        fs.outputJsonSync(path.join(commonDir, 'versions', id, `${id}.json`), { id, libraries: [{ name: 'net.example:lib:1:universal', downloads: { artifact: { path: artifact } } }] })
+        if(!leaveOut) fs.outputFileSync(path.join(commonDir, 'libraries', artifact), 'lib')
+    }
+    const neo = InstallerLoader.createClient({ userAgent: 'test', type: 'neoforge', request, run })
+    const forge = InstallerLoader.createClient({ userAgent: 'test', type: 'forge', request, run })
+
+    assert.deepStrictEqual((await neo.versions('26.2')).map(v => v.version), ['26.2.0.95', '26.2.0.9'])
+    assert.deepStrictEqual(await neo.versions('26.4.1'), [{ version: '26.4.1.0-beta', stable: false }])
+    assert.deepStrictEqual((await neo.versions('1.21')).map(v => v.version), ['21.0.1'])
+    assert.deepStrictEqual((await forge.versions('26.2')).map(v => v.version), ['65.1.10'])
+    assert.deepStrictEqual(await forge.versions('1.12.2'), [])
+
+    const options = { commonDir, gameVersion: '26.2', version: '26.2.0.95', java: 'java' }
+    leaveOut = true
+    await assert.rejects(neo.ensure(options), /left some files out/)
+    assert.strictEqual(InstallerLoader.installed(commonDir, 'neoforge-26.2.0.95'), null)
+    leaveOut = false
+    const done = await neo.ensure(options)
+    await neo.ensure(options)
+    assert.strictEqual(runs, 2)
+    assert.deepStrictEqual(Object.keys(InstallerLoader.classpath(done, 'libs')), ['net.example:lib:universal'])
+
+    const forgeOptions = { ...options, version: '65.1.10' }
+    await assert.rejects(forge.ensure(forgeOptions), { code: 'installerMissing' })
+    await assert.rejects(forge.importInstaller({ file: picked, commonDir, gameVersion: '26.4' }), { code: 'wrongMinecraft' })
+    fs.writeFileSync(picked, Buffer.concat([forgeJar, Buffer.from('x')]))
+    await assert.rejects(forge.importInstaller({ file: picked, commonDir, gameVersion: '26.2' }), { code: 'mismatch' })
+    fs.writeFileSync(picked, 'not a jar')
+    await assert.rejects(forge.importInstaller({ file: picked, commonDir, gameVersion: '26.2' }), { code: 'notInstaller' })
+    fs.writeFileSync(picked, forgeJar)
+    assert.strictEqual(await forge.importInstaller({ file: picked, commonDir, gameVersion: '26.2' }), '65.1.10')
+    // Changed after it was taken in, so it is not run.
+    const kept = path.join(commonDir, 'installers', 'forge-26.2-65.1.10-installer.jar')
+    fs.appendFileSync(kept, 'x')
+    leaveOut = false
+    fs.removeSync(path.join(commonDir, 'libraries'))
+    await assert.rejects(forge.ensure(forgeOptions), { code: 'mismatch' })
+    fs.writeFileSync(kept, forgeJar)
+    await forge.ensure(forgeOptions)
+    assert.strictEqual(runs, 3)
 }
 
 main().finally(() => fs.removeSync(tmp)).catch(err => {

@@ -13,6 +13,7 @@ const ConfigManager            = require('./configmanager')
 const DropinModUtil          = require('./dropinmodutil')
 const ModStore               = require('./modstore')
 const FabricLoader           = require('./fabricloader')
+const InstallerLoader        = require('./installerloader')
 const CustomVersions         = require('./customversions')
 const FEATURES              = require('./features')
 
@@ -237,8 +238,9 @@ class ProcessBuilder {
         const { custom, minecraftVersion, loaderVersion } = this.server.rawServer
         const pack = this.server.modules.find(mdl => mdl.rawModule.type === Type.Fabric)
         if(custom){
-            this.fabricLoader = this.vanilla ? null : FabricLoader.installed(this.gameDir, this.libPath, minecraftVersion, loaderVersion)
-            if(!this.vanilla && !this.fabricLoader) throw new Error('The mod loader of this version is not installed.')
+            const needed = CustomVersions.usesFabricMods(this.server)
+            this.fabricLoader = needed ? FabricLoader.installed(this.gameDir, this.libPath, minecraftVersion, loaderVersion) : null
+            if(needed && !this.fabricLoader) throw new Error('The mod loader of this version is not installed.')
         } else {
             this.fabricLoader = pack && FabricLoader.active(this.gameDir, this.libPath, minecraftVersion, pack.getMavenComponents().version)
         }
@@ -1025,6 +1027,11 @@ class ProcessBuilder {
         // The player's own version has no loader module, so its libraries come in here.
         if(this.server.rawServer.custom && this.fabricLoader){
             libs = { ...libs, ...FabricLoader.classpath(this.fabricLoader, this.libPath) }
+        }
+
+        // NeoForge and Forge name theirs in the version file their installer wrote.
+        if(this.server.rawServer.custom && CustomVersions.usesInstaller(this.server.rawServer.loader)){
+            libs = { ...libs, ...InstallerLoader.classpath(this.modManifest, this.libPath) }
         }
 
         //Check for any libraries in our mod list.

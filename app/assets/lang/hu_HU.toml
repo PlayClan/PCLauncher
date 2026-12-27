@@ -43,6 +43,9 @@ microsoft = "Microsoft fiók"
 cancel = "Mégse"
 
 [ejs.overlay]
+forgeSteps = "A Forge azt kéri, hogy a telepítőjét a játékosok maguk töltsék le. Töltsd le az Installer fájlt az oldaláról, majd válaszd ki itt."
+forgePage = "A Forge letöltési oldalának megnyitása"
+chooseInstaller = "Telepítő kiválasztása"
 officialTab = "Hivatalos"
 customTab = "Saját"
 newVersion = "Új verzió"
@@ -211,6 +214,8 @@ desc = "A PlayClan Launcher új verzióra frissült! Itt találhatók a legfriss
 close = "Bezárás"
 
 [js.landing]
+installingLoader = "A {loader} telepítése, ez néhány percig is tarthat..."
+installerMissing = "A Forge telepítő eltűnt. Válaszd ki újra a Modok lapon."
 bringOverTitle = "Átmásoljuk a dolgaidat?"
 bringOverContent = "Innen: {source}. Ide: {target}. A régi verzió változatlan marad."
 bringOverOfficialContent = "A Minecraft Launcherből ide: {target}. Előbb zárd be a Minecraftot. Az eredetiek megmaradnak. Egy újabb Minecraftban használt világ nem biztos, hogy biztonságosan megnyílik."
@@ -414,6 +419,8 @@ successTitle = "Sikeres bejelentkezés"
 successDesc = "Most már bezárhatod ezt az ablakot."
 
 [js.mods]
+chooseInstaller = "Telepítő kiválasztása"
+forgePage = "Forge letöltések"
 searchInstalled = "Keresés a telepített modok között…"
 searchModrinth = "Keresés a Modrinthen…"
 checking = "Frissítések keresése…"
@@ -471,7 +478,7 @@ loaderNewer = "A Fabric Loader {current} van használatban a PlayClan csomag {pa
 loaderUpdate = "Loader frissítése"
 loaderRevert = "Loader visszaállítása"
 loaderDownloading = "A {loader} Loader {version} letöltése…"
-loaderChosen = "Ez a verzió {loader} Loader {version} betöltőt használ."
+loaderChosen = "Ez a verzió {loader} {version} betöltőt használ."
 loaderChange = "Loader cseréje"
 newestStable = "Legújabb stabil"
 versions = "Verziók"
@@ -643,6 +650,9 @@ noUpdate = "Frissítések keresése"
 off = "Kikapcsolva"
 
 [js.overlay]
+notInstaller = "Ez a fájl nem Forge telepítő."
+wrongMinecraft = "Ez a telepítő a Minecraft {found} verzióhoz való. Válassz egyet a {wanted} verzióhoz."
+mismatch = "Ez a fájl nem egyezik azzal, amit a Forge közzétett. Töltsd le újra."
 create = "Létrehozás"
 save = "Mentés"
 creating = "Verzió létrehozása..."

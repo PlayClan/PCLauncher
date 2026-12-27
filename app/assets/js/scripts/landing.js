@@ -1035,24 +1035,33 @@ async function dlAsync(login = true) {
         ConfigManager.getCommonDirectory(),
         serv.rawServer.minecraftVersion)
     const versionData = await mojangIndexProcessor.getVersionJson()
-    // Fabric and Quilt for the player's own version. The builder starts whatever is installed here.
+    // The loader of the player's own version. The builder starts whatever is installed here.
+    let installerVersion
     if(custom && serv.rawServer.loader !== 'vanilla'){
+        const { id, loader, loaderVersion: version, minecraftVersion: gameVersion } = serv.rawServer
+        const commonDir = ConfigManager.getCommonDirectory()
         try {
-            await loaderClient(serv.rawServer.loader).ensure({
-                instanceDir: path.join(ConfigManager.getInstanceDirectory(), serv.rawServer.id),
-                libraryDir: path.join(ConfigManager.getCommonDirectory(), 'libraries'),
-                gameVersion: serv.rawServer.minecraftVersion,
-                version: serv.rawServer.loaderVersion
-            })
+            if(CustomVersions.usesInstaller(loader)){
+                setLaunchDetails(Lang.queryJS('landing.installingLoader', { loader: CustomVersions.LOADERS[loader] }))
+                installerVersion = await loaderClient(loader).ensure({ commonDir, gameVersion, version, java: ConfigManager.getJavaExecutable(id) })
+                setLaunchDetails(Lang.queryJS('landing.finalizing'))
+            } else {
+                await loaderClient(loader).ensure({
+                    instanceDir: path.join(ConfigManager.getInstanceDirectory(), id),
+                    libraryDir: path.join(commonDir, 'libraries'),
+                    gameVersion,
+                    version
+                })
+            }
         } catch(err) {
             loggerLaunchSuite.error('Could not install the mod loader.', err)
-            showLaunchFailure(Lang.queryJS('landing.errorDownload'), err.message)
+            showLaunchFailure(Lang.queryJS('landing.errorDownload'), err.code === 'installerMissing' ? Lang.queryJS('landing.installerMissing') : installerError(err) ?? err.message)
             return
         }
     }
 
     const modLoaderData = custom
-        ? CustomVersions.vanillaLoader(versionData)
+        ? installerVersion ?? CustomVersions.vanillaLoader(versionData)
         : await new DistributionIndexProcessor(ConfigManager.getCommonDirectory(), distro, serv.rawServer.id).loadModLoaderVersionJson(serv)
 
     if(login) {

@@ -162,4 +162,4 @@ function classpath(state, libraryDir){
 
 const revert = instanceDir => fs.remove(path.join(instanceDir, STATE))
 
-module.exports = { createClient, active, installed, classpath, newer, revert }
+module.exports = { createClient, active, installed, classpath, newer, revert, get }

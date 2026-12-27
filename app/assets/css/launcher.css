@@ -5206,6 +5206,31 @@ input:checked + .toggleSwitchSlider:before {
 #customForm select {
     color-scheme: dark;
 }
+#customInstallerField {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 8px;
+    color: rgba(255, 255, 255, 0.75);
+    font-size: 12px;
+}
+#customInstallerField[hidden] {
+    display: none;
+}
+#customInstallerField p {
+    margin: 0px;
+}
+#customForgeLink {
+    color: inherit;
+}
+#customForgeLink:hover,
+#customForgeLink:focus-visible {
+    color: white;
+}
+#customInstallerName {
+    margin-left: 6px;
+    overflow-wrap: anywhere;
+}
 #customFormActions {
     display: flex;
     justify-content: flex-end;

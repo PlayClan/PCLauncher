@@ -43,6 +43,9 @@ microsoft = "Microsoft account"
 cancel = "Cancel"
 
 [ejs.overlay]
+forgeSteps = "Forge asks players to download its installer themselves. Get the Installer file from its page, then choose it here."
+forgePage = "Open Forge's download page"
+chooseInstaller = "Choose installer"
 officialTab = "Official"
 customTab = "Custom"
 newVersion = "New version"
@@ -211,6 +214,8 @@ desc = "PlayClan Launcher has been updated to the newest version! Here you can f
 close = "Close"
 
 [js.landing]
+installingLoader = "Installing {loader}, this can take a few minutes..."
+installerMissing = "The Forge installer is gone. Choose it again in the Mods tab."
 bringOverTitle = "Bring your things over?"
 bringOverContent = "From {source} into {target}. The old version stays as it is."
 bringOverOfficialContent = "From the Minecraft Launcher into {target}. Close Minecraft first. Your originals stay as they are. A world from a newer Minecraft may not open safely."
@@ -415,6 +420,8 @@ successTitle = "Login successful"
 successDesc = "You can now close this window."
 
 [js.mods]
+chooseInstaller = "Choose installer"
+forgePage = "Forge downloads"
 searchInstalled = "Search installed mods…"
 searchModrinth = "Search Modrinth…"
 checking = "Checking for updates…"
@@ -472,7 +479,7 @@ loaderNewer = "Fabric Loader {current} is in use instead of {pack}, which PlayCl
 loaderUpdate = "Update loader"
 loaderRevert = "Revert loader"
 loaderDownloading = "Downloading {loader} Loader {version}…"
-loaderChosen = "This version uses {loader} Loader {version}."
+loaderChosen = "This version uses {loader} {version}."
 loaderChange = "Change loader"
 newestStable = "Newest stable"
 versions = "Versions"
@@ -644,6 +651,9 @@ noUpdate = "Check for updates"
 off = "Turned OFF"
 
 [js.overlay]
+notInstaller = "That file is not a Forge installer."
+wrongMinecraft = "That installer is for Minecraft {found}. Choose one for {wanted}."
+mismatch = "That file does not match what Forge published. Download it again."
 create = "Create"
 save = "Save"
 creating = "Creating the version..."
