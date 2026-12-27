@@ -181,6 +181,9 @@ async function main(){
     ConfigManager.setCustomLoaderVersion(quilt.id, '0.29.2')
     assert.strictEqual(ConfigManager.getCustomVersions().find(v => v.id === quilt.id).loader.version, '0.29.2')
     ConfigManager.removeCustomVersion(quilt.id)
+    // A window size of its own also counts while the general setting is fullscreen.
+    ConfigManager.importLaunchSettings(record.id, { width: 1280, height: 720 })
+    assert.deepStrictEqual(ConfigManager.getLaunchOverrides(record.id), { fullscreen: false, width: 1280, height: 720 })
     ConfigManager.addPlayTime(record.id, 90)
     ConfigManager.addPlayTime(record.id, 30)
     ConfigManager.addPlayTime('PlayClan-26.2', 60)

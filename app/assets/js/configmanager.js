@@ -645,7 +645,7 @@ exports.importLaunchSettings = function(id, { memory, java, args, fullscreen, wi
     if(java) exports.setJavaExecutable(id, java)
     if(args) exports.setJVMOptions(id, args)
     if(fullscreen || width || env){
-        config.customVersions.find(record => record.id === id).launch = { ...(fullscreen && { fullscreen }), ...(width && { width, height }), ...(env && { env }) }
+        config.customVersions.find(record => record.id === id).launch = { ...(fullscreen && { fullscreen }), ...(width && { fullscreen: false, width, height }), ...(env && { env }) }
     }
     exports.save()
 }
