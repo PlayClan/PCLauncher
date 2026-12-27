@@ -39,6 +39,8 @@ const BACKUP_NAME = /^\d{4}-\d\d-\d\d_\d\d-\d\d-\d\d(_auto)?$/
 const UNFINISHED_BACKUP = /^\d{4}-\d\d-\d\d_\d\d-\d\d-\d\d(_auto)?\.partial$/
 const AUTO_BACKUP = '_auto'
 const AUTO_BACKUPS_KEPT = 3
+// What an automatic backup has to leave free on the drive.
+const KEEP_FREE = 5e9
 // The mods and loader of the last start.
 const STARTED_WITH = '.started-with.json'
 // Larger than any real pack icon or metadata file.
@@ -528,6 +530,16 @@ exports.countScreenshots = async function(instanceDir) {
     return (await fs.readdir(screenshots)).filter(name => !name.startsWith('.')).length
 }
 
+// Clears what was left behind when the launcher was closed in the middle of a copy.
+async function readyBackupDir(instanceDir){
+    const backups = path.join(instanceDir, BACKUP_DIR)
+    await fs.ensureDir(backups)
+    for(const name of await fs.readdir(backups)){
+        if(UNFINISHED_BACKUP.test(name)) await fs.remove(path.join(backups, name))
+    }
+    return backups
+}
+
 /**
  * Copy the saves folder into a folder in backups named after the local time. It only gets
  * that name once the copy is complete.
@@ -537,12 +549,7 @@ exports.countScreenshots = async function(instanceDir) {
  * @returns {Promise<string>} The folder holding the backup.
  */
 exports.backupWorlds = async function(instanceDir, suffix = '') {
-    const backups = path.join(instanceDir, BACKUP_DIR)
-    await fs.ensureDir(backups)
-    // Left behind when the launcher was closed in the middle of a copy.
-    for(const name of await fs.readdir(backups)){
-        if(UNFINISHED_BACKUP.test(name)) await fs.remove(path.join(backups, name))
-    }
+    const backups = await readyBackupDir(instanceDir)
     // Such as 2026-12-26_11-15-30.
     const target = path.join(backups, new Date().toLocaleString('sv-SE').replace(' ', '_').replace(/:/g, '-') + suffix)
     const partial = `${target}.partial`
@@ -556,8 +563,35 @@ exports.backupWorlds = async function(instanceDir, suffix = '') {
     return target
 }
 
-/** Back up the worlds without the player asking. Only the newest few of these are kept. */
+// Whether a copy takes no space until the world changes, as on APFS.
+async function sharesSpace(file, dir){
+    const probe = path.join(dir, `.probe-${process.pid}`)
+    try {
+        await fs.promises.copyFile(file, probe, fs.constants.COPYFILE_FICLONE_FORCE)
+        return true
+    } catch(_) {
+        return false
+    } finally {
+        await fs.remove(probe)
+    }
+}
+
+async function checkSpace(instanceDir){
+    const backups = await readyBackupDir(instanceDir)
+    const saves = path.join(instanceDir, SAVES_DIR)
+    const [world] = await worldsIn(saves)
+    const size = await sharesSpace(path.join(saves, world, 'level.dat'), backups) ? 0 : await folderSize(saves)
+    const { bavail, bsize } = await fs.promises.statfs(backups)
+    const space = { needed: size + KEEP_FREE, free: bavail * bsize }
+    if(space.free < space.needed) throw Object.assign(new Error('Not enough free space for a backup.'), { space })
+}
+
+/**
+ * Back up the worlds without the player asking. Only the newest few of these are kept.
+ * The error has space, in bytes, when the drive would be left too full.
+ */
 exports.autoBackupWorlds = async function(instanceDir) {
+    await checkSpace(instanceDir)
     await exports.backupWorlds(instanceDir, AUTO_BACKUP)
     const old = (await backupNames(instanceDir)).filter(name => name.endsWith(AUTO_BACKUP)).slice(AUTO_BACKUPS_KEPT)
     for(const name of old){

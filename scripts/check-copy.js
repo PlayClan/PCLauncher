@@ -101,7 +101,9 @@ const checks = {
         // A backup the player made, one the launcher did not finish, and something that is not ours.
         for(const name of ['2020-01-01_10-00-00', '2020-01-02_10-00-00_auto.partial', 'mine_auto']) fs.outputFileSync(path.join(dir, 'backups', name, 'One', 'level.dat'), 'old')
         for(const day of ['02', '03', '04']) fs.outputFileSync(path.join(dir, 'backups', `2020-01-${day}_10-00-00_auto`, 'One', 'level.dat'), 'old')
-        await util.autoBackupWorlds(dir)
+        const { statfs } = fs.promises
+        fs.promises.statfs = async () => ({ bavail: 6e9, bsize: 1 })
+        await util.autoBackupWorlds(dir).finally(() => fs.promises.statfs = statfs)
         const [made, ...rest] = await util.listBackups(dir)
         assert.deepStrictEqual([made.auto, made.worlds], [true, ['One']])
         assert.deepStrictEqual(rest.map(backup => backup.name), ['2020-01-04_10-00-00_auto', '2020-01-03_10-00-00_auto', '2020-01-01_10-00-00'])
@@ -115,6 +117,36 @@ const checks = {
         save('One', '2')
         assert.strictEqual(await util.needsBackup(dir, ['b']), true, 'played since')
         assert.strictEqual(await util.restoreWorld(dir, made.name, 'One'), 'One (2)')
+    },
+
+    async 'an automatic backup leaves 5 GB free'(){
+        const dir = at('full')
+        fs.outputFileSync(path.join(dir, 'saves', 'One', 'level.dat'), 'x'.repeat(1000))
+        const half = path.join(dir, 'backups', '2020-01-02_10-00-00_auto.partial')
+        fs.ensureDirSync(half)
+        const { statfs, copyFile } = fs.promises
+        const drive = free => fs.promises.statfs = async () => ({ bavail: free / 1000, bsize: 1000 })
+        const left = () => fs.readdirSync(path.join(dir, 'backups'))
+        try {
+            // A drive where a copy takes its full size.
+            fs.promises.copyFile = async () => { throw new Error('ENOTSUP') }
+            drive(5e9)
+            await assert.rejects(util.autoBackupWorlds(dir), err => err.space.needed === 5e9 + 1000 && err.space.free === 5e9)
+            assert.deepStrictEqual(left(), [], 'no copy, and the unfinished one is gone')
+            drive(5e9 + 1000)
+            await util.autoBackupWorlds(dir)
+            assert.strictEqual(left().length, 1)
+            // One where it takes none.
+            fs.promises.copyFile = async () => {}
+            fs.emptyDirSync(path.join(dir, 'backups'))
+            drive(5e9)
+            await util.autoBackupWorlds(dir)
+            assert.strictEqual(left().length, 1)
+            drive(5e9 - 1000)
+            await assert.rejects(util.autoBackupWorlds(dir), err => err.space.needed === 5e9)
+        } finally {
+            Object.assign(fs.promises, { statfs, copyFile })
+        }
     },
 
     async 'the last played world'(){

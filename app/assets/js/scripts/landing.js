@@ -988,8 +988,9 @@ async function backupBeforeStart(serv, loaderId, withoutMods){
     const instanceDir = path.join(ConfigManager.getInstanceDirectory(), serv.rawServer.id)
     // An open world would be copied half-written. The next start sees the change too.
     if(DropinModUtil.isGameAlive(instanceDir)) return true
+    let setup
     try {
-        const setup = setupOf(serv, loaderId, withoutMods)
+        setup = setupOf(serv, loaderId, withoutMods)
         if(ConfigManager.getAutoBackup() && await DropinModUtil.needsBackup(instanceDir, setup)){
             setLaunchDetails(Lang.queryJS('landing.backingUp'))
             await changeMods(() => DropinModUtil.autoBackupWorlds(instanceDir))
@@ -1002,11 +1003,21 @@ async function backupBeforeStart(serv, loaderId, withoutMods){
             const answer = start => {
                 setOverlayReplacedHandler(null)
                 toggleOverlay(false)
+                // Decided for these mods, so the next start does not ask again.
+                try {
+                    if(start && setup) DropinModUtil.recordSetup(instanceDir, setup)
+                } catch(err) {
+                    loggerLanding.warn('Could not note the mods of this start', err)
+                }
                 resolve(start)
             }
-            setOverlayContent(Lang.queryJS('landing.backupFailedTitle'), Lang.queryJS('landing.backupFailedContent'),
+            const { space } = err
+            setOverlayContent(Lang.queryJS('landing.backupFailedTitle'), Lang.queryJS(space ? 'landing.backupNoSpace' : 'landing.backupFailedContent'),
                 Lang.queryJS('landing.launchAnyway'), Lang.queryJS('landing.cancel'))
-            setOverlayExtras({ tone: 'warning', detail: err.message.split(',')[0] })
+            setOverlayExtras(space ? {
+                tone: 'warning',
+                items: [[Lang.queryJS('landing.backupSpaceNeeded'), fileSize(space.needed)], [Lang.queryJS('landing.backupSpaceFree'), fileSize(space.free)]]
+            } : { tone: 'warning', detail: err.message.split(',')[0] })
             setOverlayReplacedHandler(() => resolve(false))
             setOverlayHandler(() => answer(true))
             setDismissHandler(() => answer(false))
