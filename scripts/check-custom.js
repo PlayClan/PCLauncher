@@ -15,9 +15,55 @@ Module._load = function(request, ...rest){
 }
 
 const CustomVersions = require('../app/assets/js/customversions')
+const FabricLoader = require('../app/assets/js/fabricloader')
 const ConfigManager = require('../app/assets/js/configmanager')
 const DropinModUtil = require('../app/assets/js/dropinmodutil')
 const { DistroAPI } = require('../app/assets/js/distromanager')
+
+// Quilt comes from two hosts, carries no checksums and lists its versions in no order.
+async function loaders(){
+    const sha1 = data => require('crypto').createHash('sha1').update(data).digest('hex')
+    const quiltMaven = 'https://maven.quiltmc.org/repository/release/'
+    const jars = {
+        [`${quiltMaven}org/quiltmc/quilt-loader/0.30.2/quilt-loader-0.30.2.jar`]: 'loader',
+        'https://maven.fabricmc.net/org/ow2/asm/asm/9.6/asm-9.6.jar': 'asm'
+    }
+    const libraries = [
+        { name: 'org.ow2.asm:asm:9.6', url: 'https://maven.fabricmc.net/' },
+        { name: 'org.quiltmc:quilt-loader:0.30.2', url: quiltMaven }
+    ]
+    const profile = { id: 'quilt-loader-0.30.2-26.2', mainClass: 'org.quiltmc.loader.impl.launch.knot.KnotClient', arguments: { game: [] }, libraries }
+    let asked = 0
+    const client = (change = {}) => FabricLoader.createClient({ userAgent: 'test', type: 'quilt', request: async url => {
+        asked++
+        let body = null
+        if(url.host === 'meta.quiltmc.org'){
+            if(url.pathname.endsWith('/json')) body = JSON.stringify({ ...profile, ...change })
+            else if(url.pathname.endsWith('/26.2')) body = JSON.stringify(['0.20.0-beta.9', '0.29.2', '0.30.2', '0.31.0-beta.1', '0.3.0'].map(version => ({ loader: { version } })))
+        } else if(url.href.endsWith('.sha1')) body = sha1(jars[url.href.slice(0, -5)] ?? '')
+        else body = jars[url.href] ?? null
+        return Object.assign(require('stream').Readable.from([Buffer.from(body ?? '')]), { statusCode: body === null ? 404 : 200 })
+    } })
+    assert.deepStrictEqual((await client().versions('26.2')).map(v => v.version), ['0.31.0-beta.1', '0.30.2', '0.29.2', '0.20.0-beta.9', '0.3.0'])
+    assert.strictEqual(await client().latest('26.2'), '0.30.2')
+    assert.deepStrictEqual(await client().versions('1.14'), [], 'an unsupported release')
+
+    const options = { instanceDir: path.join(tmp, 'quilt'), libraryDir: path.join(tmp, 'libraries'), gameVersion: '26.2', version: '0.30.2' }
+    const installed = () => FabricLoader.installed(options.instanceDir, options.libraryDir, '26.2', '0.30.2')
+    for(const change of [
+        { libraries: [libraries[0], { ...libraries[1], url: 'https://example.com/' }] },
+        { mainClass: 'net.fabricmc.loader.impl.launch.knot.KnotClient' },
+        { libraries: [libraries[0]] }
+    ]){
+        await assert.rejects(client(change).ensure(options), /Quilt sent .* not expected/)
+    }
+    assert.strictEqual(installed(), null)
+    await client().ensure(options)
+    assert.strictEqual(installed().manifest.mainClass, profile.mainClass)
+    asked = 0
+    await client().ensure(options)
+    assert.strictEqual(asked, 0, 'an installed loader starts without the network')
+}
 
 async function main(){
     // What may be offered.
@@ -37,6 +83,22 @@ async function main(){
     for(const bad of [{ id: '../x' }, { id: 'custom-../..' + path.sep }, { minecraft: '1.21/..' }, { java: '8' }, { loader: { type: 'other' } }]){
         assert.ok(!CustomVersions.isValid({ ...record, ...bad }), JSON.stringify(bad))
     }
+
+    // A version with a loader needs the loader's version, and says which it has.
+    const quilt = CustomVersions.newRecord('26.2', '', 25, { type: 'quilt', version: '0.30.2' })
+    assert.strictEqual(quilt.name, '26.2 Quilt')
+    assert.ok(CustomVersions.isValid(quilt))
+    for(const loader of [{ type: 'quilt' }, { type: 'quilt', version: '../1' }, { type: 'forge', version: '1' }]){
+        assert.ok(!CustomVersions.isValid({ ...quilt, loader }), JSON.stringify(loader))
+    }
+    const raw = CustomVersions.toRawServer(quilt)
+    assert.deepStrictEqual([raw.loader, raw.loaderVersion, raw.description], ['quilt', '0.30.2', 'Quilt 0.30.2'])
+    assert.strictEqual(CustomVersions.loaderOf({ rawServer: raw, modules: [] }), 'quilt')
+    assert.strictEqual(CustomVersions.loaderOf({ rawServer: {}, modules: [{ rawModule: { type: 'Fabric' } }] }), 'fabric')
+    assert.strictEqual(CustomVersions.loaderOf({ rawServer: {}, modules: [] }), 'forge')
+    assert.deepStrictEqual(['vanilla', 'fabric', 'quilt'].map(loader => CustomVersions.usesFabricMods({ rawServer: { loader }, modules: [] })), [false, true, true])
+
+    await loaders()
 
     // Only the releases with the Log4Shell hole get Mojang's log settings.
     const logged = id => CustomVersions.logArgument({ id, logging: { client: { file: { id: '../../client-1.12.xml' } } } }, '/common')

@@ -27,7 +27,7 @@ async function packContext(){
         serv,
         instanceDir: path.join(ConfigManager.getInstanceDirectory(), serv.rawServer.id),
         gameVersion: serv.rawServer.minecraftVersion,
-        fabric: serv.modules.some(m => m.rawModule.type === Type.Fabric),
+        fabric: CustomVersions.usesFabricMods(serv),
         shipped: PackStore.shippedFiles(serv.modules)
     }
 }

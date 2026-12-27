@@ -5,6 +5,8 @@
 
 // The version being renamed, or null while the form makes a new one.
 let renamedVersion = null
+// Counts the loader lookups, so a late answer for an earlier choice is dropped.
+let loaderLookup = 0
 
 const versionElement = id => document.getElementById(id)
 const overlayText = (key, names) => Lang.queryJS(`overlay.${key}`, names)
@@ -60,7 +62,10 @@ async function openCustomForm(serv){
     const name = versionElement('customName')
     const submit = versionElement('customSubmit')
     const status = versionElement('customStatus')
-    versionElement('customMinecraftField').hidden = renamedVersion != null
+    for(const id of ['customMinecraftField', 'customLoaderField']){
+        versionElement(id).hidden = renamedVersion != null
+    }
+    versionElement('customLoaderVersionField').hidden = true
     name.value = serv?.rawServer.name ?? ''
     name.placeholder = serv?.rawServer.minecraftVersion ?? ''
     submit.textContent = overlayText(renamedVersion ? 'save' : 'create')
@@ -82,10 +87,46 @@ async function openCustomForm(serv){
         return
     }
     select.replaceChildren(...CustomVersions.playableReleases(manifest).map(id => new Option(id, id)))
-    name.placeholder = select.value
-    status.textContent = ''
-    submit.disabled = false
+    versionElement('customLoader').replaceChildren(...Object.entries(CustomVersions.LOADERS).map(([type, label]) => new Option(label, type)))
+    await showLoaderChoices()
     select.focus()
+}
+
+/** Offers the loaders that have a build for the chosen release, with the newest stable one picked. */
+async function showLoaderChoices(){
+    const minecraft = versionElement('customMinecraft').value
+    const loader = versionElement('customLoader')
+    const version = versionElement('customLoaderVersion')
+    const status = versionElement('customStatus')
+    const submit = versionElement('customSubmit')
+    const lookup = ++loaderLookup
+    submit.disabled = true
+    status.textContent = overlayText('loadingVersions')
+
+    const builds = {}
+    let failed = false
+    await Promise.all([...loader.options].filter(o => o.value !== 'vanilla').map(async option => {
+        builds[option.value] = await loaderClient(option.value).versions(minecraft).catch(err => {
+            console.warn('Could not list loader versions', err)
+            failed = true
+            return []
+        })
+    }))
+    if(lookup !== loaderLookup || renamedVersion) return
+
+    for(const option of loader.options){
+        option.disabled = option.value !== 'vanilla' && builds[option.value].length === 0
+    }
+    if(loader.selectedOptions[0].disabled){
+        loader.value = 'vanilla'
+    }
+    const list = builds[loader.value] ?? []
+    version.replaceChildren(...list.map(entry => new Option(entry.version, entry.version)))
+    version.value = (list.find(entry => entry.stable) ?? list[0])?.version ?? ''
+    versionElement('customLoaderVersionField').hidden = loader.value === 'vanilla'
+    versionElement('customName').placeholder = CustomVersions.defaultName(minecraft, loader.value)
+    status.textContent = failed ? overlayText('loadersFailed') : ''
+    submit.disabled = false
 }
 
 /** Brings the launcher up to date with a changed list of the player's versions. */
@@ -97,10 +138,10 @@ async function applyCustomVersions(){
     return distro
 }
 
-async function createVersion(minecraft, name){
+async function createVersion(minecraft, name, loader){
     // Also leaves the version file on disk, for a later start without a connection.
     const versionJson = await new MojangIndexProcessor(ConfigManager.getCommonDirectory(), minecraft).getVersionJson()
-    const record = CustomVersions.newRecord(minecraft, name, CustomVersions.javaMajor(versionJson))
+    const record = CustomVersions.newRecord(minecraft, name, CustomVersions.javaMajor(versionJson), loader)
     ConfigManager.addCustomVersion(record)
     const distro = await applyCustomVersions()
     updateSelectedServer(distro.getServerById(record.id))
@@ -169,9 +210,8 @@ versionElement('versionTabOfficial').onclick = () => showVersionPane('official')
 versionElement('versionTabCustom').onclick = () => showVersionPane('custom')
 versionElement('customNew').onclick = () => openCustomForm()
 versionElement('customBack').onclick = () => showVersionPane('custom')
-versionElement('customMinecraft').onchange = e => {
-    versionElement('customName').placeholder = e.target.value
-}
+versionElement('customMinecraft').onchange = showLoaderChoices
+versionElement('customLoader').onchange = showLoaderChoices
 versionElement('customForm').onsubmit = async e => {
     e.preventDefault()
     const name = versionElement('customName').value
@@ -182,7 +222,9 @@ versionElement('customForm').onsubmit = async e => {
         if(renamedVersion){
             await renameVersion(renamedVersion, name)
         } else {
-            await createVersion(versionElement('customMinecraft').value, name)
+            const type = versionElement('customLoader').value
+            const version = versionElement('customLoaderVersion').value
+            await createVersion(versionElement('customMinecraft').value, name, type === 'vanilla' ? { type } : { type, version })
         }
     } catch(err) {
         console.error('Could not save the version', err)

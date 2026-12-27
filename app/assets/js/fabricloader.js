@@ -1,4 +1,5 @@
-// A newer Fabric Loader than the pack ships, from Fabric's own servers. https://meta.fabricmc.net/
+// Fabric and Quilt loaders from their own servers, https://meta.fabricmc.net/ and https://meta.quiltmc.org/.
+// A newer Fabric Loader than a pack ships, or the loader of one of the player's own versions.
 // What they send decides how Java is started, so it is checked before any of it is used.
 const crypto = require('crypto')
 const fs     = require('fs-extra')
@@ -7,18 +8,34 @@ const path   = require('path')
 const { matches }      = require('./modcompat')
 const { httpsRequest, ModrinthError } = require('./modrinth')
 
-const META  = 'https://meta.fabricmc.net/v2/versions/loader'
-const MAVEN = 'https://maven.fabricmc.net/'
+const FABRIC_MAVEN = 'https://maven.fabricmc.net/'
+const LOADERS = {
+    fabric: {
+        name: 'Fabric',
+        meta: 'https://meta.fabricmc.net/v2/versions/loader',
+        artifact: 'net.fabricmc:fabric-loader',
+        mainClass: /^net\.fabricmc\.[\w.]+$/,
+        hosts: [FABRIC_MAVEN]
+    },
+    quilt: {
+        name: 'Quilt',
+        meta: 'https://meta.quiltmc.org/v3/versions/loader',
+        artifact: 'org.quiltmc:quilt-loader',
+        mainClass: /^org\.quiltmc\.[\w.]+$/,
+        // Quilt is built on a few of Fabric's libraries.
+        hosts: ['https://maven.quiltmc.org/repository/release/', FABRIC_MAVEN]
+    }
+}
 const STATE = 'fabric-loader.json'
+const VERSION = /^[\w.+-]+$/
 // Properties and plain on/off switches. Other options can run programs or load agents.
 const JVM_ARGUMENT = /^(-D|-XX:[+-]\w+$)/
 
 const newer = (version, than) => matches(version, `>${than}`) === true
 const sha1 = data => crypto.createHash('sha1').update(data).digest('hex')
-const unsafe = what => new Error(`Fabric sent ${what} that was not expected.`)
 
 /** Where Maven keeps group:artifact:version. */
-function libraryPath(name){
+function libraryPath(name, unsafe){
     const parts = /^([\w.-]+):([\w.-]+):([\w.+-]+)$/.exec(name)
     if(!parts || name.includes('..')) throw unsafe('a library name')
     const [, group, artifact, version] = parts
@@ -30,25 +47,46 @@ async function get(request, userAgent, url){
     const res = await request(new URL(url), { method: 'GET', headers: { 'User-Agent': userAgent } }).catch(offline)
     if(res.statusCode !== 200){
         res.resume()
-        throw new Error(`${url} answered ${res.statusCode}.`)
+        throw Object.assign(new Error(`${url} answered ${res.statusCode}.`), { statusCode: res.statusCode })
     }
     return Buffer.concat(await res.toArray().catch(offline))
 }
 
-function createClient({ userAgent, request = httpsRequest }){
+function createClient({ userAgent, request = httpsRequest, type = 'fabric' }){
+    const { name: loaderName, meta, artifact, mainClass: expectedMain, hosts } = LOADERS[type]
+    const unsafe = what => new Error(`${loaderName} sent ${what} that was not expected.`)
     const json = async url => JSON.parse((await get(request, userAgent, url)).toString('utf8'))
-    let latestFor = new Map()
+    const known = new Map()
 
     return {
+        /** Every loader for a Minecraft version, newest first. Empty when the loader does not support it. */
+        async versions(gameVersion){
+            if(!known.has(gameVersion)){
+                const list = await json(`${meta}/${encodeURIComponent(gameVersion)}`).catch(err => {
+                    // An unsupported release is refused, not answered with an empty list.
+                    if(err.statusCode === 400 || err.statusCode === 404) return []
+                    throw err
+                })
+                known.set(gameVersion, list
+                    // Quilt marks no version as stable, its test versions say so in the number.
+                    .map(({ loader }) => ({ version: String(loader?.version), stable: loader?.stable ?? !String(loader?.version).includes('-') }))
+                    .filter(entry => VERSION.test(entry.version))
+                    .sort((a, b) => newer(a.version, b.version) ? -1 : newer(b.version, a.version) ? 1 : 0))
+            }
+            return known.get(gameVersion)
+        },
+
         /** The newest stable loader for a Minecraft version. */
         async latest(gameVersion){
-            if(!latestFor.has(gameVersion)){
-                const list = await json(`${META}/${encodeURIComponent(gameVersion)}`)
-                const version = list.find(entry => entry.loader?.stable)?.loader.version
-                if(!/^[\w.+-]+$/.test(version ?? '')) throw unsafe('a version list')
-                latestFor.set(gameVersion, version)
-            }
-            return latestFor.get(gameVersion)
+            const version = (await this.versions(gameVersion)).find(entry => entry.stable)?.version
+            if(!version) throw unsafe('a version list')
+            return version
+        },
+
+        /** Install the loader of a version that has no pack of its own, unless it is already there. */
+        async ensure(options){
+            const { instanceDir, libraryDir, gameVersion, version } = options
+            if(!installed(instanceDir, libraryDir, gameVersion, version)) await this.install(options)
         },
 
         /**
@@ -56,27 +94,27 @@ function createClient({ userAgent, request = httpsRequest }){
          * The pack's own files stay where they are.
          */
         async install({ instanceDir, libraryDir, gameVersion, version }){
-            const profile = await json(`${META}/${encodeURIComponent(gameVersion)}/${encodeURIComponent(version)}/profile/json`)
+            const profile = await json(`${meta}/${encodeURIComponent(gameVersion)}/${encodeURIComponent(version)}/profile/json`)
             const { id, mainClass, libraries, arguments: args = {} } = profile
             const jvm = args.jvm ?? []
-            if(!/^[\w.+-]+$/.test(id ?? '') || !/^net\.fabricmc\.[\w.]+$/.test(mainClass ?? '')) throw unsafe('a profile')
+            if(!VERSION.test(id ?? '') || !expectedMain.test(mainClass ?? '')) throw unsafe('a profile')
             if(args.game?.length || !jvm.every(a => typeof a === 'string' && JVM_ARGUMENT.test(a))) throw unsafe('a start option')
-            if(!libraries?.some(l => l.name === `net.fabricmc:fabric-loader:${version}`)) throw unsafe('a library list')
+            if(!libraries?.some(l => l.name === `${artifact}:${version}`)) throw unsafe('a library list')
 
-            const installed = []
+            const files = []
             for(const { name, url, sha1: listed } of libraries){
-                if(url !== MAVEN) throw unsafe('a download address')
-                const relative = libraryPath(name)
+                if(!hosts.includes(url)) throw unsafe('a download address')
+                const relative = libraryPath(name, unsafe)
                 const file = path.join(libraryDir, relative)
-                // The loader's own entry carries no checksum, Maven keeps one next to every file.
-                const expected = listed ?? (await get(request, userAgent, `${MAVEN}${relative}.sha1`)).toString('utf8').trim()
+                // Where the profile carries no checksum, Maven keeps one next to every file.
+                const expected = listed ?? (await get(request, userAgent, `${url}${relative}.sha1`)).toString('utf8').trim()
                 if(!fs.existsSync(file) || sha1(await fs.readFile(file)) !== expected){
-                    const data = await get(request, userAgent, MAVEN + relative)
+                    const data = await get(request, userAgent, url + relative)
                     if(sha1(data) !== expected) throw new Error(`${name} arrived damaged.`)
                     await fs.outputFile(`${file}.part`, data)
                     await fs.rename(`${file}.part`, file)
                 }
-                installed.push({ name, path: relative })
+                files.push({ name, path: relative })
             }
 
             // Written last: until then the pack's loader is what starts.
@@ -84,7 +122,7 @@ function createClient({ userAgent, request = httpsRequest }){
             await fs.outputJson(`${state}.tmp`, {
                 minecraft: gameVersion, version,
                 manifest: { id, mainClass, arguments: { game: [], jvm } },
-                libraries: installed
+                libraries: files
             }, { spaces: 4 })
             await fs.rename(`${state}.tmp`, state)
         }
@@ -96,13 +134,24 @@ function createClient({ userAgent, request = httpsRequest }){
  * is newer than the pack's, and all of its files are here.
  */
 function active(instanceDir, libraryDir, gameVersion, packVersion){
+    const state = read(instanceDir, libraryDir, gameVersion)
+    return state && newer(state.version, packVersion) ? state : null
+}
+
+/** The loader a version without a pack was given, if all of it is here. */
+function installed(instanceDir, libraryDir, gameVersion, version){
+    const state = read(instanceDir, libraryDir, gameVersion)
+    return state?.version === version ? state : null
+}
+
+function read(instanceDir, libraryDir, gameVersion){
     let state
     try {
         state = fs.readJsonSync(path.join(instanceDir, STATE))
     } catch(_) {
         return null
     }
-    if(state.minecraft !== gameVersion || !newer(state.version, packVersion)) return null
+    if(state.minecraft !== gameVersion) return null
     return state.libraries.every(l => fs.existsSync(path.join(libraryDir, l.path))) ? state : null
 }
 
@@ -113,4 +162,4 @@ function classpath(state, libraryDir){
 
 const revert = instanceDir => fs.remove(path.join(instanceDir, STATE))
 
-module.exports = { createClient, active, classpath, newer, revert }
+module.exports = { createClient, active, installed, classpath, newer, revert }

@@ -62,7 +62,7 @@ class ProcessBuilder {
         process.throwDeprecation = true
         this.setupLiteLoader()
         logger.info('Using liteloader:', this.usingLiteLoader)
-        this.usingFabricLoader = this.server.modules.some(mdl => mdl.rawModule.type === Type.Fabric)
+        this.usingFabricLoader = CustomVersions.usesFabricMods(this.server)
         logger.info('Using fabric loader:', this.usingFabricLoader)
         this.useNewerFabricLoader()
         const modObj = this.resolveModConfiguration(ConfigManager.getModConfiguration(this.server.rawServer.id).mods, this.server.modules)
@@ -229,13 +229,21 @@ class ProcessBuilder {
         }
     }
 
-    /** A Fabric Loader updated from the launcher starts the game in place of the pack's. */
+    /**
+     * A Fabric Loader updated from the launcher starts the game in place of the pack's. One of the
+     * player's own versions starts the loader installed for it.
+     */
     useNewerFabricLoader(){
+        const { custom, minecraftVersion, loaderVersion } = this.server.rawServer
         const pack = this.server.modules.find(mdl => mdl.rawModule.type === Type.Fabric)
-        this.fabricLoader = pack && FabricLoader.active(this.gameDir, this.libPath,
-            this.server.rawServer.minecraftVersion, pack.getMavenComponents().version)
+        if(custom){
+            this.fabricLoader = this.vanilla ? null : FabricLoader.installed(this.gameDir, this.libPath, minecraftVersion, loaderVersion)
+            if(!this.vanilla && !this.fabricLoader) throw new Error('The mod loader of this version is not installed.')
+        } else {
+            this.fabricLoader = pack && FabricLoader.active(this.gameDir, this.libPath, minecraftVersion, pack.getMavenComponents().version)
+        }
         if(this.fabricLoader){
-            logger.info('Using Fabric Loader', this.fabricLoader.version, 'instead of the pack\'s.')
+            logger.info('Using the installed loader', this.fabricLoader.version)
             this.modManifest = this.fabricLoader.manifest
         }
     }
@@ -1012,6 +1020,11 @@ class ProcessBuilder {
                     libs = {...libs, ...res}
                 }
             }
+        }
+
+        // The player's own version has no loader module, so its libraries come in here.
+        if(this.server.rawServer.custom && this.fabricLoader){
+            libs = { ...libs, ...FabricLoader.classpath(this.fabricLoader, this.libPath) }
         }
 
         //Check for any libraries in our mod list.

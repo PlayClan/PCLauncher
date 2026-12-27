@@ -15,7 +15,8 @@ const nodeCrypto = require('crypto')
 const loggerMods = LoggerUtil.getLogger('Mods')
 const userAgent = `PlayClan/PCLauncher/${remote.app.getVersion()} (github.com/PlayClan/PCLauncher)`
 const modrinth = Modrinth.createClient({ userAgent })
-const fabricMeta = FabricLoader.createClient({ userAgent })
+const loaderClients = {}
+const loaderClient = type => loaderClients[type] ??= FabricLoader.createClient({ userAgent, type })
 
 const modCache = ModCache.createCache(path.join(ConfigManager.getLauncherDirectory(), 'modrinth-cache'))
 
@@ -57,17 +58,19 @@ function modContext(serv){
     const instanceDir = path.join(ConfigManager.getInstanceDirectory(), serv.rawServer.id)
     const gameVersion = serv.rawServer.minecraftVersion
     const libraryDir = path.join(ConfigManager.getCommonDirectory(), 'libraries')
-    const packLoader = fabric?.mavenComponents.version
+    // A version the player made chose its loader when it was made, so nothing newer is offered for it.
+    const chosen = serv.rawServer.loader === 'fabric' ? serv.rawServer.loaderVersion : undefined
+    const packLoader = fabric?.mavenComponents.version ?? chosen
     const newerLoader = fabric && FabricLoader.active(instanceDir, libraryDir, gameVersion, packLoader)
     return {
         serv,
         instanceDir,
         gameVersion,
         modsDir: path.join(instanceDir, 'mods'),
-        loader: fabric ? 'fabric' : 'forge',
+        loader: CustomVersions.loaderOf(serv),
         libraryDir,
         packLoader,
-        environment: { minecraft: gameVersion, ...(fabric && { fabricloader: newerLoader?.version ?? packLoader }) }
+        environment: { minecraft: gameVersion, ...(packLoader && { fabricloader: newerLoader?.version ?? packLoader }) }
     }
 }
 
@@ -459,8 +462,8 @@ async function findUpdates(ctx, installed){
     const checked = items.map(item => ({ ...item, cached: modCache.lookup(item.cacheId), update: updates.get(item.key) }))
     const held = ModStore.heldUpdates(ctx.instanceDir, checked, ctx.environment)
     // Fabric is only asked when something waits for a newer loader.
-    const latestLoader = [...held.values()].some(h => h.loader)
-        ? await fabricMeta.latest(ctx.gameVersion).catch(err => void loggerMods.warn('Could not ask Fabric.', err))
+    const latestLoader = !ctx.serv.rawServer.custom && [...held.values()].some(h => h.loader)
+        ? await loaderClient('fabric').latest(ctx.gameVersion).catch(err => void loggerMods.warn('Could not ask Fabric.', err))
         : null
     return { items: checked.map(item => ({ ...item, held: held.get(item.key) })), latestLoader }
 }
@@ -793,7 +796,7 @@ async function updateLoader(ctx, version){
     }
     byId('modInstalledStatus').textContent = updateLine = modText('loaderDownloading', { version })
     try {
-        await fabricMeta.install({ instanceDir: ctx.instanceDir, libraryDir: ctx.libraryDir, gameVersion: ctx.gameVersion, version })
+        await loaderClient('fabric').install({ instanceDir: ctx.instanceDir, libraryDir: ctx.libraryDir, gameVersion: ctx.gameVersion, version })
     } finally {
         updateLine = ''
     }

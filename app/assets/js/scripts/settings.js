@@ -943,7 +943,7 @@ function confirmCopySettings(source, target){
     const names = { source: source.rawServer.name, target: target.rawServer.name }
     const version = serv => ({
         dir: path.join(ConfigManager.getInstanceDirectory(), serv.rawServer.id),
-        fabric: serv.modules.some(mdl => mdl.rawModule.type === Type.Fabric),
+        fabric: CustomVersions.usesFabricMods(serv),
         shipped: new Set(serv.modules.map(mdl => mdl.rawModule.artifact?.path))
     })
     const from = version(source), to = version(target)

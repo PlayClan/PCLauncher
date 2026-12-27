@@ -1035,6 +1035,22 @@ async function dlAsync(login = true) {
         ConfigManager.getCommonDirectory(),
         serv.rawServer.minecraftVersion)
     const versionData = await mojangIndexProcessor.getVersionJson()
+    // Fabric and Quilt for the player's own version. The builder starts whatever is installed here.
+    if(custom && serv.rawServer.loader !== 'vanilla'){
+        try {
+            await loaderClient(serv.rawServer.loader).ensure({
+                instanceDir: path.join(ConfigManager.getInstanceDirectory(), serv.rawServer.id),
+                libraryDir: path.join(ConfigManager.getCommonDirectory(), 'libraries'),
+                gameVersion: serv.rawServer.minecraftVersion,
+                version: serv.rawServer.loaderVersion
+            })
+        } catch(err) {
+            loggerLaunchSuite.error('Could not install the mod loader.', err)
+            showLaunchFailure(Lang.queryJS('landing.errorDownload'), err.message)
+            return
+        }
+    }
+
     const modLoaderData = custom
         ? CustomVersions.vanillaLoader(versionData)
         : await new DistributionIndexProcessor(ConfigManager.getCommonDirectory(), distro, serv.rawServer.id).loadModLoaderVersionJson(serv)

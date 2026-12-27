@@ -554,7 +554,7 @@ exports.addCustomVersion = function(record){
 
 exports.renameCustomVersion = function(id, name){
     const record = config.customVersions.find(other => other.id === id)
-    record.name = CustomVersions.cleanName(name) || record.minecraft
+    record.name = CustomVersions.cleanName(name) || CustomVersions.defaultName(record.minecraft, record.loader.type)
     exports.save()
 }
 
