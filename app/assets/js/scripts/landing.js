@@ -2301,12 +2301,15 @@ async function loadNews(){
 
                     const displayDate = new Date(el.find('pubDate').text()).toLocaleDateString('hu-HU', {month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: 'numeric'})
 
+                    // Selectors do not match prefixed XML tags, so those are read by tag name.
+                    const prefixed = (name) => items[i].getElementsByTagName(name)[0]?.textContent ?? ''
+
                     // Resolve comments.
-                    let comments = el.find('slash\\:comments').text() || '0'
+                    let comments = prefixed('slash:comments') || '0'
                     comments = comments + ' ' + Lang.queryJS('news.comments')
 
                     // Fix relative links in content.
-                    let content = el.find('content\\:encoded').text()
+                    let content = prefixed('content:encoded')
                     let regex = /src="(?!http:\/\/|https:\/\/)(.+?)"/g
                     let matches
                     while((matches = regex.exec(content))){
@@ -2320,7 +2323,7 @@ async function loadNews(){
 
                     let link   = el.find('link').text()
                     let title  = el.find('title').text()
-                    let author = el.find('dc\\:creator').text()
+                    let author = prefixed('dc:creator')
 
                     // Generate article.
                     articles.push(

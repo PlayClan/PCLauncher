@@ -86,7 +86,7 @@ Amennyiben szeretnéd bővíteni a Launcher-t, vagy csak saját magadnak szeretn
 
 **Rendszerkövetelmények**
 
-* [Node.js][nodejs] v22
+* [Node.js][nodejs] v24
 
 ---
 

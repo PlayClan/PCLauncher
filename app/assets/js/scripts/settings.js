@@ -51,7 +51,9 @@ function bindFileSelectors(){
             const properties = directoryDialog ? ['openDirectory', 'createDirectory'] : ['openFile']
 
             const options = {
-                properties
+                properties,
+                // Without it Electron opens the Downloads folder.
+                defaultPath: ele.previousElementSibling.value
             }
 
             if(ele.hasAttribute('dialogTitle')) {

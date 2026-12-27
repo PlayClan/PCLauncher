@@ -915,7 +915,6 @@ exports.setOpenAtLogin = function(value){
     const app = require('@electron/remote').app
     app.setLoginItemSettings({
         openAtLogin: value,
-        openAsHidden: false,
         path: app.getPath('exe')
     })
 }
