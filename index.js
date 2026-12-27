@@ -287,6 +287,8 @@ async function createWindow() {
         if(/^https?:/.test(url)) shell.openExternal(url)
         return { action: 'deny' }
     })
+    // Any page this window moves to would get Node, so it stays on its own.
+    win.webContents.on('will-navigate', e => e.preventDefault())
 
     const data = {
         bkid: Math.floor((Math.random() * fs.readdirSync(path.join(__dirname, 'app', 'assets', 'images', 'backgrounds')).length)),

@@ -639,13 +639,13 @@ async function openSettingsTab(tabId){
  * @param {string} title The overlay title.
  * @param {string} desc The overlay description.
  */
-function showLaunchFailure(title, desc){
+function showLaunchFailure(title, desc, detail = ''){
     setOverlayContent(
         title,
         desc,
         'Ok'
     )
-    setOverlayExtras({ tone: 'error' })
+    setOverlayExtras({ tone: 'error', detail })
     setOverlayHandler(null)
     toggleOverlay(true)
     toggleLaunchArea(false)
@@ -819,7 +819,7 @@ function repairFailure(child){
             if(!failing && log.includes('Error During Receiver Operation')){
                 failing = true
                 // The details, which name a network error and the reason to show, follow the first line.
-                setTimeout(() => reject(Object.assign(new Error(log), { displayable: log.match(/Receiver replied with (.+)/)?.[1] })), 500)
+                setTimeout(() => reject(Object.assign(new Error(log), { displayable: PatientRepair.reason(log) })), 500)
             }
         })
     })
@@ -1058,7 +1058,8 @@ async function dlAsync(login = true) {
             }
         } catch(err) {
             loggerLaunchSuite.error('Could not install the mod loader.', err)
-            showLaunchFailure(Lang.queryJS('landing.errorDownload'), err.code === 'installerMissing' ? Lang.queryJS('landing.installerMissing') : installerError(err) ?? err.message)
+            const known = err.code === 'installerMissing' ? Lang.queryJS('landing.installerMissing') : installerError(err)
+            showLaunchFailure(Lang.queryJS('landing.errorDownload'), known ?? Lang.queryJS('landing.errorConsole'), known ? '' : err.message)
             return
         }
     }

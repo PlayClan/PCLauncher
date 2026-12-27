@@ -242,7 +242,7 @@ const serverAddress = server => server.port === 25565 ? server.host : `${server.
 function joinColumn({ server, version, selected }){
     const note = !version ? serverText('noMatch') : version !== selected && serverText('with', { version })
     return el('div', { className: 'serverJoin' }, ...[
-        modButton(serverText('join'), () => quickJoin(server, version)),
+        modButton(serverText('join'), e => quickJoin(server, version, e.currentTarget)),
         note && el('span', { className: 'modSub', textContent: note })
     ].filter(Boolean))
 }
@@ -366,7 +366,7 @@ joinAgainButton.onclick = async () => {
     // The list's entry is newer, the server may have moved since.
     const server = frontPage?.servers.find(other => other.id === last.id) ?? last
     const { versions } = await installedVersions()
-    await quickJoin(server, ServerBrowser.pickVersion(server, versions))
+    await quickJoin(server, ServerBrowser.pickVersion(server, versions), joinAgainButton)
 }
 
 /** What the list already says about a server, shown when its line is opened. */
@@ -447,14 +447,21 @@ async function releaseFor(server){
     return manifest ? ServerBrowser.pickVersion(server, CustomVersions.playableReleases(manifest)) : null
 }
 
-/** Says which server and which Minecraft version before anything starts. */
-async function quickJoin(server, version){
-    if(launchBusy()) return
+/**
+ * Says which server and which Minecraft version before anything starts.
+ * The button that was pressed shimmers while Mojang is asked for its releases.
+ */
+async function quickJoin(server, version, button){
+    if(launchBusy() || button.classList.contains('modLoading')) return
     const { distro, versions, selected } = await installedVersions()
     // With no version that matches the server, the newest is offered and the player decides.
     const wanted = version ?? ServerBrowser.newest(versions)
     // With none that matches, a version of the server's release can be made instead.
-    const release = version ? null : await releaseFor(server)
+    let release = null
+    if(!version){
+        button.classList.add('modLoading')
+        release = await releaseFor(server).finally(() => button.classList.remove('modLoading'))
+    }
     // Looking the release up takes a moment, and another dialog may have opened in it.
     if(launchBusy() || isOverlayVisible()) return
 

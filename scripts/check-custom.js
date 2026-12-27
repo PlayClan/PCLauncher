@@ -8,8 +8,15 @@ const Module = require('module')
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'check-custom-'))
 process.env.HOME = process.env.APPDATA = tmp
 const load = Module._load
+// The Java installs javaruntime.js is told about.
+const jvms = {}
+const fakeJava = {
+    getValidatableJavaPaths: async () => Object.keys(jvms),
+    resolveJvmSettings: async roots => Object.fromEntries(roots.filter(root => jvms[root]).map(root => [root, jvms[root]]))
+}
 Module._load = function(request, ...rest){
     if(request === '@electron/remote') return { app: { getPath: () => tmp } }
+    if(request === 'helios-core/java') return { ...load.call(this, request, ...rest), ...fakeJava }
     if(request === 'electron') return { ipcRenderer: {}, shell: {}, webUtils: {} }
     return load.call(this, request, ...rest)
 }
@@ -19,6 +26,7 @@ const FabricLoader = require('../app/assets/js/fabricloader')
 const InstallerLoader = require('../app/assets/js/installerloader')
 const ConfigManager = require('../app/assets/js/configmanager')
 const DropinModUtil = require('../app/assets/js/dropinmodutil')
+const JavaRuntime = require('../app/assets/js/javaruntime')
 const { DistroAPI } = require('../app/assets/js/distromanager')
 
 // Quilt comes from two hosts, carries no checksums and lists its versions in no order.
@@ -155,8 +163,21 @@ async function main(){
 
     await installers()
     await oldForge()
+    await intelJava()
     await copying()
     console.log('check-custom passed')
+}
+
+// A release before 1.19 on Apple Silicon takes an Intel Java of its own major, and nothing else.
+async function intelJava(){
+    const jvm = (version, arch) => ({ 'java.version': version, 'java.vendor': 'test', 'os.arch': arch, 'sun.arch.data.model': '64' })
+    Object.assign(jvms, { arm17: jvm('17.0.12', 'aarch64'), intel21: jvm('21.0.4', 'x86_64') })
+    const options = { intel: true, suggestedMajor: 17, supported: '17.x' }
+    assert.strictEqual(await JavaRuntime.discover(tmp, options), null, 'an Apple Silicon Java or another major was taken')
+    assert.strictEqual(await JavaRuntime.validate('arm17', options), null)
+    Object.assign(jvms, { intelOld: jvm('17.0.2', 'x86_64'), intelNew: jvm('17.0.12', 'x86_64') })
+    assert.strictEqual((await JavaRuntime.discover(tmp, options)).path, 'intelNew')
+    assert.strictEqual((await JavaRuntime.validate('intelOld', options)).semver.major, 17)
 }
 
 // NeoForge is fetched and run. Forge is only run once the player handed over the published file.
@@ -284,6 +305,13 @@ async function oldForge(){
         return { statusCode: body == null ? 404 : 200, resume(){}, toArray: async () => [Buffer.from(body)] }
     }
     const forge = InstallerLoader.createClient({ userAgent: 'test', type: 'forge', request, run: () => assert.fail('an old installer was run') })
+
+    // The version an unchecked file names is shown to the player, so markup in it must not get through.
+    const markup = '<meta http-equiv="refresh" content="0">'
+    const zip = new AdmZip()
+    zip.addFile('install_profile.json', Buffer.from(JSON.stringify({ install: { minecraft: markup, path: `net.minecraftforge:forge:${markup}-1` } })))
+    fs.writeFileSync(path.join(tmp, 'markup.jar'), zip.toBuffer())
+    await assert.rejects(forge.importInstaller({ file: path.join(tmp, 'markup.jar'), commonDir, gameVersion: '1.7.10' }), { code: 'notInstaller' })
 
     const version = await forge.importInstaller({ file: picked, commonDir, gameVersion: '1.7.10' })
     assert.strictEqual(version, '10.13.4.1614-1.7.10')

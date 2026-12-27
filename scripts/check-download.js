@@ -87,7 +87,20 @@ async function repairing(){
     }
 }
 
+// The reason shown to the player. A server's own words must never become it, the launcher shows it as HTML.
+function reasons(){
+    const PatientRepair = require('../app/assets/js/patientrepair')
+    const real = '[ReceiverExecutor]: Receiver replied with Error during request (HTTP Response 500)\n'
+    assert.strictEqual(PatientRepair.reason(real), 'Error during request (HTTP Response 500)')
+    assert.strictEqual(PatientRepair.reason('Receiver replied with Request received no response (ENOTFOUND).'), 'Request received no response (ENOTFOUND).')
+    assert.strictEqual(PatientRepair.reason('Receiver replied with Request timed out (5000ms).'), 'Request timed out (5000ms).')
+    assert.strictEqual(PatientRepair.reason('Receiver replied with Read Error (ECONNRESET): aborted.'), 'Read Error (ECONNRESET)')
+    assert.strictEqual(PatientRepair.reason(`HTTPError: Response code 500 (Receiver replied with <meta http-equiv="refresh">)\n${real}`), 'Error during request (HTTP Response 500)')
+    assert.strictEqual(PatientRepair.reason('Receiver replied with <b>anything</b>'), undefined)
+}
+
 async function main(){
+    reasons()
     await waiting()
     // Its waits are still booked on the real clock.
     await new Promise(resolve => setTimeout(resolve, 3100))

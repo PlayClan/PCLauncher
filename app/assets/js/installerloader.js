@@ -22,6 +22,7 @@ const VERSION = /^(?!\.+$)[\w.+-]+$/
 // Where the libraries of the older Forge installers come from.
 const MOJANG_LIBRARIES = 'https://libraries.minecraft.net/'
 const FORGE_LIBRARIES = 'https://maven.minecraftforge.net/'
+const RELEASE = /^\d+\.\d+(\.\d+)?$/
 const FORGE_ID = /^(\d+\.\d+(?:\.\d+)?)-forge-([\w.+-]+)$/
 // Left beside the version file once the installer has finished, it writes that file early on.
 const DONE = 'installed'
@@ -59,7 +60,8 @@ function forgeBuild(profile){
     const { path: coordinate = '', minecraft } = profile.install
     const full = coordinate.startsWith('net.minecraftforge:forge:') ? coordinate.split(':')[2] : ''
     const version = full.startsWith(`${minecraft}-`) ? full.slice(minecraft.length + 1) : ''
-    return VERSION.test(version) ? [minecraft, version] : []
+    // Nothing has checked the file yet, and its Minecraft version is shown when it is the wrong one.
+    return RELEASE.test(minecraft) && VERSION.test(version) ? [minecraft, version] : []
 }
 
 /** Where a library sits in its repository, from its group:artifact:version name. */

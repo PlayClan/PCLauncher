@@ -14,4 +14,11 @@ class PatientRepair extends FullRepair {
     }
 }
 
+/**
+ * The reason a helper gave in its log, or undefined. Only helios-core's own sentences count, the
+ * log also repeats what the download server wrote.
+ */
+PatientRepair.reason = log =>
+    /Receiver replied with (Error during request \(HTTP Response \d+\)|Request received no response \(\w+\)\.|Request timed out \(\w+\)\.|Read Error \(\w+\))/.exec(log)?.[1]
+
 module.exports = PatientRepair
