@@ -247,14 +247,7 @@ ipcMain.on(PC_OPCODE.OPEN_LOGIN, (ipcEvent, ...arguments_) => {
     pcAuthViewSuccess = arguments_[0]
     pcAuthViewOnClose = arguments_[1]
 
-    loginSession = '';
-    const characters = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
-    const charactersLength = characters.length;
-    let counter = 0;
-    while (counter < 100) {
-        loginSession += characters.charAt(Math.floor(Math.random() * charactersLength));
-      counter += 1;
-    }
+    loginSession = require('crypto').randomBytes(50).toString('hex')
 
     require('electron').shell.openExternal("https://sso.playclan.net/accounts?window=pclauncher&session=" + loginSession + "&port=" + localWebServerPort);
 

@@ -2302,13 +2302,14 @@ document.addEventListener('keydown', (e) => {
  * @param {number} index The article index.
  */
 function displayArticle(articleObject, index){
-    newsArticleTitle.innerHTML = articleObject.title
+    newsArticleTitle.replaceChildren(...outsideHTML(articleObject.title))
     newsArticleTitle.href = articleObject.link
-    newsArticleAuthor.innerHTML = Lang.queryJS('news.writtenby') + articleObject.author
+    newsArticleAuthor.replaceChildren(...outsideHTML(Lang.queryJS('news.writtenby') + articleObject.author))
     newsArticleDate.innerHTML = articleObject.displayDate
-    newsArticleComments.innerHTML = articleObject.comments
+    newsArticleComments.textContent = articleObject.comments
     newsArticleComments.href = articleObject.commentsLink
-    newsArticleContentScrollable.innerHTML = '<div id="newsArticleContentWrapper"><div class="newsArticleSpacerTop"></div>' + articleObject.content + '<div class="newsArticleSpacerBot"></div>'
+    newsArticleContentScrollable.innerHTML = '<div id="newsArticleContentWrapper"><div class="newsArticleSpacerTop"></div><div class="newsArticleSpacerBot"></div></div>'
+    newsArticleContentScrollable.querySelector('.newsArticleSpacerTop').after(...outsideHTML(articleObject.content))
     Array.from(newsArticleContentScrollable.getElementsByClassName('bbCodeSpoilerButton')).forEach(v => {
         v.onclick = () => {
             const text = v.parentElement.getElementsByClassName('bbCodeSpoilerText')[0]
@@ -2333,7 +2334,7 @@ async function loadNews(){
 
     const promise = new Promise((resolve, reject) => {
         
-        const newsFeed = DistroAPI.isDevMode ? "https://playclan.net/shop/feed" : distroData.rawDistribution.rss
+        const newsFeed = distroData.rawDistribution.rss
         const newsHost = new URL(newsFeed).origin + '/'
         $.ajax({
             url: newsFeed + '?time=' + Date.now(),

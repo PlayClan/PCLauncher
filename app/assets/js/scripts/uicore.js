@@ -213,6 +213,25 @@ document.addEventListener('readystatechange', function () {
 }, false)
 
 /**
+ * HTML written outside the launcher, such as news, made safe to show. This page can use Node, and
+ * the page's script policy does not stop a script inside a frame.
+ *
+ * @param {string} html
+ * @returns {Node[]}
+ */
+function outsideHTML(html){
+    // parseHTML always drops scripts, frames and event handlers. Ids would shadow the page's own names.
+    const { body } = Document.parseHTML(html ?? '', { sanitizer: {
+        removeElements: ['style', 'link', 'meta', 'base', 'form'],
+        attributes: ['class', 'href', 'src', 'alt', 'title']
+    } })
+    // A file address can name another computer, which Windows would then sign in to. A drawing can hold one too.
+    body.querySelectorAll('svg, math').forEach(node => node.remove())
+    body.querySelectorAll('[src]').forEach(node => /^https?:/.test(node.src) || node.remove())
+    return [...body.childNodes]
+}
+
+/**
  * Open web links in the user's default browser.
  */
 $(document).on('click', 'a[href^="http"]', function(event) {

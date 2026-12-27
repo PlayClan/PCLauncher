@@ -208,6 +208,7 @@ exports.addPlayClanAccount = async function(authCode) {
  * means the same, with a reason that lies in the account.
  */
 async function renewMicrosoftAccount(account){
+    if(!ConfigManager.canRenew(account)) return 'expired'
     const now = Date.now()
     let timer
     try {

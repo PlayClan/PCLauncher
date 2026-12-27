@@ -11,7 +11,8 @@ const sysRoot = process.env.APPDATA || (process.platform == 'darwin' ? process.e
 
 const dataPath = path.join(sysRoot, '.pclauncher')
 
-const launcherDir = require('@electron/remote').app.getPath('userData')
+const { app, safeStorage } = require('@electron/remote')
+const launcherDir = app.getPath('userData')
 
 /**
  * Retrieve the absolute path of the launcher directory.
@@ -114,13 +115,51 @@ const DEFAULT_CONFIG = {
 
 let config = null
 
+// The refresh token signs in for months, so the file holds it encrypted with a key of the system's keychain.
+const ENCRYPTED = 'encrypted:'
+// What the file holds for each token, so that saving a setting does not encrypt again.
+const encryptedTokens = new Map()
+// shortcut: Electron deprecates these immediate calls, move to its Async ones when it removes them. They read the same data.
+
+function encryptToken(token){
+    // One that could not be decrypted stays in the file as it is.
+    if(!token || token.startsWith(ENCRYPTED)) return token
+    if(!encryptedTokens.has(token)){
+        try {
+            // Some Linux desktops have no keychain. The token is then saved as it is.
+            if(!safeStorage.isEncryptionAvailable()) return token
+            encryptedTokens.set(token, ENCRYPTED + safeStorage.encryptString(token).toString('base64'))
+        } catch(err) {
+            logger.warn('Could not encrypt the sign-in.', err)
+            return token
+        }
+    }
+    return encryptedTokens.get(token)
+}
+
+function decryptTokens(){
+    for(const { microsoft } of Object.values(config.authenticationDatabase)){
+        const stored = microsoft?.refresh_token
+        if(!stored?.startsWith(ENCRYPTED)) continue
+        try {
+            microsoft.refresh_token = safeStorage.decryptString(Buffer.from(stored.slice(ENCRYPTED.length), 'base64'))
+            encryptedTokens.set(microsoft.refresh_token, stored)
+        } catch(err) {
+            logger.warn('Could not decrypt a saved sign-in.', err)
+        }
+    }
+}
+
+/** Whether the saved sign-in of a Microsoft account could be read. If not, the player signs in again. */
+exports.canRenew = account => !account.microsoft.refresh_token?.startsWith(ENCRYPTED)
+
 // Persistance Utility Functions
 
 /**
  * Save the current configuration to a file.
  */
 exports.save = function(){
-    const json = JSON.stringify(config, null, 4)
+    const json = JSON.stringify(config, (key, value) => key === 'refresh_token' ? encryptToken(value) : value, 4)
     // Write beside the file first, so a crash cannot leave half a file.
     try {
         fs.writeFileSync(configPathTemp, json, { encoding: 'UTF-8', flush: true })
@@ -179,6 +218,7 @@ exports.load = function(){
         }
         if(doValidate){
             config = validateKeySet(DEFAULT_CONFIG, config)
+            decryptTokens()
             exports.save()
         }
     }

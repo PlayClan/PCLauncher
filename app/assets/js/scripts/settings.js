@@ -1665,7 +1665,7 @@ function populateReleaseNotes(){
                 id = id.substring(id.lastIndexOf('/')+1)
 
                 if(id === version){
-                    settingsAboutChangelogTitle.innerHTML = entry.find('title').text()
+                    settingsAboutChangelogTitle.replaceChildren(...outsideHTML(entry.find('title').text()))
                     const content = entry.find('content').text();
                     
                     // Function to remove h2 tags and their content
@@ -1683,15 +1683,15 @@ function populateReleaseNotes(){
                             
                             // Display based on selected language
                             const currentLang = ConfigManager.getLanguage();
-                            settingsAboutChangelogText.innerHTML = currentLang === 'hu_HU' ? hungarianContent : englishContent;
-                            versionReleaseNotes.innerHTML = currentLang === 'hu_HU' ? hungarianContent : englishContent;
+                            settingsAboutChangelogText.replaceChildren(...outsideHTML(currentLang === 'hu_HU' ? hungarianContent : englishContent));
+                            versionReleaseNotes.replaceChildren(...outsideHTML(currentLang === 'hu_HU' ? hungarianContent : englishContent));
                         } else {
-                            settingsAboutChangelogText.innerHTML = removeH2Tags(content);
-                            versionReleaseNotes.innerHTML = removeH2Tags(content);
+                            settingsAboutChangelogText.replaceChildren(...outsideHTML(removeH2Tags(content)));
+                            versionReleaseNotes.replaceChildren(...outsideHTML(removeH2Tags(content)));
                         }
                     } else {
-                        settingsAboutChangelogText.innerHTML = removeH2Tags(content);
-                        versionReleaseNotes.innerHTML = removeH2Tags(content);
+                        settingsAboutChangelogText.replaceChildren(...outsideHTML(removeH2Tags(content)));
+                        versionReleaseNotes.replaceChildren(...outsideHTML(removeH2Tags(content)));
                     }
                     settingsAboutChangelogButton.href = entry.find('link').attr('href')
                 }
@@ -1755,8 +1755,8 @@ function populateSettingsUpdateInformation(data){
     if(data != null){
         settingsUpdateTitle.innerHTML = `${Lang.queryJS('settings.new')} ${isPrerelease(data.version) ? Lang.queryJS('settings.beta') : Lang.queryJS('settings.stable')} ${Lang.queryJS('settings.updateAvailable')}!`
         settingsUpdateChangelogCont.style.display = null
-        settingsUpdateChangelogTitle.innerHTML = data.releaseName
-        settingsUpdateChangelogText.innerHTML = data.releaseNotes
+        settingsUpdateChangelogTitle.replaceChildren(...outsideHTML(data.releaseName))
+        settingsUpdateChangelogText.replaceChildren(...outsideHTML(data.releaseNotes))
         populateVersionInformation(data.version, settingsUpdateVersionValue, settingsUpdateVersionTitle, settingsUpdateVersionCheck)
         
         settingsUpdateButtonStatus(Lang.queryJS('settings.download'), true)

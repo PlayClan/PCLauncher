@@ -1,4 +1,4 @@
-// A failed sign-in renewal says why it failed. Every endpoint is a local fake. Run with: node scripts/check-auth.js
+// A failed sign-in renewal says why it failed, and config.json holds no readable refresh token. Every endpoint is a local fake. Run with: node scripts/check-auth.js
 const assert = require('assert')
 const fs = require('fs')
 const http = require('http')
@@ -10,7 +10,16 @@ const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'check-auth-'))
 process.env.HOME = process.env.APPDATA = tmp
 const load = Module._load
 Module._load = function(request, ...rest){
-    return request === '@electron/remote' ? { app: { getPath: () => tmp } } : load.call(this, request, ...rest)
+    return request === '@electron/remote' ? { app: { getPath: () => tmp }, safeStorage } : load.call(this, request, ...rest)
+}
+let keychain = true
+const safeStorage = {
+    isEncryptionAvailable: () => keychain,
+    encryptString: text => Buffer.from([...text].reverse().join('')),
+    decryptString: data => {
+        if(!keychain) throw new Error('No keychain.')
+        return [...data.toString()].reverse().join('')
+    }
 }
 
 const { MicrosoftAuth, MicrosoftErrorCode } = require('helios-core/microsoft')
@@ -53,6 +62,31 @@ server.listen(0, '127.0.0.1', async () => {
         ConfigManager.addMicrosoftAuthAccount('id', 'fake', 'name', Date.now() + timeLeft, 'fake', 'fake', 0)
         assert.strictEqual(await AuthManager.validateSelected(), expected, name)
     }
+
+    const file = path.join(tmp, 'config.json')
+    const stored = () => JSON.parse(fs.readFileSync(file, 'utf8')).authenticationDatabase.id.microsoft.refresh_token
+    const token = () => ConfigManager.getAuthAccount('id').microsoft.refresh_token
+    const restart = withKeychain => {
+        keychain = withKeychain
+        ConfigManager.load()
+    }
+    restart(false)
+    ConfigManager.addMicrosoftAuthAccount('id', 'fake', 'name', Date.now() + EXPIRED, 'fake', 'SECRET', 0)
+    ConfigManager.save()
+    assert.strictEqual(stored(), 'SECRET', 'without a keychain the sign-in is still kept')
+    restart(true)
+    assert.ok(!fs.readFileSync(file, 'utf8').includes('SECRET'), 'an older file is encrypted on the next start')
+    assert.strictEqual(token(), 'SECRET', 'and the launcher still has the token')
+    const encrypted = stored()
+    restart(true)
+    assert.strictEqual(token(), 'SECRET', 'an encrypted file is read')
+    restart(false)
+    assert.strictEqual(await AuthManager.validateSelected(), 'expired', 'a keychain that refuses means signing in again')
+    ConfigManager.save()
+    assert.strictEqual(stored(), encrypted, 'and leaves the stored token alone')
+    restart(true)
+    assert.strictEqual(token(), 'SECRET', 'so it works again once the keychain does')
+
     server.close()
     fs.rmSync(tmp, { recursive: true, force: true })
     console.log('Sign-in checks passed.')
