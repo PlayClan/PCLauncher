@@ -4518,24 +4518,29 @@ input:checked + .toggleSwitchSlider:before {
 }
 
 /* Progress bar styles. */
-#launch_progress {
+#launch_progress,
+#customProgress {
     height: 3px;
     width: 265px;
     border: none;
     -webkit-appearance: none;
 }
-#launch_progress[value] {
+#launch_progress[value],
+#customProgress {
     background: rgba(255, 255, 255, 0.14);
 }
 /* The inner track cannot animate, so the element draws it. */
-#launch_progress::-webkit-progress-bar {
+#launch_progress::-webkit-progress-bar,
+#customProgress::-webkit-progress-bar {
     background: transparent;
 }
 /* Soft end like the moving bar. The 40% keeps a short fill visible. */
-#launch_progress[value]::-webkit-progress-value {
+#launch_progress[value]::-webkit-progress-value,
+#customProgress::-webkit-progress-value {
     background: linear-gradient(90deg, #fff max(40%, 100% - 36px), transparent);
 }
-#launch_progress[value="100"]::-webkit-progress-value {
+#launch_progress[value="100"]::-webkit-progress-value,
+#customProgress[value="100"]::-webkit-progress-value {
     background: #fff;
 }
 
@@ -4670,7 +4675,7 @@ input:checked + .toggleSwitchSlider:before {
 }
 
 /* Rows divided like the settings fields. */
-#overlayItems {
+.itemList {
     display: grid;
     grid-template-columns: auto 1fr;
     flex-shrink: 0;
@@ -4679,16 +4684,16 @@ input:checked + .toggleSwitchSlider:before {
     text-align: left;
     border-bottom: 1px solid rgba(126, 126, 126, 0.57);
 }
-#overlayItems > * {
+.itemList > * {
     margin: 0;
     padding: 7px 2px;
     border-top: 1px solid rgba(126, 126, 126, 0.57);
 }
-#overlayItems dt {
+.itemList dt {
     padding-right: 16px;
     color: #cad7e1;
 }
-#overlayItems dd {
+.itemList dd {
     text-align: right;
     font-weight: bold;
     overflow-wrap: anywhere;
@@ -5199,7 +5204,9 @@ input:checked + .toggleSwitchSlider:before {
     font-size: 13px;
     text-align: center;
 }
-#customNew {
+#customActions {
+    display: flex;
+    gap: 8px;
     margin-top: 10px;
     flex-shrink: 0;
 }
@@ -5229,7 +5236,8 @@ input:checked + .toggleSwitchSlider:before {
 #customFields > * {
     flex: 1 0 240px;
 }
-#customFields > #customInstallerField {
+#customFields > #customInstallerField,
+#customFields > #customPack {
     flex-basis: 100%;
 }
 #customFields::-webkit-scrollbar {
@@ -5273,6 +5281,27 @@ input:checked + .toggleSwitchSlider:before {
 #customInstallerName {
     margin-left: 6px;
     overflow-wrap: anywhere;
+}
+/* Two facts to a line, so the whole form fits. */
+#customPackItems {
+    grid-template-columns: auto 1fr auto 1fr;
+}
+#customPackItems dd:nth-of-type(odd) {
+    padding-right: 16px;
+}
+#customPackItems dt:nth-of-type(even) {
+    padding-left: 16px;
+}
+#customPackItems dd:last-of-type:nth-of-type(odd) {
+    grid-column: span 3;
+    padding-right: 2px;
+}
+#customPackNotice {
+    margin: 10px 0px 0px;
+}
+#customForm #customProgress {
+    width: 100%;
+    flex-shrink: 0;
 }
 #customFormActions {
     display: flex;
@@ -5933,6 +5962,7 @@ input:checked + .toggleSwitchSlider:before {
     text-overflow: ellipsis;
     white-space: nowrap;
 }
+#serverSelectContent .modBtn:disabled,
 .settingsBackupRow .modBtn:disabled {
     cursor: default;
     opacity: 0.5;

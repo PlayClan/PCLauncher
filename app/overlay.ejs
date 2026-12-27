@@ -12,10 +12,18 @@
         </div>
         <div id="customSelectList" role="tabpanel" hidden>
             <div id="customSelectListScrollable"></div>
-            <button class="modBtn" id="customNew"><span data-lang='overlay.newVersion'></span></button>
+            <div id="customActions">
+                <button class="modBtn" id="customNew"><span data-lang='overlay.newVersion'></span></button>
+                <button class="modBtn" id="customPackPick"><span data-lang='overlay.installPack'></span></button>
+            </div>
+            <input type="file" id="customPackFile" accept=".mrpack" hidden>
         </div>
         <form id="customForm" hidden>
             <div id="customFields">
+                <div id="customPack" hidden>
+                    <dl class="itemList" id="customPackItems"></dl>
+                    <p class="modWarning" id="customPackNotice"></p>
+                </div>
                 <label id="customMinecraftField">
                     <span>Minecraft</span>
                     <select id="customMinecraft" class="modSearch"></select>
@@ -46,9 +54,10 @@
                     <select id="customCopyFrom" class="modSearch"></select>
                 </label>
             </div>
+            <progress id="customProgress" max="100" hidden></progress>
             <p class="modStatus" id="customStatus" aria-live="polite"></p>
             <div id="customFormActions">
-                <button type="button" class="modBtn" id="customBack"><span data-lang='overlay.back'></span></button>
+                <button type="button" class="modBtn" id="customBack"></button>
                 <button type="submit" class="modBtn" id="customSubmit"></button>
             </div>
         </form>
@@ -80,7 +89,7 @@
         </div>
         <div id="overlayBody">
             <span id="overlayDesc"></span>
-            <dl id="overlayItems" hidden></dl>
+            <dl class="itemList" id="overlayItems" hidden></dl>
             <div id="overlayChoices" role="radiogroup" aria-labelledby="overlayTitle" hidden></div>
             <pre id="overlayDetail" hidden></pre>
             <label id="overlayOption" hidden>

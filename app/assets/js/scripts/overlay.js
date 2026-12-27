@@ -302,6 +302,8 @@ document.getElementById('accountSelectConfirm').addEventListener('click', async 
 
 // Bind server select cancel button.
 document.getElementById('serverSelectCancel').addEventListener('click', () => {
+    // Escape lands here too. A long download ends only with its own button.
+    if(packInstall) return
     toggleOverlay(false)
 })
 
@@ -422,7 +424,8 @@ async function prepareServerSelectionList(){
     setServerListingHandlers()
     const selected = distro.getServerById(ConfigManager.getSelectedServer())
     const official = selected ? !selected.rawServer.custom : distro.servers.some(serv => !serv.rawServer.custom)
-    showVersionPane(official ? 'official' : 'custom')
+    // Another dialog may have covered a running install.
+    showVersionPane(packInstall ? 'form' : official ? 'official' : 'custom')
 }
 
 function prepareAccountSelectionList(){

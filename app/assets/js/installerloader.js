@@ -182,6 +182,9 @@ function createClient({ userAgent, type, request = httpsRequest, run = runInstal
             return found.filter(v => VERSION.test(v)).map(version => ({ version, stable: !version.includes('-') }))
         },
 
+        /** Whether the installer of this build is here already. */
+        hasInstaller: ({ commonDir, gameVersion, version }) => fs.existsSync(installerFile(commonDir, gameVersion, version)),
+
         /**
          * Keep an installer the player downloaded, once it is the file Forge published.
          *
@@ -240,4 +243,4 @@ function createClient({ userAgent, type, request = httpsRequest, run = runInstal
     }
 }
 
-module.exports = { createClient, installed, classpath }
+module.exports = { createClient, installed, classpath, neoForgePrefix }

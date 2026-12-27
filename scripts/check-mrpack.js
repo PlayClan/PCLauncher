@@ -70,7 +70,7 @@ async function main(){
     for(const dependencies of [
         { minecraft: '1.21.4', 'other-loader': '1' }, { minecraft: '1.21.4', 'fabric-loader': '1', forge: '1' }, { minecraft: '1.21.4', constructor: '1' },
         { minecraft: '25w14a' }, { minecraft: '../1.21' }, {}, { minecraft: '1.21.4', 'fabric-loader': '../1' }, { minecraft: '1.21.4', forge: null }, { minecraft: '1.21.4', 'fabric-loader': '..' },
-        { minecraft: '1.21.4', forge: 47 }, { minecraft: ['1.21.4'] }, { minecraft: '1.21.4', forge: ['47.1.0'] }
+        { minecraft: '1.20.1', neoforge: '47.1.79' }, { minecraft: '1.21.4', forge: 47 }, { minecraft: ['1.21.4'] }, { minecraft: '1.21.4', forge: ['47.1.0'] }
     ]) await refuses('unsupported', index({ dependencies }))
     await refuses('unsupported', index({ formatVersion: 2 }))
     await refuses('unsupported', index({ game: 'other' }))

@@ -4,14 +4,19 @@
 const StreamZip = require('node-stream-zip')
 
 const CustomVersions = require('./customversions')
+const { neoForgePrefix } = require('./installerloader')
 
 const INDEX = 'modrinth.index.json'
 const INDEX_LIMIT = 16 * 1024 * 1024
 // Later ones replace files of earlier ones.
 const OVERRIDES = ['overrides/', 'client-overrides/']
 // The places Modrinth lets a pack download from.
-const HOSTS = ['cdn.modrinth.com', 'github.com', 'raw.githubusercontent.com', 'gitlab.com']
+const MODRINTH = 'cdn.modrinth.com'
+const HOSTS = [MODRINTH, 'github.com', 'raw.githubusercontent.com', 'gitlab.com']
 const LOADER_IDS = { 'fabric-loader': 'fabric', 'quilt-loader': 'quilt', neoforge: 'neoforge', forge: 'forge' }
+
+// The launcher keeps its own notes in these and trusts them, so they never come from a pack.
+const OWN = /^(fabric-loader|modrinth)\.json$/i
 
 const fault = (code, detail, cause) => Object.assign(new Error(`${code}${detail ? `: ${detail}` : ''}`, { cause }), { code, detail })
 
@@ -53,7 +58,9 @@ function parseDependencies({ minecraft, ...others }){
     // The patterns below would take a list with one text in it for that text.
     if([minecraft, ...Object.values(others)].some(value => typeof value !== 'string')) throw fault('unsupported', 'minecraft')
     const loader = ids.length ? { type: LOADER_IDS[ids[0]], version: others[ids[0]] } : { type: 'vanilla' }
-    if(!CustomVersions.isValid(CustomVersions.newRecord(minecraft, '', 8, loader))){
+    // NeoForge for 1.20.1 was still a copy of Forge, with other numbers and from another place.
+    const foreign = loader.type === 'neoforge' && !loader.version.startsWith(neoForgePrefix(minecraft))
+    if(foreign || !CustomVersions.isValid(CustomVersions.newRecord(minecraft, '', 8, loader))){
         throw fault('unsupported', [minecraft, loader.type, loader.version].filter(Boolean).join(' '))
     }
     return { minecraft, loader }
@@ -61,12 +68,13 @@ function parseDependencies({ minecraft, ...others }){
 
 function parseIndex(index){
     if(index.formatVersion !== 1 || index.game !== 'minecraft') throw fault('unsupported', `${index.game} ${index.formatVersion}`)
-    const files = index.files.filter(file => file.env?.client !== 'unsupported').map(parseFile)
+    const files = index.files.filter(file => file.env?.client !== 'unsupported').map(parseFile).filter(file => !OWN.test(file.path))
     return {
         name: CustomVersions.cleanName(index.name),
         version: CustomVersions.cleanName(index.versionId),
         ...parseDependencies(index.dependencies),
-        files: [...new Map(files.map(file => [file.path, file])).values()]
+        // On a Mac and on Windows two names that differ only in case are one file.
+        files: [...new Map(files.map(file => [file.path.toLowerCase(), file])).values()]
     }
 }
 
@@ -88,7 +96,7 @@ function listOverrides(entries){
         for(const { name, size, isDirectory } of entries){
             if(isDirectory || !name.startsWith(folder)) continue
             const path = safePath(name.slice(folder.length))
-            found.set(path, { path, entry: name, size })
+            if(!OWN.test(path)) found.set(path, { path, entry: name, size })
         }
     }
     return [...found.values()]
@@ -115,4 +123,8 @@ async function read(file){
     }
 }
 
-module.exports = { read }
+/** How many mods Modrinth never had a look at, because they come inside the pack or from elsewhere. */
+const unchecked = pack => pack.overrides.filter(({ path }) => /\.jar(\.disabled)?$|^mods\/.*\.(zip|litemod)$/i.test(path)).length
+    + pack.files.filter(({ urls }) => urls.some(url => new URL(url).host !== MODRINTH)).length
+
+module.exports = { read, unchecked }
