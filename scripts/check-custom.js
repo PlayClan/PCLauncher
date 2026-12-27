@@ -42,28 +42,41 @@ async function loaders(){
         { name: 'org.quiltmc:quilt-loader:0.30.2', url: quiltMaven }
     ]
     const profile = { id: 'quilt-loader-0.30.2-26.2', mainClass: 'org.quiltmc.loader.impl.launch.knot.KnotClient', arguments: { game: [] }, libraries }
+    // Fabric's list, and the loader that its mod library asks for.
+    const entries = mixins => Object.entries(mixins).map(([version, mixin]) => ({ loader: { version }, launcherMeta: { libraries: { client: [], common: [{ name: `net.fabricmc:sponge-mixin:${mixin}+mixin.0.8.7` }] } } }))
+    let needs = '>=0.18.4'
+    const fabricSites = url => {
+        if(url.host === 'meta.fabricmc.net') return JSON.stringify(entries({ '0.20.1': '0.17.5', '0.20.0': '0.17.5', '0.18.4': '0.17.0', '0.18.3': '0.16.5', '0.1.0.48': '0.7.11' }).map(e => ({ ...e, loader: { ...e.loader, stable: e.loader.version === '0.20.1' } })))
+        if(url.host === 'api.modrinth.com') return JSON.stringify(url.searchParams.get('game_versions') === '["26.2"]' ? [{ version_number: '0.161.2+26.2' }, { version_number: '0.1.0+26.2' }] : [])
+        if(url.href === 'https://raw.githubusercontent.com/FabricMC/fabric-api/0.161.2%2B26.2/src/main/resources/fabric.mod.json') return needs && JSON.stringify({ depends: { fabricloader: needs } })
+    }
     let asked = 0
     const client = (change = {}) => FabricLoader.createClient({ userAgent: 'test', type: 'quilt', request: async url => {
         asked++
         let body = null
         if(url.host === 'meta.quiltmc.org'){
             if(url.pathname.endsWith('/json')) body = JSON.stringify({ ...profile, ...change })
-            else if(url.pathname.endsWith('/26.2')) body = JSON.stringify(['0.30.0-beta.5', '0.30.0-beta.0', '0.29.2', '0.30.2', '0.31.0-beta.1', '0.3.0'].map(version => ({ loader: { version } })))
-        } else if(url.href.endsWith('.sha1')) body = sha1(jars[url.href.slice(0, -5)] ?? '')
+            else if(url.pathname.endsWith('/26.2')) body = JSON.stringify(entries({ '0.30.0-beta.2': '0.17.0', '0.30.0-beta.0': '0.16.5', '0.29.2': '0.16.3', '0.30.2': '0.17.4', '0.31.0-beta.1': '0.17.4' }))
+        } else if(fabricSites(url)) body = fabricSites(url)
+        else if(url.href.endsWith('.sha1')) body = sha1(jars[url.href.slice(0, -5)] ?? '')
         else body = jars[url.href] ?? null
         return Object.assign(require('stream').Readable.from([Buffer.from(body ?? '')]), { statusCode: body === null ? 404 : 200 })
     } })
-    assert.deepStrictEqual((await client().versions('26.2')).map(v => v.version), ['0.31.0-beta.1', '0.30.2', '0.30.0-beta.5'])
+    assert.deepStrictEqual((await client().versions('26.2')).map(v => v.version), ['0.31.0-beta.1', '0.30.2', '0.30.0-beta.2'], 'built on a Fabric that is new enough')
     assert.strictEqual(await client().latest('26.2'), '0.30.2')
     assert.deepStrictEqual(await client().versions('1.14'), [], 'an unsupported release')
 
-    // Fabric's site offers its first loader for the newest Minecraft too. Only those whose ASM reads the game stay.
-    const asm = { '0.20.1': '9.10.1', '0.16.14': '9.8', '0.16.13': '9.7.1', '0.14.20': '9.5', '0.14.19': '9.4', '0.11.2': '9.1', '0.11.1': '9.0', '0.1.0.48': '7.0' }
-    const list = Object.entries(asm).map(([version, v]) => ({ loader: { version, stable: true }, launcherMeta: { libraries: { client: [], common: [{ name: `org.ow2.asm:asm-tree:${v}` }, { name: `org.ow2.asm:asm:${v}` }] } } }))
-    const fabric = FabricLoader.createClient({ userAgent: 'test', request: async () => Object.assign(require('stream').Readable.from([Buffer.from(JSON.stringify(list))]), { statusCode: 200 }) })
-    for(const [minecraft, oldest] of [['26.4.1', '0.16.14'], ['26.1', '0.16.14'], ['1.21.11', '0.14.20'], ['1.20.5', '0.14.20'], ['1.20.4', '0.11.2'], ['1.18', '0.11.2'], ['1.17.1', '0.11.1'], ['1.16.5', '0.1.0.48']]){
-        assert.strictEqual((await fabric.versions(minecraft)).at(-1).version, oldest, minecraft)
-    }
+    const fabricVersions = async gameVersion => (await FabricLoader.createClient({ userAgent: 'test', request: async url =>
+        Object.assign(require('stream').Readable.from([Buffer.from(fabricSites(url) || '')]), { statusCode: fabricSites(url) ? 200 : 404 })
+    }).versions(gameVersion)).map(v => v.version)
+    assert.deepStrictEqual(await fabricVersions('26.2'), ['0.20.1', '0.20.0', '0.18.4'])
+    needs = '>=0.20.0'
+    assert.deepStrictEqual(await fabricVersions('26.2'), ['0.20.1', '0.20.0'])
+    assert.deepStrictEqual((await client().versions('26.2')).map(v => v.version), ['0.31.0-beta.1', '0.30.2'], 'the newest Quilts when all are behind Fabric')
+    // Nobody says what fits: a release without Fabric API, a lost answer, one that fits nothing.
+    assert.deepStrictEqual(await fabricVersions('26.5'), ['0.20.1'])
+    for(needs of ['', '>=9', 'what']) assert.deepStrictEqual(await fabricVersions('26.2'), ['0.20.1'], needs)
+    needs = '>=0.18.4'
 
     const options = { instanceDir: path.join(tmp, 'quilt'), libraryDir: path.join(tmp, 'libraries'), gameVersion: '26.2', version: '0.30.2' }
     const installed = () => FabricLoader.installed(options.instanceDir, options.libraryDir, '26.2', '0.30.2')

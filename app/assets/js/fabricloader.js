@@ -5,7 +5,6 @@ const crypto = require('crypto')
 const fs     = require('fs-extra')
 const path   = require('path')
 
-const { mcVersionAtLeast } = require('helios-core/common')
 const { matches }      = require('./modcompat')
 const { patiently } = require('./patientdownload')
 const { httpsRequest, ModrinthError } = require('./modrinth')
@@ -28,17 +27,9 @@ const LOADERS = {
         hosts: ['https://maven.quiltmc.org/repository/release/', FABRIC_MAVEN]
     }
 }
-// Both sites list every loader for every Minecraft version, also those that cannot start it. A loader
-// reads the game with its ASM library, which has to know the Java the game was built for, newest first.
-// https://asm.ow2.io/versions.html
-const ASM_FOR = [
-    ['26.1', '9.8'],   // Java 25
-    ['1.20.5', '9.5'], // Java 21
-    ['1.18', '9.1'],   // Java 17
-    ['1.17', '9.0']    // Java 16
-]
-// Minecraft is no longer obfuscated since 26.1. Older Quilts stop there, this one was seen to start.
-const QUILT_FOR_26 = '0.30.0-beta.5'
+// Fabric's own mod library names the oldest loader it runs on, for each Minecraft version.
+const FABRIC_API = 'https://api.modrinth.com/v2/project/fabric-api/version'
+const FABRIC_API_SOURCE = 'https://raw.githubusercontent.com/FabricMC/fabric-api'
 const STATE = 'fabric-loader.json'
 const VERSION = /^[\w.+-]+$/
 // Properties and plain on/off switches. Other options can run programs or load agents.
@@ -47,13 +38,9 @@ const JVM_ARGUMENT = /^(-D|-XX:[+-]\w+$)/
 const newer = (version, than) => matches(version, `>${than}`) === true
 const sha1 = data => crypto.createHash('sha1').update(data).digest('hex')
 
-/** Whether an entry of a loader site's list can start a Minecraft version. */
-function canStart(type, gameVersion, { loader, launcherMeta }){
-    if(type === 'quilt' && mcVersionAtLeast('26.1', gameVersion) && newer(QUILT_FOR_26, loader?.version)) return false
-    const needed = ASM_FOR.find(([minecraft]) => mcVersionAtLeast(minecraft, gameVersion))?.[1]
-    const asm = Object.values(launcherMeta?.libraries ?? {}).flat().find(l => l?.name?.startsWith('org.ow2.asm:asm:'))?.name.split(':')[2]
-    return !needed || !asm || !newer(needed, asm)
-}
+/** The Mixin library of an entry in a loader site's list. */
+const mixinOf = ({ launcherMeta }) =>
+    Object.values(launcherMeta?.libraries ?? {}).flat().find(l => l?.name?.startsWith('net.fabricmc:sponge-mixin:'))?.name.split(':')[2]
 
 /** Where Maven keeps group:artifact:version. */
 function libraryPath(name, unsafe){
@@ -81,21 +68,51 @@ function createClient({ userAgent, request = httpsRequest, type = 'fabric' }){
     const json = async url => JSON.parse((await get(request, userAgent, url)).toString('utf8'))
     const known = new Map()
 
+    // Both sites list every loader for every Minecraft version, also those too old for it.
+    const listed = (site, gameVersion) => json(`${site}/${encodeURIComponent(gameVersion)}`).catch(err => {
+        // An unsupported release is refused, not answered with an empty list.
+        if(err.statusCode === 400 || err.statusCode === 404) return []
+        throw err
+    })
+
+    /** The Fabric loaders the newest Fabric API for a Minecraft version accepts, like ">=0.20.0". Null when nobody says. */
+    async function neededFabric(gameVersion){
+        try {
+            const [newest] = await json(`${FABRIC_API}?loaders=["fabric"]&game_versions=["${encodeURIComponent(gameVersion)}"]`)
+            const { depends } = await json(`${FABRIC_API_SOURCE}/${encodeURIComponent(newest.version_number)}/src/main/resources/fabric.mod.json`)
+            return depends.fabricloader ?? null
+        } catch(err) {
+            console.warn(`Could not ask which loader Minecraft ${gameVersion} needs`, err)
+            return null
+        }
+    }
+
+    async function fitting(list, gameVersion, needed){
+        const fits = entry => matches(entry.loader?.version, needed) === true
+        if(type === 'fabric') return list.filter(fits)
+        // Quilt is built on a Fabric loader and shares its Mixin, which tells how new that one is.
+        // Quilt can be behind Fabric, then its newest are the best there is.
+        const oldestFirst = entries => entries.map(mixinOf).filter(Boolean).sort((a, b) => newer(b, a) ? -1 : newer(a, b) ? 1 : 0)
+        const newest = oldestFirst(list).at(-1)
+        const wanted = oldestFirst((await listed(LOADERS.fabric.meta, gameVersion)).filter(fits))[0] ?? newest
+        const floor = newer(wanted, newest) ? newest : wanted
+        return list.filter(entry => mixinOf(entry) && !newer(floor, mixinOf(entry)))
+    }
+
     return {
-        /** The loaders that can start a Minecraft version, newest first. Empty when there are none. */
+        /** The loaders fit for a Minecraft version, newest first. Empty when there are none. */
         async versions(gameVersion){
             if(!known.has(gameVersion)){
-                const list = await json(`${meta}/${encodeURIComponent(gameVersion)}`).catch(err => {
-                    // An unsupported release is refused, not answered with an empty list.
-                    if(err.statusCode === 400 || err.statusCode === 404) return []
-                    throw err
-                })
-                known.set(gameVersion, list
-                    .filter(entry => canStart(type, gameVersion, entry))
+                const [list, needed] = await Promise.all([listed(meta, gameVersion), neededFabric(gameVersion)])
+                const fits = needed ? await fitting(list, gameVersion, needed) : []
+                const entries = (fits.length ? fits : list)
                     // Quilt marks no version as stable, its test versions say so in the number.
                     .map(({ loader }) => ({ version: String(loader?.version), stable: loader?.stable ?? !String(loader?.version).includes('-') }))
                     .filter(entry => VERSION.test(entry.version))
-                    .sort((a, b) => newer(a.version, b.version) ? -1 : newer(b.version, a.version) ? 1 : 0))
+                    .sort((a, b) => newer(a.version, b.version) ? -1 : newer(b.version, a.version) ? 1 : 0)
+                // Without an answer only the newest is sure to fit. It is asked again next time.
+                if(!fits.length) return entries.filter(entry => entry.stable).slice(0, 1)
+                known.set(gameVersion, entries)
             }
             return known.get(gameVersion)
         },
