@@ -7,6 +7,7 @@ const { execFileSync } = require('child_process')
 const { ipcRenderer, shell, webUtils } = require('electron')
 const { SHELL_OPCODE } = require('./ipcconstants')
 const { SHADER_CONFIG_ENCODING, readShaderName, writeShaderName } = require('./packstore')
+const CustomVersions = require('./customversions')
 
 // Group #1: File Name (without .disabled, if any)
 // Group #2: File Extension (jar, zip, or litemod)
@@ -607,7 +608,8 @@ exports.trash = async function(target) {
 exports.findVersionToBringFrom = function(instancesDir, targetId, targetVersion) {
     if(!fs.existsSync(instancesDir) || fs.existsSync(path.join(instancesDir, targetId, GAME_LOG))) return null
     const played = []
-    for(const id of fs.readdirSync(instancesDir)){
+    // The player's own versions are copied from only when asked, their worlds may be modded.
+    for(const id of fs.readdirSync(instancesDir).filter(id => !CustomVersions.isCustomId(id))){
         // Folders are named after their version, such as PlayClan-1.21.4.
         const version = semver.coerce(id)
         const log = path.join(instancesDir, id, GAME_LOG)
@@ -638,7 +640,7 @@ exports.hasSomethingToImport = async function(dir) {
 
 /** Whether any version was ever played in this launcher. */
 exports.hasPlayed = function(instancesDir) {
-    return fs.existsSync(instancesDir) && fs.readdirSync(instancesDir).some(id => fs.existsSync(path.join(instancesDir, id, GAME_LOG)))
+    return fs.existsSync(instancesDir) && fs.readdirSync(instancesDir).some(id => !CustomVersions.isCustomId(id) && fs.existsSync(path.join(instancesDir, id, GAME_LOG)))
 }
 
 /**

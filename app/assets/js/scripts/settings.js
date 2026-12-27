@@ -1250,6 +1250,19 @@ async function setStartupVersionOptions(selected){
     }
 }
 
+/** A game without a mod loader runs neither mods nor shaders, so their places are put away. */
+function showForLoader(serv){
+    const vanilla = serv.rawServer.loader === 'vanilla'
+    document.getElementById('settingsModsContainer').hidden = vanilla
+    document.getElementById('modVanillaNote').hidden = !vanilla
+    document.getElementById('settingsShadersContainer').hidden = vanilla
+    const shaders = document.querySelector('[data-pack-kind="shader"]')
+    shaders.hidden = vanilla
+    if(vanilla && shaders.getAttribute('aria-pressed') === 'true'){
+        document.querySelector('[data-pack-kind="texture"]').click()
+    }
+}
+
 // Server status bar functions.
 
 /**
@@ -1257,6 +1270,8 @@ async function setStartupVersionOptions(selected){
  */
 async function loadSelectedServerOnModsTab(){
     const serv = (await DistroAPI.getDistribution()).getServerById(ConfigManager.getSelectedServer())
+
+    showForLoader(serv)
 
     for(const el of document.getElementsByClassName('settingsSelServContent')) {
         el.innerHTML = `

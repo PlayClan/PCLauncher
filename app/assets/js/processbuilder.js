@@ -13,6 +13,7 @@ const ConfigManager            = require('./configmanager')
 const DropinModUtil          = require('./dropinmodutil')
 const ModStore               = require('./modstore')
 const FabricLoader           = require('./fabricloader')
+const CustomVersions         = require('./customversions')
 const FEATURES              = require('./features')
 
 const logger = LoggerUtil.getLogger('ProcessBuilder')
@@ -44,6 +45,7 @@ class ProcessBuilder {
 
         this.usingLiteLoader = false
         this.usingFabricLoader = false
+        this.vanilla = distroServer.rawServer.loader === 'vanilla'
         this.llPath = null
         this._resolvedMojangLibraries = null
         this._resolvedMojangNativePath = null
@@ -67,7 +69,7 @@ class ProcessBuilder {
         
         // Mod list below 1.13
         // Fabric only supports 1.14+
-        if(!mcVersionAtLeast('1.13', this.server.rawServer.minecraftVersion)){
+        if(!this.vanilla && !mcVersionAtLeast('1.13', this.server.rawServer.minecraftVersion)){
             this.constructJSONModList('forge', modObj.fMods, true)
             if(this.usingLiteLoader){
                 this.constructJSONModList('liteloader', modObj.lMods, true)
@@ -81,6 +83,9 @@ class ProcessBuilder {
             //args = args.concat(this.constructModArguments(modObj.fMods))
             args = args.concat(this.constructModList(modObj.fMods))
         }
+
+        const logArgument = this.server.rawServer.custom && CustomVersions.logArgument(this.vanillaManifest, this.commonDir)
+        if(logArgument) args.unshift(logArgument)
 
         const loggableArgs = [...args]
         loggableArgs[loggableArgs.findIndex(x => x === this.authUser.accessToken)] = '**********'
@@ -666,11 +671,13 @@ class ProcessBuilder {
         }
         
         // Mod List File Argument
-        mcArgs.push('--modListFile')
-        if(this._lteMinorVersion(9)) {
-            mcArgs.push(path.basename(this.fmlDir))
-        } else {
-            mcArgs.push('absolute:' + this.fmlDir)
+        if(!this.vanilla) {
+            mcArgs.push('--modListFile')
+            if(this._lteMinorVersion(9)) {
+                mcArgs.push(path.basename(this.fmlDir))
+            } else {
+                mcArgs.push('absolute:' + this.fmlDir)
+            }
         }
         
 
@@ -717,7 +724,7 @@ class ProcessBuilder {
     classpathArg(mods, tempNativePath){
         let cpArgs = []
 
-        if(!mcVersionAtLeast('1.17', this.server.rawServer.minecraftVersion) || this.usingFabricLoader) {
+        if(!mcVersionAtLeast('1.17', this.server.rawServer.minecraftVersion) || this.usingFabricLoader || this.vanilla) {
             // Add the version.jar to the classpath.
             // Must not be added to the classpath for Forge 1.17+.
             const version = this.vanillaManifest.id

@@ -33,6 +33,8 @@ const DiscordWrapper          = require('./assets/js/discordwrapper')
 const CrashHelp                              = require('./assets/js/crashhelp')
 const ProcessBuilder          = require('./assets/js/processbuilder')
 const ServerList              = require('./assets/js/serverlist')
+const CustomVersions          = require('./assets/js/customversions')
+const CustomRepair            = require('./assets/js/customrepair')
 const { dialog } = require('electron')
 
 let isGameRunning = false
@@ -237,7 +239,7 @@ const bringOverAnswered = new Set()
  */
 async function offerBringOver(dist, target){
     const id = target.rawServer.id
-    if(bringOverAnswered.has(id)) return true
+    if(target.rawServer.custom || bringOverAnswered.has(id)) return true
     const instances = ConfigManager.getInstanceDirectory()
     let source = DropinModUtil.findVersionToBringFrom(instances, id, target.rawServer.minecraftVersion)
     const official = DropinModUtil.officialMinecraftDir()
@@ -446,7 +448,7 @@ function updateSelectedServer(serv){
     ConfigManager.setSelectedServer(serv != null ? serv.rawServer.id : null)
     ConfigManager.save()
     checkForBadge(serv)
-    server_selection_button.innerHTML = '\u2022 ' + (serv != null ? serv.rawServer.name + (serv.rawServer.mainServer ? "" : " <span class='warning'>(!)</span>") : Lang.queryJS('landing.noServer'))
+    server_selection_button.innerHTML = '\u2022 ' + (serv != null ? serv.rawServer.name + (serv.rawServer.mainServer || serv.rawServer.custom ? '' : ' <span class="warning">(!)</span>') : Lang.queryJS('landing.noServer'))
     if(getCurrentView() === VIEWS.settings){
         animateSettingsTabRefresh()
     }
@@ -797,6 +799,8 @@ let hasRPC = false
 // Change this if your server uses something different.
 const GAME_JOINED_REGEX = /\[.+\]: Hardware information/
 const DISCONNECTED_REGEX = /\[.+\]: Disconnected from server/
+// A game without a mod loader announces none. Old ones write it inside XML, so no line start.
+const VANILLA_LAUNCH_REGEX = /Setting user: /
 const GAME_LAUNCH_REGEX = /^\[.+\]: (?:MinecraftForge .+ Initialized|ModLauncher .+ starting: .+|Loading Minecraft .+ with Fabric Loader .+)$/
 const WEB_SERVER_PORT = /\[.+\]: Web server started on port \d+/
 const MIN_LINGER = 5000
@@ -873,13 +877,17 @@ async function dlAsync(login = true) {
     setLaunchPercentage(0, 100)
     setLaunchWaiting()
 
-    const fullRepairModule = new FullRepair(
-        ConfigManager.getCommonDirectory(),
-        ConfigManager.getInstanceDirectory(),
-        ConfigManager.getLauncherDirectory(),
-        ConfigManager.getSelectedServer(),
-        DistroAPI.isDevMode()
-    )
+    // The player's own version takes its files from Mojang, whatever the state of the distribution's host.
+    const custom = Boolean(serv.rawServer.custom)
+    const fullRepairModule = custom
+        ? new CustomRepair(ConfigManager.getCommonDirectory(), serv.rawServer.minecraftVersion)
+        : new FullRepair(
+            ConfigManager.getCommonDirectory(),
+            ConfigManager.getInstanceDirectory(),
+            ConfigManager.getLauncherDirectory(),
+            ConfigManager.getSelectedServer(),
+            DistroAPI.isDevMode()
+        )
 
     // Store reference for cancellation
     window.currentFullRepairModule = fullRepairModule
@@ -925,7 +933,7 @@ async function dlAsync(login = true) {
     if(invalidFileCount > 0) {
         
         // Skip download if offline
-        if(AuthManager.isAPIUnavailable) {
+        if(AuthManager.isAPIUnavailable && !custom) {
             loggerLaunchSuite.warn('API is offline, skipping download of invalid files.')
 
             // Create empty provision for latestServerResourcePack.json to prevent game complaints
@@ -975,7 +983,7 @@ async function dlAsync(login = true) {
             } catch(err) {
                 loggerLaunchSuite.error('Error during file download.')
                 const errStr = (err.stack ? err.stack : err).toString()
-                if(AuthManager.isAPIUnavailable || errStr.includes('ECONNREFUSED') || errStr.includes('ETIMEDOUT') || isNetworkError) {
+                if(!custom && (AuthManager.isAPIUnavailable || errStr.includes('ECONNREFUSED') || errStr.includes('ETIMEDOUT') || isNetworkError)) {
                     loggerLaunchSuite.warn('Download error ignored due to offline status/network error. Attempting to launch anyway.')
                     
                     // Show offline banner if not already visible
@@ -1026,14 +1034,10 @@ async function dlAsync(login = true) {
     const mojangIndexProcessor = new MojangIndexProcessor(
         ConfigManager.getCommonDirectory(),
         serv.rawServer.minecraftVersion)
-    const distributionIndexProcessor = new DistributionIndexProcessor(
-        ConfigManager.getCommonDirectory(),
-        distro,
-        serv.rawServer.id
-    )
-
-    const modLoaderData = await distributionIndexProcessor.loadModLoaderVersionJson(serv)
     const versionData = await mojangIndexProcessor.getVersionJson()
+    const modLoaderData = custom
+        ? CustomVersions.vanillaLoader(versionData)
+        : await new DistributionIndexProcessor(ConfigManager.getCommonDirectory(), distro, serv.rawServer.id).loadModLoaderVersionJson(serv)
 
     if(login) {
         const authUser = ConfigManager.getSelectedAccount()
@@ -1086,7 +1090,7 @@ async function dlAsync(login = true) {
         // the client application has started, and we can hide
         // the progress bar stuff.
         const tempListener = function(data){
-            if(GAME_LAUNCH_REGEX.test(data.trim())){
+            if((custom ? VANILLA_LAUNCH_REGEX : GAME_LAUNCH_REGEX).test(data.trim())){
                 const diff = Date.now()-start
                 if(diff < MIN_LINGER) {
                     setTimeout(onLoadComplete, MIN_LINGER-diff)

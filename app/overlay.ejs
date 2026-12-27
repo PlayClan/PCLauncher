@@ -1,11 +1,34 @@
 <div id="overlayContainer" style="display: none;">
     <div id="serverSelectContent" style="display: none;">
         <span id="serverSelectHeader"><span data-lang='overlay.serverHeader'></span></span>
-        <div id="serverSelectList">
+        <div class="modTabs" id="versionTabs" role="tablist">
+            <button class="modTab" role="tab" id="versionTabOfficial" aria-controls="serverSelectList" aria-selected="true"><span data-lang='overlay.officialTab'></span></button>
+            <button class="modTab" role="tab" id="versionTabCustom" aria-controls="customSelectList" aria-selected="false"><span data-lang='overlay.customTab'></span></button>
+        </div>
+        <div id="serverSelectList" role="tabpanel">
             <div id="serverSelectListScrollable">
                 <!-- Server listings populated here. -->
             </div>
         </div>
+        <div id="customSelectList" role="tabpanel" hidden>
+            <div id="customSelectListScrollable"></div>
+            <button class="modBtn" id="customNew"><span data-lang='overlay.newVersion'></span></button>
+        </div>
+        <form id="customForm" hidden>
+            <label id="customMinecraftField">
+                <span>Minecraft</span>
+                <select id="customMinecraft" class="modSearch"></select>
+            </label>
+            <label>
+                <span data-lang='overlay.nameLabel'></span>
+                <input type="text" id="customName" class="modSearch" maxlength="40" autocomplete="off" spellcheck="false">
+            </label>
+            <p class="modStatus" id="customStatus" aria-live="polite"></p>
+            <div id="customFormActions">
+                <button type="button" class="modBtn" id="customBack"><span data-lang='overlay.back'></span></button>
+                <button type="submit" class="modBtn" id="customSubmit"></button>
+            </div>
+        </form>
         <div id="serverSelectActions">
             <!-- <button id="serverSelectConfirm" class="overlayKeybindEnter" type="submit">Kiválasztás</button> -->
             <div id="serverSelectCancelWrapper">
@@ -52,4 +75,5 @@
         </div>
     </div>
     <script src="./assets/js/scripts/overlay.js"></script>
+    <script src="./assets/js/scripts/versionselect.js"></script>
 </div>

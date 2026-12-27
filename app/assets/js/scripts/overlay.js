@@ -365,7 +365,7 @@ function setAccountListingHandlers(){
 async function populateServerListings(){
     const distro = await DistroAPI.getDistribution()
     const giaSel = ConfigManager.getSelectedServer()
-    const servers = distro.servers
+    const servers = distro.servers.filter(serv => !serv.rawServer.custom)
     let htmlString = ''
     for(const serv of servers){
         htmlString += `<button class="serverListing" servid="${serv.rawServer.id}" ${serv.rawServer.id === giaSel ? 'selected' : ''}>
@@ -417,7 +417,10 @@ function populateAccountListings(){
 
 async function prepareServerSelectionList(){
     await populateServerListings()
+    const distro = await DistroAPI.getDistribution()
+    populateCustomListings(distro)
     setServerListingHandlers()
+    showVersionPane(distro.getServerById(ConfigManager.getSelectedServer())?.rawServer.custom ? 'custom' : 'official')
 }
 
 function prepareAccountSelectionList(){

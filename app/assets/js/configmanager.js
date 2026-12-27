@@ -3,6 +3,7 @@ const { LoggerUtil } = require('helios-core')
 const os   = require('os')
 const path = require('path')
 const FEATURES = require('./features')
+const CustomVersions = require('./customversions')
 
 const logger = LoggerUtil.getLogger('ConfigManager')
 
@@ -107,7 +108,8 @@ const DEFAULT_CONFIG = {
     lastServer: null,
     authenticationDatabase: {},
     modConfigurations: [],
-    javaConfig: {}
+    javaConfig: {},
+    customVersions: []
 }
 
 let config = null
@@ -537,6 +539,31 @@ exports.setSelectedAccount = function(uuid){
         }
     }
     return authAcc
+}
+
+/** The player's own versions. Records that are not safe to use are left out. */
+exports.getCustomVersions = function(){
+    return config.customVersions.filter(CustomVersions.isValid)
+}
+
+// Changes go to the whole list, so a record this launcher cannot read is not lost.
+exports.addCustomVersion = function(record){
+    config.customVersions.push(record)
+    exports.save()
+}
+
+exports.renameCustomVersion = function(id, name){
+    const record = config.customVersions.find(other => other.id === id)
+    record.name = CustomVersions.cleanName(name) || record.minecraft
+    exports.save()
+}
+
+exports.removeCustomVersion = function(id){
+    config.customVersions = config.customVersions.filter(record => record.id !== id)
+    if(config.settings.launcher.startupVersion === id){
+        config.settings.launcher.startupVersion = 'noversion'
+    }
+    exports.save()
 }
 
 /**

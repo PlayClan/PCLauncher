@@ -1,6 +1,7 @@
-const { DistributionAPI } = require('helios-core/common')
+const { DistributionAPI, HeliosServer } = require('helios-core/common')
 
 const ConfigManager = require('./configmanager')
+const CustomVersions = require('./customversions')
 
 // Old WesterosCraft url.
 // exports.REMOTE_DISTRO_URL = 'http://mc.westeroscraft.com/WesterosCraftLauncher/distribution.json'
@@ -13,6 +14,30 @@ class LauncherDistributionAPI extends DistributionAPI {
         const res = await super.pullRemote()
         this.remoteUnavailable = res.data == null
         return res
+    }
+
+    async getDistribution(){
+        return this.withCustomVersions(await super.getDistribution())
+    }
+
+    async refreshDistributionOrFallback(){
+        return this.withCustomVersions(await super.refreshDistributionOrFallback())
+    }
+
+    withCustomVersions(distro){
+        if(distro != null && distro !== this.listed){
+            this.listed = distro
+            this.listCustomVersions()
+        }
+        return distro
+    }
+
+    /** Puts the player's own versions after the distribution's. In memory only, never in its file. */
+    listCustomVersions(){
+        const official = this.distribution.servers.filter(serv => !serv.rawServer.custom)
+        const discord = this.distribution.getMainServer()?.rawServer.discord
+        this.distribution.servers = official.concat(ConfigManager.getCustomVersions().map(record =>
+            new HeliosServer(CustomVersions.toRawServer(record, discord), this.commonDir, this.instanceDir)))
     }
 }
 
