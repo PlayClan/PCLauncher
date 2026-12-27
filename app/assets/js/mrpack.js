@@ -16,7 +16,7 @@ const HOSTS = [MODRINTH, 'github.com', 'raw.githubusercontent.com', 'gitlab.com'
 const LOADER_IDS = { 'fabric-loader': 'fabric', 'quilt-loader': 'quilt', neoforge: 'neoforge', forge: 'forge' }
 
 // The launcher keeps its own notes in these and trusts them, so they never come from a pack.
-const OWN = /^(fabric-loader|modrinth)\.json$/i
+const OWN = /^(fabric-loader|modrinth|modpack)\.json$/i
 
 const fault = (code, detail, cause) => Object.assign(new Error(`${code}${detail ? `: ${detail}` : ''}`, { cause }), { code, detail })
 
@@ -127,4 +127,4 @@ async function read(file){
 const unchecked = pack => pack.overrides.filter(({ path }) => /\.jar(\.disabled)?$|^mods\/.*\.(zip|litemod)$/i.test(path)).length
     + pack.files.filter(({ urls }) => urls.some(url => new URL(url).host !== MODRINTH)).length
 
-module.exports = { read, unchecked }
+module.exports = { read, unchecked, safePath }

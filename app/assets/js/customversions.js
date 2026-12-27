@@ -7,6 +7,8 @@ const path = require('path')
 const { mcVersionAtLeast } = require('helios-core/common')
 const { Type } = require('helios-distribution-types')
 
+const { preferredVersion } = require('./modrinth')
+
 const PREFIX = 'custom-'
 // The id names the game folder, so nothing in it may leave the instances folder.
 const ID = /^custom-[a-z0-9.-]+$/
@@ -21,7 +23,12 @@ const OLDEST_APPLE_SILICON = '1.19'
 // Releases from here on carry a logging library without the Log4Shell hole.
 const PATCHED_LOG4J = '1.18.1'
 
+// Goes into HTML, like a name.
+const PACK_ICON = /^https:\/\/cdn\.modrinth\.com\/[\w./%-]+$/
+
 exports.LOADERS = LOADERS
+
+exports.BLOCK_ICON = 'assets/images/icons/block.svg'
 
 exports.isCustomId = id => String(id).startsWith(PREFIX)
 
@@ -49,6 +56,26 @@ exports.cleanName = name => String(name ?? '').replace(/[<>&"'`\p{Cc}]/gu, '').t
 exports.isValid = record => ID.test(record?.id) && RELEASE.test(record.minecraft) && Number.isInteger(record.java)
     && Object.hasOwn(LOADERS, record.loader?.type)
     && (record.loader.type === 'vanilla' || LOADER_VERSION.test(record.loader.version ?? ''))
+
+/**
+ * The version of a modpack to offer in place of the installed one, or undefined. It is for the same loader and as
+ * finished as the installed one. One for the same Minecraft comes first, since a newer Minecraft changes the worlds.
+ *
+ * @param {Object[]} versions What Modrinth lists for the pack.
+ * @param {Object} record A custom version made from a modpack on Modrinth.
+ */
+exports.packUpdate = function(versions, { minecraft, loader, modpack }){
+    const stages = ['release', 'beta', 'alpha']
+    const newer = exports.playerPacks(versions).filter(version => version.date_published > modpack.date
+        && stages.indexOf(version.version_type) <= stages.indexOf(modpack.type)
+        && (loader.type === 'vanilla' || version.loaders.includes(loader.type)))
+    const later = newer.filter(version => version.game_versions.some(game => RELEASE.test(game) && mcVersionAtLeast(minecraft, game)))
+    const same = newer.filter(version => version.game_versions.includes(minecraft))
+    return preferredVersion(same.length ? same : later)
+}
+
+/** Leaves out the versions of a modpack that are only for servers. */
+exports.playerPacks = versions => versions.filter(version => version.environment !== 'dedicated_server_only' && version.files.length)
 
 exports.playableReleases = manifest => manifest.versions
     .filter(v => v.type === 'release' && RELEASE.test(v.id) && mcVersionAtLeast(OLDEST, v.id))
@@ -83,17 +110,17 @@ exports.toRawServer = function(record, discord){
     return {
         id: record.id,
         name,
-        version: '',
+        version: exports.cleanName(record.modpack?.number),
         minecraftVersion: record.minecraft,
         description: `${LOADERS[type]} ${version ?? record.minecraft}`,
-        icon: 'assets/images/icons/block.svg',
+        icon: PACK_ICON.test(record.modpack?.icon) ? record.modpack.icon : exports.BLOCK_ICON,
         mainServer: false,
         autoconnect: false,
         // The server object parses an address. Nothing joins this one.
         address: 'localhost',
         modules: [],
         custom: true,
-        modpack: record.modpack === true,
+        modpack: record.modpack,
         loader: type,
         loaderVersion: version,
         javaOptions: { supported: `${record.java}.x`, suggestedMajor: record.java },

@@ -5191,6 +5191,27 @@ input:checked + .toggleSwitchSlider:before {
     opacity: 0.6;
     transition: 0.25s ease;
 }
+.customAction.packUpdate {
+    width: auto;
+    flex-shrink: 0;
+    padding: 0px 10px;
+    font-family: 'Avenir Medium';
+    font-size: 11px;
+    opacity: 1;
+}
+.customRow .serverListingDetails {
+    min-width: 0;
+}
+.customRow .serverListingDetails > span {
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.serverListingImg.packIcon {
+    border-radius: 6px;
+    object-fit: cover;
+}
 .customAction:hover,
 .customAction:focus-visible {
     opacity: 1;
@@ -5235,8 +5256,12 @@ input:checked + .toggleSwitchSlider:before {
     align-items: center;
     justify-content: space-between;
 }
-/* The form and the modpacks are taller than a list, and in a small window only their middle scrolls. */
-#serverSelectContent:has(> #customForm:not([hidden]), > #modpackBrowsePane:not([hidden])) {
+/* Only two buttons are left of it. */
+#modpackHeader:has(> #modpackSearchTitle[hidden]) {
+    border-bottom: none;
+}
+/* The form and the search are taller than a list, and in a small window only their middle scrolls. */
+#serverSelectContent:has(> #customForm:not([hidden]), > #modpackBrowsePane:not([hidden]) > #modpackSearch:not([hidden])) {
     --versionWidth: min(620px, 80vw);
     height: 92%;
 }
@@ -5317,7 +5342,8 @@ input:checked + .toggleSwitchSlider:before {
     grid-column: span 3;
     padding-right: 2px;
 }
-#customPackNotice {
+#customPackNotice,
+#customUpdateNotice {
     margin: 10px 0px 0px;
 }
 #customForm #customProgress {

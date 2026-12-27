@@ -1297,6 +1297,7 @@ async function loadSelectedServerOnModsTab(){
                 </div>
             </div>
         `
+        showVersionIcon(el.querySelector('.serverListingImg'), serv)
     }
 }
 

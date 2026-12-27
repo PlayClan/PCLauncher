@@ -359,6 +359,22 @@ async function oldForge(){
     await assert.rejects(forge.ensure({ commonDir, gameVersion: '1.7.10', version, java: 'java' }), /not expected/)
 }
 
+// Which version of a modpack is offered in place of the installed one.
+function packUpdates(){
+    const version = (id, day, game, type = 'release', more = {}) => ({ id, date_published: `2026-01-${day}`, game_versions: [game], version_type: type, loaders: ['fabric'], files: [{}], ...more })
+    const offered = (versions, installed = {}) => CustomVersions.packUpdate(versions, {
+        minecraft: '26.2', loader: { type: 'fabric' }, modpack: { date: '2026-01-10', type: 'release', ...installed }
+    })?.id
+    assert.strictEqual(offered([version('same', 11, '26.2'), version('later', 12, '26.3')]), 'same', 'the same Minecraft first')
+    assert.strictEqual(offered([version('now', 10, '26.2'), version('later', 12, '26.3')]), 'later')
+    assert.strictEqual(offered([version('older game', 12, '26.1'), version('beta', 12, '26.2', 'beta'), version('snapshot', 12, '26.3-snapshot-1'),
+        version('server', 12, '26.2', 'release', { environment: 'dedicated_server_only' }), version('forge', 12, '26.2', 'release', { loaders: ['forge'] })]), undefined)
+    assert.strictEqual(offered([version('beta', 12, '26.2', 'beta')], { type: 'beta' }), 'beta')
+    const rawServer = CustomVersions.toRawServer({ ...CustomVersions.newRecord('26.2', 'a', 25), modpack: { number: '<b>1', icon: 'https://cdn.modrinth.com/a.png"onerror="x' } })
+    assert.deepStrictEqual([rawServer.version, rawServer.icon], ['b1', CustomVersions.BLOCK_ICON], 'both go into HTML')
+}
+
+packUpdates()
 main().finally(() => fs.removeSync(tmp)).catch(err => {
     console.error(err)
     process.exit(1)

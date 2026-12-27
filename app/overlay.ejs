@@ -21,22 +21,25 @@
                 <div id="modpackInstalledList"></div>
             </div>
             <div class="settingsModsHeader" id="modpackHeader">
-                <span data-lang='settings.mods.browse'></span>
+                <span id="modpackSearchTitle"><span data-lang='settings.mods.browse'></span></span>
+                <button class="modBtn" id="modpackSearchOpen"><span data-lang='settings.mods.browse'></span></button>
                 <button class="modBtn" id="customPackPick"><span data-lang='overlay.installPack'></span></button>
                 <input type="file" id="customPackFile" accept=".mrpack" hidden>
             </div>
-            <div class="modToolbar">
-                <input type="search" class="modSearch" id="modpackBrowseSearch">
-                <select class="modSearch" id="modpackMinecraft"></select>
-                <div class="settingsSelectContainer modSort">
-                    <div class="settingsSelectSelected" id="modpackSortSelected" data-sort="downloads"></div>
-                    <div class="settingsSelectOptions" id="modpackSortOptions" hidden></div>
+            <div id="modpackSearch">
+                <div class="modToolbar">
+                    <input type="search" class="modSearch" id="modpackBrowseSearch">
+                    <select class="modSearch" id="modpackMinecraft"></select>
+                    <div class="settingsSelectContainer modSort">
+                        <div class="settingsSelectSelected" id="modpackSortSelected" data-sort="downloads"></div>
+                        <div class="settingsSelectOptions" id="modpackSortOptions" hidden></div>
+                    </div>
                 </div>
+                <p class="modStatus" id="modpackBrowseStatus" aria-live="polite"></p>
+                <div class="modWarning"><span data-lang='overlay.browseNotice'></span></div>
+                <div id="modpackBrowseResults"></div>
+                <button class="modBtn" id="modpackBrowseMore" hidden><span data-lang='settings.mods.more'></span></button>
             </div>
-            <p class="modStatus" id="modpackBrowseStatus" aria-live="polite"></p>
-            <div class="modWarning"><span data-lang='overlay.browseNotice'></span></div>
-            <div id="modpackBrowseResults"></div>
-            <button class="modBtn" id="modpackBrowseMore" hidden><span data-lang='settings.mods.more'></span></button>
         </div>
         <form id="customForm" hidden>
             <div id="customFields">
@@ -47,6 +50,7 @@
                 <div id="customPack" hidden>
                     <dl class="itemList" id="customPackItems"></dl>
                     <p class="modWarning" id="customPackNotice"></p>
+                    <p class="modWarning" id="customUpdateNotice"></p>
                 </div>
                 <label id="customMinecraftField">
                     <span>Minecraft</span>
@@ -69,7 +73,7 @@
                     </div>
                     <input type="file" id="customInstaller" accept=".jar" hidden>
                 </div>
-                <label>
+                <label id="customNameField">
                     <span data-lang='overlay.nameLabel'></span>
                     <input type="text" id="customName" class="modSearch" maxlength="40" autocomplete="off" spellcheck="false">
                 </label>

@@ -603,6 +603,15 @@ exports.setCustomLoaderVersion = function(id, version){
     exports.save()
 }
 
+/** Another version of a modpack may bring another Minecraft, loader and Java. */
+exports.updateCustomPack = function(id, changes){
+    const record = config.customVersions.find(other => other.id === id)
+    // Java 8 does not start with the options for newer ones, nor the other way round. New defaults follow.
+    if((record.java > 8) !== (changes.java > 8)) delete config.javaConfig[id]
+    Object.assign(record, changes)
+    exports.save()
+}
+
 exports.removeCustomVersion = function(id){
     config.customVersions = config.customVersions.filter(record => record.id !== id)
     if(config.settings.launcher.startupVersion === id){
