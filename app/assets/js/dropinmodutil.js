@@ -536,6 +536,22 @@ exports.countScreenshots = async function(instanceDir) {
     return (await fs.readdir(screenshots)).filter(name => !name.startsWith('.')).length
 }
 
+/** The screenshots of a version as { file, name, at }, in no order. */
+exports.listScreenshots = async function(instanceDir) {
+    const dir = path.join(instanceDir, SCREENSHOT_DIR)
+    if(!await fs.pathExists(dir)) return []
+    const names = (await fs.readdir(dir)).filter(name => /^[^.].*\.(png|jpe?g)$/i.test(name))
+    const shots = await Promise.all(names.map(async name => {
+        const file = path.join(dir, name)
+        // A copied file has a new date, but the game writes the real one into the name.
+        const [, day, ...time] = /^(\d{4}-\d\d-\d\d)_(\d\d)\.(\d\d)\.(\d\d)/.exec(name) ?? []
+        const at = day ? new Date(`${day}T${time.join(':')}`).getTime() : NaN
+        const stat = await fs.stat(file).catch(() => null)
+        return stat?.isFile() && { file, name, at: at || stat.mtimeMs }
+    }))
+    return shots.filter(Boolean)
+}
+
 // Clears what was left behind when the launcher was closed in the middle of a copy.
 async function readyBackupDir(instanceDir){
     const backups = path.join(instanceDir, BACKUP_DIR)

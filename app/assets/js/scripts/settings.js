@@ -909,18 +909,20 @@ function bindFolderDropButton(button, folder, onDrop){
     }
 }
 
-// F5 rereads the files of the mods tab or the packs tab, whichever is open.
+// F5 rereads the files of the open tab.
 document.addEventListener('keydown', async (e) => {
     if(getCurrentView() === VIEWS.settings && e.key === 'F5'){
         if(selectedSettingsTab === 'settingsTabMods'){
             await refreshModsTab()
         } else if(selectedSettingsTab === 'settingsTabPacks'){
             await refreshPacksTab()
+        } else if(selectedSettingsTab === 'settingsTabScreenshots'){
+            await prepareGallery()
         }
     }
     if(getCurrentView() === VIEWS.settings){
         // With a dialog open, Escape closes the dialog only. This listener runs before the dialog's own.
-        if(e.key === 'Escape' && !isOverlayVisible()){
+        if(e.key === 'Escape' && !isOverlayVisible() && document.getElementById('screenshotViewer').hidden){
             fullSettingsSave()
             switchView(getCurrentView(), VIEWS.landing)
         }
@@ -1939,6 +1941,7 @@ async function prepareSettings(first = false) {
         await prepareModsTab()
         await prepareCopySettings()
         prepareOwnLaunch()
+        prepareGallery().catch(err => console.warn('Could not list the screenshots', err))
         // Not awaited, measuring large backups must not hold the settings back.
         prepareBackupList().catch(err => console.warn('Could not list the backups', err))
         await prepareImport()

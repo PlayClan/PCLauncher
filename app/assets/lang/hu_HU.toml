@@ -73,11 +73,24 @@ account = "Fiók"
 minecraft = "Minecraft"
 mods = "Modok"
 packs = "Csomagok"
+screenshots = "Képernyőképek"
 java = "Java"
 launcher = "Launcher"
 about = "Az alkalmazásról"
 updates = "Frissítések"
 done = "Kész"
+
+[ejs.settings.screenshots]
+header = "Képernyőképek"
+desc = "A játékban F2-vel készített képeid."
+all = "Minden verzió"
+folder = "Mappa megnyitása"
+previous = "Előző"
+next = "Következő"
+copy = "Másolás"
+show = "Megjelenítés a mappában"
+delete = "Törlés"
+close = "Bezárás"
 
 [ejs.settings.account]
 header = "Fiók beállítások"
@@ -590,6 +603,13 @@ refused = "A Minecraft nem fogadta el ezt a módosítást."
 busy = "Túl sok módosítás történt rövid idő alatt. Próbáld újra pár perc múlva."
 signIn = "Lejárt a bejelentkezésed. Jelentkezz be újra ebbe a fiókba, majd próbáld újra."
 offline = "A Minecraft nem érhető el, ezért lehet, hogy a módosítás nem történt meg. Próbáld újra később."
+
+[js.gallery]
+empty = "Még nincs képernyőképed. A játékban az F2 gombbal készíthetsz egyet."
+count = "Képernyőképek: {count}"
+copied = "Másolva. Bárhová beillesztheted."
+copyFailed = "Ezt a képet nem sikerült másolni."
+deleteFailed = "Ezt a képet nem sikerült törölni."
 
 [js.packs]
 updatesFound = "{count} csomaghoz van frissítés."

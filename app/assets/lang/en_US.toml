@@ -73,11 +73,24 @@ account = "Account"
 minecraft = "Minecraft"
 mods = "Mods"
 packs = "Packs"
+screenshots = "Screenshots"
 java = "Java"
 launcher = "Launcher"
 about = "About"
 updates = "Updates"
 done = "Done"
+
+[ejs.settings.screenshots]
+header = "Screenshots"
+desc = "Pictures you took in the game with F2."
+all = "All versions"
+folder = "Open folder"
+previous = "Previous"
+next = "Next"
+copy = "Copy"
+show = "Show in folder"
+delete = "Delete"
+close = "Close"
 
 [ejs.settings.account]
 header = "Account settings"
@@ -591,6 +604,13 @@ refused = "Minecraft did not accept this change."
 busy = "There were too many changes in a short time. Try again in a few minutes."
 signIn = "Your sign-in has expired. Sign in to this account again, then try once more."
 offline = "Minecraft could not be reached, so the change may not have been made. Try again later."
+
+[js.gallery]
+empty = "No screenshots yet. Press F2 in the game to take one."
+count = "Screenshots: {count}"
+copied = "Copied. You can paste it anywhere."
+copyFailed = "This image could not be copied."
+deleteFailed = "This image could not be deleted."
 
 [js.packs]
 updatesFound = "{count} packs have an update."

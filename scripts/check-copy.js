@@ -298,6 +298,18 @@ const checks = {
         assert.deepStrictEqual(fs.readdirSync(path.join(root, 'packs')), ['resourcepacks'])
     },
 
+    async 'screenshots are listed with the date the game gave them'(){
+        const put = name => fs.outputFileSync(at('shots', 'screenshots', name), 'x')
+        for(const name of ['2024-03-01_12.30.05.png', '2024-03-01_12.30.05_1.png', 'mine.JPG', '.hidden.png', 'notes.txt', '2024-99-99_99.99.99.png']) put(name)
+        fs.ensureDirSync(at('shots', 'screenshots', 'folder.png'))
+        const shots = await util.listScreenshots(at('shots'))
+        assert.deepStrictEqual(shots.map(({ name }) => name).sort(), ['2024-03-01_12.30.05.png', '2024-03-01_12.30.05_1.png', '2024-99-99_99.99.99.png', 'mine.JPG'])
+        const dates = Object.fromEntries(shots.map(({ name, at }) => [name, new Date(at).getFullYear()]))
+        assert.strictEqual(dates['2024-03-01_12.30.05_1.png'], 2024)
+        assert.strictEqual(dates['2024-99-99_99.99.99.png'], new Date().getFullYear())
+        assert.deepStrictEqual(await util.listScreenshots(at('never-played')), [])
+    },
+
     async 'an empty game size is not saved'(){
         const source = fs.readFileSync(path.join(assets, 'scripts', 'settings.js'), 'utf8')
         const [save] = /^function saveSettingsValues\(\)\{[^]*?^\}/m.exec(source)

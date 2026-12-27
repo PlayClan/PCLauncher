@@ -10,6 +10,7 @@
                     <button class="settingsNavItem" rSc="settingsTabMinecraft"><span data-lang='settings.navbar.minecraft'></span></button>
                     <button class="settingsNavItem needsVersion" id="settingsNavMods" rSc="settingsTabMods"><span data-lang='settings.navbar.mods'></span></button>
                     <button class="settingsNavItem needsVersion" id="settingsNavPacks" rSc="settingsTabPacks"><span data-lang='settings.navbar.packs'></span></button>
+                    <button class="settingsNavItem needsVersion" id="settingsNavScreenshots" rSc="settingsTabScreenshots"><span data-lang='settings.navbar.screenshots'></span></button>
                     <button class="settingsNavItem needsVersion" rSc="settingsTabJava"><span data-lang='settings.navbar.java'></span></button>
                     <button class="settingsNavItem" rSc="settingsTabLauncher"><span data-lang='settings.navbar.launcher'></span></button>
                     <div class="settingsNavSpacer"></div>
@@ -331,6 +332,19 @@
                     <button class="modBtn" id="modBrowseMore" hidden><span data-lang='settings.mods.more'></span></button>
                 </div>
             </div>
+        </div>
+        <div id="settingsTabScreenshots" class="settingsTab" style="display: none;">
+            <div class="settingsTabHeader">
+                <span class="settingsTabHeaderText"><span data-lang='settings.screenshots.header'></span></span>
+                <span class="settingsTabHeaderDesc"><span data-lang='settings.screenshots.desc'></span></span>
+            </div>
+            <div class="packKinds" id="galleryTools">
+                <button class="modBtn" id="galleryThis" aria-pressed="true"></button>
+                <button class="modBtn" id="galleryAll" aria-pressed="false"><span data-lang='settings.screenshots.all'></span></button>
+                <button class="modBtn" data-folder="screenshots"><span data-lang='settings.screenshots.folder'></span></button>
+            </div>
+            <p class="modStatus" id="galleryStatus" role="status"></p>
+            <div id="galleryList"></div>
         </div>
         <div id="settingsTabPacks" class="settingsTab" style="display: none;">
             <div class="settingsTabHeader">
@@ -667,4 +681,5 @@
     <script src="./assets/js/scripts/mods.js"></script>
     <script src="./assets/js/scripts/packs.js"></script>
     <script src="./assets/js/scripts/skin.js"></script>
+    <script src="./assets/js/scripts/gallery.js"></script>
 </div>
