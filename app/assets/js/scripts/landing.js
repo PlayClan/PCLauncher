@@ -818,8 +818,8 @@ function repairFailure(child){
             log = (log + data).slice(-4000)
             if(!failing && log.includes('Error During Receiver Operation')){
                 failing = true
-                // The details, which name a network error, follow the first line.
-                setTimeout(() => reject(new Error(log)), 500)
+                // The details, which name a network error and the reason to show, follow the first line.
+                setTimeout(() => reject(Object.assign(new Error(log), { displayable: log.match(/Receiver replied with (.+)/)?.[1] })), 500)
             }
         })
     })
@@ -893,6 +893,10 @@ async function dlAsync(login = true) {
 
     fullRepairModule.spawnReceiver()
     const repairFailed = repairFailure(fullRepairModule.childProcess)
+    fullRepairModule.childProcess.on('message', ({ response }) => {
+        if(response === 'serverBusy') setLaunchDetails(Lang.queryJS('landing.serverBusy'))
+        else if(response === 'downloadProgress') setLaunchDetails(Lang.queryJS('landing.downloading'))
+    })
 
     fullRepairModule.childProcess.on('error', (err) => {
         loggerLaunchSuite.error('Error during launch', err)

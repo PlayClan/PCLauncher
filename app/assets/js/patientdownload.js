@@ -24,6 +24,8 @@ async function patiently(task, wait = sleep){
             const asked = Number(answer.headers?.['retry-after'])
             const seconds = asked > 0 ? Math.min(asked, LONGEST_WAIT) : WAITS[attempt]
             console.log(`Too many requests, waiting ${seconds} seconds.`)
+            // A repair helper passes it on, the launcher says why nothing moves.
+            process.send?.({ response: 'serverBusy', seconds })
             resumeAt = Math.max(resumeAt, Date.now() + seconds * 1000)
         }
     }

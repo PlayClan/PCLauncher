@@ -78,6 +78,8 @@ async function repairing(){
         }))
         await receiver.download()
         for(const [url, text] of Object.entries(files)) assert.strictEqual(fs.readFileSync(path.join(tmp, url), 'utf8'), text)
+        // The launcher is told, to say why nothing moves.
+        assert.ok(sent.some(message => message.response === 'serverBusy' && message.seconds === 1))
         assert.deepStrictEqual(sent.slice(-2), [{ response: 'downloadProgress', percent: 100 }, { response: 'downloadComplete' }])
     } finally {
         delete process.send
