@@ -1717,6 +1717,98 @@ input:checked + .toggleSwitchSlider:before {
     opacity: 1;
 }
 
+/* The skin and cape of the selected account. */
+#skinPanel [hidden],
+#skinPanel[hidden] {
+    display: none;
+}
+#skinBody {
+    display: flex;
+    gap: 30px;
+}
+#skinPreview {
+    display: flex;
+    flex-shrink: 0;
+    gap: 15px;
+}
+#skinPanel canvas {
+    image-rendering: pixelated;
+}
+#skinPreview canvas {
+    width: 96px;
+    height: 192px;
+}
+#skinControls {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    min-width: 0;
+}
+#skinControls .modStatus {
+    margin: 0;
+}
+.skinRow {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+.skinButtons {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+.skinPicture {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 50px;
+    height: 76px;
+    padding: 5px;
+    background: rgba(0, 0, 0, 0.25);
+    border: 1px solid rgba(126, 126, 126, 0.57);
+    border-radius: 3px;
+    color: white;
+    font-family: 'Avenir Medium';
+    font-size: 11px;
+    cursor: pointer;
+    transition: 0.25s ease;
+}
+.skinPicture:hover,
+.skinPicture:focus-visible,
+.skinPicture[aria-pressed="true"] {
+    border-color: white;
+}
+.skinPicture[aria-pressed="true"] {
+    pointer-events: none;
+}
+.skinPicture canvas {
+    max-width: 100%;
+    height: 64px;
+}
+.skinKept {
+    position: relative;
+}
+.skinForget {
+    position: absolute;
+    top: -7px;
+    right: -7px;
+    width: 18px;
+    height: 18px;
+    padding: 0;
+    background: #222;
+    border: 1px solid rgba(255, 255, 255, 0.8);
+    border-radius: 50%;
+    color: white;
+    line-height: 14px;
+    opacity: 0;
+    cursor: pointer;
+    transition: 0.25s ease;
+}
+.skinKept:hover .skinForget,
+.skinForget:focus-visible {
+    opacity: 1;
+}
+
 /* * *
 * Settings View (Minecraft Tab)
 * * */

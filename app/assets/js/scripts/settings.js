@@ -563,6 +563,7 @@ function bindAuthAccountSelect(){
             val.setAttribute('selected', '')
             val.innerHTML = Lang.queryJS('settings.selectedAccount')
             setSelectedAccount(val.closest('.settingsAuthAccount').getAttribute('uuid'))
+            prepareSkin()
         }
     })
 }
@@ -717,6 +718,7 @@ function refreshAuthAccountSelected(uuid){
             selBtn.innerHTML = Lang.queryJS('settings.selectAccount')
         }
     })
+    prepareSkin()
 }
 
 const settingsCurrentMicrosoftAccounts = document.getElementById('settingsCurrentMicrosoftAccounts')
@@ -743,6 +745,8 @@ const ACCOUNT_DETAIL_ROWS = {
     nameChanged: d => d.createdAt && (formatAccountDate(d.nameChangedAt) ?? Lang.queryJS('settings.neverChanged')),
     nameChange: d => d.nameChangeAllowed != null && Lang.queryJS(d.nameChangeAllowed ? 'settings.nameChangeOpen' : 'settings.nameChangeClosed')
 }
+
+const accountPicture = account => `https://mc-heads.net/body/${AuthManager.pictureId(account)}/60`
 
 function showAccountDetails(card, details = {}){
     for(const [name, text] of Object.entries(ACCOUNT_DETAIL_ROWS)) {
@@ -797,7 +801,7 @@ function populateAuthAccounts(){
         } else {
             accHtml = `<div class="settingsAuthAccount" uuid="${acc.uuid}">
                 <div class="settingsAuthAccountLeft">
-                    <img class="settingsAuthAccountImage" alt="${acc.displayName}" src="https://mc-heads.net/body/${acc.uuid}/60">
+                    <img class="settingsAuthAccountImage" alt="${acc.displayName}" src="${accountPicture(acc)}">
                 </div>
                 <div class="settingsAuthAccountRight">
                     <div class="settingsAuthAccountDetails settingsAuthAccountDetailsGrid">
@@ -839,7 +843,10 @@ function populateAuthAccounts(){
         const account = ConfigManager.getAuthAccount(card.getAttribute('uuid'))
         showAccountDetails(card, account.details)
         AuthManager.fetchMicrosoftAccountDetails(account)
-            .then(details => showAccountDetails(card, details))
+            .then(details => {
+                showAccountDetails(card, details)
+                if(ConfigManager.getSelectedAccount()?.uuid === account.uuid) return prepareSkin()
+            })
     }
 }
 
@@ -850,6 +857,7 @@ function prepareAccountsTab() {
     populateAuthAccounts()
     bindAuthAccountSelect()
     bindAuthAccountLogOut()
+    prepareSkin()
 }
 
 /**

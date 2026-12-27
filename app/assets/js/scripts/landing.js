@@ -473,7 +473,7 @@ function updateSelectedAccount(authUser){
             }
         } else {
             if(authUser.uuid != null){
-                document.getElementById('avatarContainer').style.backgroundImage = `url('https://mc-heads.net/body/${authUser.uuid}/right')`
+                document.getElementById('avatarContainer').style.backgroundImage = `url('https://mc-heads.net/body/${AuthManager.pictureId(authUser)}/right')`
             }
         }
         const type = authUser.type == "playclan" ? "PlayClan" : "Microsoft"

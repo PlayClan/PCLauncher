@@ -66,6 +66,43 @@
                     <!-- Microsoft auth accounts populated here. -->
                 </div>
             </div>
+
+            <div class="settingsAuthAccountTypeContainer" id="skinPanel" hidden>
+                <div class="settingsAuthAccountTypeHeader">
+                    <span data-lang='settings.account.skin'></span>
+                </div>
+                <p class="modStatus" id="skinNote" role="status"></p>
+                <div id="skinBody" hidden>
+                    <div id="skinPreview">
+                        <canvas id="skinFront"></canvas>
+                        <canvas id="skinBack"></canvas>
+                    </div>
+                    <div id="skinControls">
+                        <div class="skinRow">
+                            <span class="settingsAuthAccountDetailTitle"><span data-lang='settings.account.skinArms'></span></span>
+                            <div class="skinButtons" id="skinModels">
+                                <button class="modBtn" value="classic"><span data-lang='settings.account.skinClassic'></span></button>
+                                <button class="modBtn" value="slim"><span data-lang='settings.account.skinSlim'></span></button>
+                            </div>
+                        </div>
+                        <div class="skinButtons">
+                            <button class="modBtn" id="skinChoose"><span data-lang='settings.account.skinChoose'></span></button>
+                            <button class="modBtn" id="skinReset"><span data-lang='settings.account.skinReset'></span></button>
+                            <button class="modBtn" id="skinApply" hidden><span data-lang='settings.account.skinApply'></span></button>
+                            <button class="modBtn" id="skinCancel" hidden><span data-lang='settings.account.skinCancel'></span></button>
+                        </div>
+                        <p class="modStatus" id="skinStatus" role="status"></p>
+                        <div class="skinRow" id="skinCapeRow" hidden>
+                            <span class="settingsAuthAccountDetailTitle"><span data-lang='settings.account.capes'></span></span>
+                            <div class="skinButtons" id="skinCapes"></div>
+                        </div>
+                        <div class="skinRow" id="skinKeptRow" hidden>
+                            <span class="settingsAuthAccountDetailTitle"><span data-lang='settings.account.skinKept'></span></span>
+                            <div class="skinButtons" id="skinKept"></div>
+                        </div>
+                    </div>
+                </div>
+            </div>
         </div>
         <div id="settingsTabMinecraft" class="settingsTab" style="display: none;">
             <div class="settingsTabHeader">
@@ -629,4 +666,5 @@
     <script src="./assets/js/scripts/settings.js"></script>
     <script src="./assets/js/scripts/mods.js"></script>
     <script src="./assets/js/scripts/packs.js"></script>
+    <script src="./assets/js/scripts/skin.js"></script>
 </div>

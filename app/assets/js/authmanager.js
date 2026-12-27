@@ -358,6 +358,30 @@ function getNameChangeInfo(accessToken){
     })
 }
 
+// The Minecraft profiles loaded in this run by uuid, null for one that could not be.
+const profiles = new Map()
+const activeOf = list => list?.find(item => item.state === 'ACTIVE')
+
+/** The id in the address of a skin or cape, or null for any other address. */
+exports.textureId = url => /^https?:\/\/textures\.minecraft\.net\/texture\/([0-9a-f]{1,64})$/.exec(url)?.[1] ?? null
+
+/** @returns {Object|null|undefined} Null when it could not be loaded, undefined while that is not known. */
+exports.getProfile = uuid => profiles.get(uuid)
+
+/** Pictures by texture change at once, while those by player lag behind a new skin for hours. */
+exports.pictureId = account => exports.textureId(activeOf(profiles.get(account.uuid)?.skins)?.url) ?? account.uuid
+
+/** Store what a fresh Minecraft profile says about an account. */
+exports.keepProfile = function(account, profile){
+    profiles.set(account.uuid, profile)
+    account.details = {
+        ...account.details,
+        skinModel: activeOf(profile.skins)?.variant,
+        cape: activeOf(profile.capes)?.alias ?? ''
+    }
+    ConfigManager.save()
+}
+
 /**
  * Facts for the account screen. They are kept on the account, so the last known ones
  * still show while offline or after its session has run out.
@@ -371,12 +395,9 @@ exports.fetchMicrosoftAccountDetails = async function(account){
         getNameChangeInfo(account.accessToken)
     ])
 
+    if(profile.responseStatus === RestResponseStatus.SUCCESS) exports.keepProfile(account, profile.data)
+    else if(!profiles.has(account.uuid)) profiles.set(account.uuid, null)
     const details = { ...account.details }
-    if(profile.responseStatus === RestResponseStatus.SUCCESS) {
-        const active = list => list?.find(item => item.state === 'ACTIVE')
-        details.skinModel = active(profile.data.skins)?.variant
-        details.cape = active(profile.data.capes)?.alias ?? ''
-    }
     if(nameChange != null) {
         details.createdAt = nameChange.createdAt
         details.nameChangedAt = nameChange.changedAt
