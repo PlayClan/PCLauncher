@@ -55,6 +55,7 @@ async function prepareGallery(){
     })).map(shot => ({ ...shot, version: nameOf(id) }))))
     if(round !== galleryRound) return
 
+    const shown = viewer.hidden ? null : gallery[viewed].file
     gallery = found.flat().sort((a, b) => b.at - a.at)
     document.getElementById('galleryThis').textContent = nameOf(selected)
     document.getElementById('galleryThis').setAttribute('aria-pressed', String(!galleryAll))
@@ -72,6 +73,11 @@ async function prepareGallery(){
         thumbnails.observe(canvas)
         return card
     }))
+    if(!shown) return
+    // The open picture may have a new place, or be gone.
+    viewed = gallery.findIndex(shot => shot.file === shown)
+    if(viewed === -1) closeViewer()
+    else showViewed()
 }
 
 function openViewer(index){
