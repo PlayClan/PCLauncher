@@ -10,6 +10,8 @@ const { ipcRenderer, shell, webUtils } = require('electron')
 const { SHELL_OPCODE } = require('./ipcconstants')
 const { SHADER_CONFIG_ENCODING, readShaderName, writeShaderName } = require('./packstore')
 const CustomVersions = require('./customversions')
+const { safePath } = require('./mrpack')
+const { unpack } = require('./packinstall')
 
 // Group #1: File Name (without .disabled, if any)
 // Group #2: File Extension (jar, zip, or litemod)
@@ -27,6 +29,11 @@ const OPTIONS_ASIDE = 'options.txt.mods'
 // The lines of options.txt that say which resource packs are on.
 const PACK_OPTION = /^(resourcePacks|incompatibleResourcePacks):/
 const SAVES_DIR = 'saves'
+// Every world has this file, and nothing else does.
+const LEVEL = 'level.dat'
+const LEVEL_LIMIT = 64 * 1024 * 1024
+// How deep a world may lie in a dropped folder, such as Map/saves/World.
+const WORLD_DEPTH = 3
 const BACKUP_DIR = 'backups'
 const SCREENSHOT_DIR = 'screenshots'
 const SERVER_LIST = 'servers.dat'
@@ -636,10 +643,30 @@ async function worldsIn(saves){
 const gunzip = promisify(zlib.gunzip)
 
 /** Where the value of a named tag starts in NBT, Minecraft's own data format, or -1. */
-function tagValue(data, type, name){
+function tagValue(data, type, name, from = 0){
     const tag = Buffer.from([type, 0, name.length, ...Buffer.from(name)])
-    const start = data.indexOf(tag)
+    const start = data.indexOf(tag, from)
     return start < 0 ? -1 : start + tag.length
+}
+
+/**
+ * What a level.dat says about its world. null stands for what it leaves out, minecraft was added in 1.9.
+ *
+ * @param {Buffer} packed
+ * @returns {Promise<{played: bigint|null, name: string|null, minecraft: string|null}>}
+ */
+async function readLevel(packed){
+    // A world can come from anywhere, and a small file can unpack to a huge one.
+    const data = await gunzip(packed, { maxOutputLength: LEVEL_LIMIT })
+    const text = at => at < 0 ? null : data.toString('utf8', at + 2, at + 2 + data.readUInt16BE(at))
+    const played = tagValue(data, 4, 'LastPlayed')
+    const version = tagValue(data, 10, 'Version')
+    return {
+        played: played < 0 ? null : data.readBigInt64BE(played),
+        // Map makers colour the name.
+        name: text(tagValue(data, 8, 'LevelName'))?.replace(/\u00a7./g, '').trim() || null,
+        minecraft: version < 0 ? null : text(tagValue(data, 8, 'Name', version))
+    }
 }
 
 /**
@@ -651,12 +678,9 @@ exports.lastWorld = async function(instanceDir) {
     let last = null
     for(const folder of await worldsIn(saves)){
         try {
-            // A world can come from anywhere, and a small file can unpack to a huge one.
-            const data = await gunzip(await fs.readFile(path.join(saves, folder, 'level.dat')), { maxOutputLength: 64 * 1024 * 1024 })
-            const played = data.readBigInt64BE(tagValue(data, 4, 'LastPlayed'))
-            if(last && played <= last.played) continue
-            const name = tagValue(data, 8, 'LevelName')
-            last = { folder, played, name: name < 0 ? folder : data.toString('utf8', name + 2, name + 2 + data.readUInt16BE(name)) }
+            const { played, name } = await readLevel(await fs.readFile(path.join(saves, folder, LEVEL)))
+            if(played === null || (last && played <= last.played)) continue
+            last = { folder, played, name: name ?? folder }
         } catch(_) {
             continue
         }
@@ -707,15 +731,126 @@ exports.listBackups = async function(instanceDir) {
  */
 exports.restoreWorld = async function(instanceDir, backup, world) {
     if(!BACKUP_NAME.test(backup) || world !== path.basename(world) || world === '..') throw new Error('Not a world in a backup.')
+    return withStaging(instanceDir, async staging => {
+        await copyTree(path.join(instanceDir, BACKUP_DIR, backup, world), path.join(staging, world))
+        return moveIntoSaves(instanceDir, path.join(staging, world), world)
+    })
+}
+
+/** Nothing is replaced: a taken name gets a number. */
+async function moveIntoSaves(instanceDir, from, world){
     const saves = path.join(instanceDir, SAVES_DIR)
     await fs.ensureDir(saves)
     let name = world
     for(let n = 2; await fs.pathExists(path.join(saves, name)); n++) name = `${world} (${n})`
-    await withStaging(instanceDir, async staging => {
-        await copyTree(path.join(instanceDir, BACKUP_DIR, backup, world), path.join(staging, name))
-        await fs.move(path.join(staging, name), path.join(saves, name))
-    })
+    await fs.move(from, path.join(saves, name))
     return name
+}
+
+/** The folders of a downloaded map that hold a world. One inside another world belongs to that one. */
+async function worldFolders(dir, depth = WORLD_DEPTH){
+    const entries = await fs.readdir(dir, { withFileTypes: true })
+    if(entries.some(entry => entry.isFile() && entry.name === LEVEL)) return [dir]
+    if(depth === 0) return []
+    const inside = entries.filter(entry => entry.isDirectory() && !entry.name.startsWith('.'))
+    return (await Promise.all(inside.map(entry => worldFolders(path.join(dir, entry.name), depth - 1).catch(() => [])))).flat()
+}
+
+async function worldsInZip(zip){
+    // Some zips made on Windows have "\" in their paths.
+    const entries = Object.values(await zip.entries()).map(({ name, size }) => ({ entry: name, size, path: name.replaceAll('\\', '/') }))
+        .filter(({ path: name }) => !name.endsWith('/') && !name.startsWith('__MACOSX/'))
+    const roots = entries.filter(({ path: name }) => path.posix.basename(name) === LEVEL).map(({ path: name }) => name.slice(0, -LEVEL.length))
+    return roots.filter(root => !roots.some(other => other !== root && root.startsWith(other))).map(root => ({
+        root,
+        files: entries.filter(({ path: name }) => name.startsWith(root)).map(entry => ({ ...entry, path: safePath(entry.path.slice(root.length)) }))
+    }))
+}
+
+async function readEntry(zip, entry){
+    const chunks = []
+    let size = 0
+    // The zip library trusts the size that some entries state, so it is counted here.
+    for await (const chunk of await zip.stream(entry)){
+        size += chunk.length
+        if(size > LEVEL_LIMIT) throw new Error(`${entry} is too large.`)
+        chunks.push(chunk)
+    }
+    return Buffer.concat(chunks)
+}
+
+/**
+ * Find the worlds in a downloaded map and change nothing. A map can come from anyone.
+ *
+ * @param {string} source A zip, or the folder it was unpacked to.
+ * @returns {Promise<{source: string, folder: string, title: string, minecraft: string|null, size: number, files?: Object[]}[]>}
+ *   For addWorlds. files is there for a zip, any other source is the folder of the world itself.
+ */
+exports.findWorlds = async function(source) {
+    // Bedrock Edition has another kind of level.dat, which is not packed.
+    const levelOf = packed => readLevel(packed).catch(() => null)
+    const describe = (name, level, rest) => {
+        const folder = name.replace(/[<>:"/\\|?*\p{Cc}]/gu, '').slice(0, 100).replace(/^[. ]+|[. ]+$/g, '') || 'World'
+        return { folder, title: level.name ?? folder, minecraft: level.minecraft, ...rest }
+    }
+    if((await fs.stat(source)).isDirectory()){
+        const found = await Promise.all((await worldFolders(source)).map(async dir => {
+            const level = await levelOf(await fs.readFile(path.join(dir, LEVEL)))
+            return level && describe(path.basename(dir), level, { source: dir, size: await folderSize(dir) })
+        }))
+        return found.filter(Boolean)
+    }
+    // Names are checked by safePath, and only those that would be used.
+    const zip = new StreamZip.async({ file: source, skipEntryNameValidation: true })
+    try {
+        const found = []
+        for(const { root, files } of await worldsInZip(zip)){
+            const level = await levelOf(await readEntry(zip, files.find(file => file.path === LEVEL).entry))
+            const name = root ? path.posix.basename(root) : path.basename(source).replace(/\.zip$/i, '')
+            if(level) found.push(describe(name, level, { source, size: files.reduce((sum, { size }) => sum + size, 0), files }))
+        }
+        return found
+    } finally {
+        await zip.close().catch(() => {})
+    }
+}
+
+/**
+ * Put worlds beside the ones a version has. They appear once all of them are complete.
+ * The error has space, in bytes, when they do not fit on the drive.
+ *
+ * @param {string} instanceDir The version's game folder.
+ * @param {Object[]} worlds What findWorlds returned.
+ * @returns {Promise<string[]>} Their folder names.
+ */
+exports.addWorlds = async function(instanceDir, worlds) {
+    await fs.ensureDir(instanceDir)
+    const { bavail, bsize } = await fs.promises.statfs(instanceDir)
+    const space = { needed: worlds.reduce((sum, { size }) => sum + size, 0), free: bavail * bsize }
+    if(space.free < space.needed) throw Object.assign(new Error('Not enough free space for the map.'), { space })
+    return withStaging(instanceDir, async staging => {
+        for(const [i, { source, files }] of worlds.entries()){
+            const to = path.join(staging, String(i))
+            if(!files){
+                await fs.promises.cp(source, to, {
+                    recursive: true,
+                    mode: fs.constants.COPYFILE_FICLONE,
+                    // A link could bring in files from anywhere.
+                    filter: async file => !(await fs.lstat(file)).isSymbolicLink()
+                })
+                continue
+            }
+            const zip = new StreamZip.async({ file: source, skipEntryNameValidation: true })
+            try {
+                for(const file of files) await unpack(zip, file, path.join(to, file.path), new AbortController().signal)
+            } finally {
+                await zip.close().catch(() => {})
+            }
+        }
+        const names = []
+        for(const [i, { folder }] of worlds.entries()) names.push(await moveIntoSaves(instanceDir, path.join(staging, String(i)), folder))
+        return names
+    })
 }
 
 /** Move a file or folder to the trash, and throw when the system will not. */

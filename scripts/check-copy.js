@@ -7,6 +7,7 @@ const path = require('path')
 const vm = require('vm')
 const zlib = require('zlib')
 const Module = require('module')
+const AdmZip = require('adm-zip')
 
 const load = Module._load
 Module._load = function(request, ...rest){
@@ -170,6 +171,69 @@ const checks = {
         assert.deepStrictEqual(await util.lastWorld(at('played')), { folder: 'New World (1)', name: '\u00daj vil\u00e1g \u0151' })
         world('Nameless', 1900000000000)
         assert.deepStrictEqual(await util.lastWorld(at('played')), { folder: 'Nameless', name: 'Nameless' })
+    },
+
+    async 'a downloaded map lands beside the worlds'(){
+        const text = value => [0, Buffer.byteLength(value), ...Buffer.from(value)]
+        const tag = (type, name, ...value) => [type, ...text(name), ...value]
+        const level = (name, minecraft) => zlib.gzipSync(Buffer.from([10, 0, 0, ...tag(10, 'Data'),
+            ...(minecraft ? [...tag(10, 'Version'), ...tag(8, 'Name', ...text(minecraft)), 0] : []), ...tag(8, 'LevelName', ...text(name)), 0, 0]))
+        // Odd names are patched in after, since the zip writer cleans them.
+        const zip = (file, entries) => {
+            const made = new AdmZip()
+            const names = Object.keys(entries)
+            names.forEach((name, i) => made.addFile(`${i}`.padEnd(name.length, '#'), Buffer.from(entries[name])))
+            let bytes = made.toBuffer().toString('latin1')
+            names.forEach((name, i) => bytes = bytes.replaceAll(`${i}`.padEnd(name.length, '#'), name))
+            fs.outputFileSync(at('maps', file), bytes, 'latin1')
+            return at('maps', file)
+        }
+        const game = at('mapped')
+        const inSaves = (...parts) => fs.readFileSync(path.join(game, 'saves', ...parts), 'utf8')
+        const add = async source => util.addWorlds(game, await util.findWorlds(source))
+
+        // As map makers pack them, with other files around and a Mac's extra ones.
+        const nested = zip('Nested.zip', { 'Map/readme.txt': 'r', 'Map/saves/Castle/level.dat': level('\u00a76\u00a7lCastle', '1.20.1'), 'Map/saves/Castle/region/r.0.0.mca': 'blocks',
+            'Map/saves/Castle/old/level.dat': level('Older'), '__MACOSX/Map/saves/Castle/level.dat': 'x' })
+        const [{ title, minecraft, folder, size }, ...others] = await util.findWorlds(nested)
+        assert.deepStrictEqual([title, minecraft, folder, others], ['Castle', '1.20.1', 'Castle', []])
+        assert(size > 6)
+        assert.deepStrictEqual(await add(nested), ['Castle'])
+        assert.strictEqual(inSaves('Castle', 'region', 'r.0.0.mca'), 'blocks')
+        assert.deepStrictEqual(fs.readdirSync(path.join(game, 'saves', 'Castle')).sort(), ['level.dat', 'old', 'region'])
+        // Again: nothing is replaced.
+        fs.writeFileSync(path.join(game, 'saves', 'Castle', 'region', 'r.0.0.mca'), 'played')
+        assert.deepStrictEqual(await add(nested), ['Castle (2)'])
+        assert.strictEqual(inSaves('Castle', 'region', 'r.0.0.mca'), 'played')
+
+        assert.deepStrictEqual(await add(zip('..Sky  Block.ZIP', { 'level.dat': level('Sky'), 'data/a.dat': 'a' })), ['Sky  Block'])
+        assert.deepStrictEqual(await add(zip('win.zip', { 'Win\\level.dat': level('Win'), 'Win\\data\\a.dat': 'win' })), ['Win'])
+        assert.strictEqual(inSaves('Win', 'data', 'a.dat'), 'win')
+        assert.deepStrictEqual(await add(zip('two.zip', { 'A/level.dat': level('A'), 'B/level.dat': level('B') })), ['A', 'B'])
+
+        // Safari unpacks downloads by itself. A link in one must not bring in other files.
+        fs.outputFileSync(at('unpacked', 'Folder map', 'level.dat'), level('Folder', '26.2'))
+        fs.outputFileSync(at('secret.txt'), 'secret')
+        fs.symlinkSync(at('secret.txt'), at('unpacked', 'Folder map', 'link.txt'))
+        assert.deepStrictEqual(await add(at('unpacked')), ['Folder map'])
+        assert.deepStrictEqual(fs.readdirSync(path.join(game, 'saves', 'Folder map')), ['level.dat'])
+        assert(fs.existsSync(at('unpacked', 'Folder map', 'level.dat')), 'the download stays')
+
+        // Neither a pack nor a Bedrock world is one.
+        assert.deepStrictEqual(await util.findWorlds(zip('pack.zip', { 'pack.mcmeta': '{}' })), [])
+        assert.deepStrictEqual(await util.findWorlds(zip('bedrock.zip', { 'level.dat': '\n\0\0\0', 'db/CURRENT': 'x' })), [])
+        await assert.rejects(util.findWorlds(at('secret.txt')))
+        for(const bad of ['W/../../out.txt', 'W/C:/out.txt', 'W/\\..\\out.txt']){
+            await assert.rejects(util.findWorlds(zip('bad.zip', { 'W/level.dat': level('W'), [bad]: 'x' })), { code: 'unsafePath' }, bad)
+        }
+
+        // What fails leaves the worlds as they were.
+        const before = fs.readdirSync(path.join(game, 'saves'))
+        const worlds = await util.findWorlds(nested)
+        await assert.rejects(util.addWorlds(game, [{ ...worlds[0], size: 1e18 }]), err => err.space.needed === 1e18)
+        await assert.rejects(util.addWorlds(game, [worlds[0], { ...worlds[0], files: [{ ...worlds[0].files[0], size: 1 }] }]))
+        assert.deepStrictEqual(fs.readdirSync(path.join(game, 'saves')), before)
+        assert.deepStrictEqual(fs.readdirSync(game), ['saves'])
     },
 
     async 'a game from an earlier launcher run is found'(){

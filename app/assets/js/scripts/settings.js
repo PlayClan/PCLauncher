@@ -1148,6 +1148,91 @@ document.getElementById('settingsBackupButton').onclick = async () => {
     }
 }
 
+// Downloaded maps.
+
+/** Finds the worlds in zips or folders and offers to add them to the selected version. */
+async function offerMaps(sources){
+    const title = Lang.queryJS('settings.mapTitle')
+    const serv = (await DistroAPI.getDistribution()).getServerById(ConfigManager.getSelectedServer())
+    if(!serv) return tellSettings(title, Lang.queryJS('settings.mapNoVersion'), { tone: 'warning' })
+    // A launch has questions of its own, and they would take the place of these.
+    if(document.getElementById('launch_details').style.display === 'flex') return tellSettings(title, Lang.queryJS('settings.mapLaunching'), { tone: 'warning' })
+    const { id, name, minecraftVersion } = serv.rawServer
+    tellSettings(title, Lang.queryJS('settings.mapReading'), { busy: true })
+    let worlds
+    try {
+        worlds = (await Promise.all(sources.map(DropinModUtil.findWorlds))).flat()
+        if(worlds.length === 0) return tellSettings(title, Lang.queryJS('settings.mapNone'), { tone: 'warning' })
+    } catch(err) {
+        console.error('Could not read the map', err)
+        return tellSettings(title, Lang.queryJS('settings.mapNone'), { tone: 'error', detail: err.message.split(',')[0] })
+    }
+    // Snapshots have names that cannot be compared.
+    const madeFor = [...new Set(worlds.map(world => world.minecraft).filter(Boolean))]
+    const newer = madeFor.some(made => /^\d+(\.\d+)+$/.test(made) && !mcVersionAtLeast(made, minecraftVersion))
+    const worldRow = [Lang.queryJS('settings.mapWorld'), worlds.map(world => world.title).join(', ')]
+    const intoRow = [Lang.queryJS('settings.mapInto'), name]
+    setOverlayContent(title, Lang.queryJS(newer ? 'settings.mapNewer' : 'settings.mapContent'), Lang.queryJS('settings.mapAdd'), Lang.queryJS('landing.cancel'))
+    setOverlayExtras({
+        tone: newer ? 'warning' : 'info',
+        items: [
+            worldRow,
+            ...(madeFor.length ? [[Lang.queryJS('settings.mapMadeFor'), madeFor.join(', ')]] : []),
+            [Lang.queryJS('settings.mapSize'), fileSize(worlds.reduce((sum, { size }) => sum + size, 0))],
+            intoRow
+        ]
+    })
+    setOverlayHandler(async () => {
+        tellSettings(title, Lang.queryJS('settings.mapAdding'), { busy: true })
+        try {
+            await changeMods(() => DropinModUtil.addWorlds(path.join(ConfigManager.getInstanceDirectory(), id), worlds))
+            drawContinue()
+            tellSettings(title, Lang.queryJS('settings.mapAdded'), { tone: 'success', items: [worldRow, intoRow] })
+        } catch(err) {
+            console.error('Could not add the map', err)
+            const full = err.space || err.code === 'ENOSPC'
+            tellSettings(title, Lang.queryJS(full ? 'settings.mapNoSpace' : 'settings.mapFailed'), { tone: 'error', detail: full ? '' : err.message.split(',')[0] })
+        }
+    })
+    setDismissHandler(null)
+    toggleOverlay(true, true)
+}
+
+document.getElementById('settingsMapButton').onclick = async () => {
+    const { filePaths } = await remote.dialog.showOpenDialog(remote.getCurrentWindow(), {
+        // Safari unpacks downloads by itself. Only a Mac lets the player pick either kind.
+        properties: ['openFile', ...(process.platform === 'darwin' ? ['openDirectory'] : [])],
+        defaultPath: remote.app.getPath('downloads'),
+        filters: [{ name: 'Zip', extensions: ['zip'] }]
+    })
+    if(filePaths.length) await offerMaps(filePaths)
+}
+
+const mapDropHint = document.getElementById('mapDropHint')
+let mapDropTimer
+
+/** Whether files over the window could be a map. The drop areas of the settings take theirs first. */
+const takesMaps = e => !e.defaultPrevented && e.dataTransfer.types.includes('Files') && !isOverlayVisible()
+    && [VIEWS.landing, VIEWS.settings].includes(getCurrentView())
+
+document.addEventListener('dragover', e => {
+    const takes = takesMaps(e)
+    mapDropHint.hidden = !takes
+    // Not every way out of the window sends an event, but over it these keep coming.
+    clearTimeout(mapDropTimer)
+    mapDropTimer = setTimeout(() => mapDropHint.hidden = true, 600)
+    if(!takes) return
+    e.preventDefault()
+    e.dataTransfer.dropEffect = 'copy'
+})
+document.addEventListener('drop', e => {
+    mapDropHint.hidden = true
+    if(!takesMaps(e)) return
+    e.preventDefault()
+    const sources = [...e.dataTransfer.files].map(file => require('electron').webUtils.getPathForFile(file)).filter(Boolean)
+    if(sources.length) offerMaps(sources)
+})
+
 function setLanguageOptions(arr, selected){
     const cont = document.getElementById('settingsLanguageOptions')
     cont.innerHTML = ''

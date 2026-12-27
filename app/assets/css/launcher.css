@@ -4582,6 +4582,26 @@ input:checked + .toggleSwitchSlider:before {
     background: rgba(0, 0, 0, 0.50);
 }
 
+/* Shown while files are dragged over the window. The drop goes to what is below. */
+#mapDropHint {
+    position: absolute;
+    z-index: 400;
+    inset: 34px 12px 12px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border: 2px dashed rgba(255, 255, 255, 0.75);
+    border-radius: 8px;
+    background: rgba(0, 0, 0, 0.70);
+    color: #fff;
+    font-size: 20px;
+    text-align: center;
+    pointer-events: none;
+}
+#mapDropHint[hidden] {
+    display: none;
+}
+
 /* Main overlay content. */
 #overlayContent {
     --tone: #cad7e1;
@@ -5986,6 +6006,7 @@ input:checked + .toggleSwitchSlider:before {
 .settingsFolderButtons {
     display: flex;
     gap: 5px;
+    margin-left: 20px;
 }
 .settingsFolderButton {
     font-size: 12px;
