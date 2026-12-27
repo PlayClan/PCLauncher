@@ -69,6 +69,23 @@ const checks = {
         assert(!fs.existsSync(at('worlds-to', '.copying')))
     },
 
+    async 'options come back after a start without mods'(){
+        const dir = at('safe')
+        const read = () => fs.readFileSync(path.join(dir, 'options.txt'), 'utf8')
+        fs.ensureDirSync(dir)
+        util.setOptionsAside(dir)
+        util.bringOptionsBack(dir)
+        assert.deepStrictEqual(fs.readdirSync(dir), [], 'nothing to keep')
+        fs.writeFileSync(path.join(dir, 'options.txt'), 'key_mod:a')
+        util.setOptionsAside(dir)
+        fs.writeFileSync(path.join(dir, 'options.txt'), 'plain')
+        // The launcher closed before they came back, and the next start is one without mods too.
+        util.setOptionsAside(dir)
+        util.bringOptionsBack(dir)
+        assert.strictEqual(read(), 'key_mod:a')
+        assert.deepStrictEqual(fs.readdirSync(dir), ['options.txt'])
+    },
+
     async 'the last played world'(){
         const text = value => Buffer.concat([Buffer.from([0, Buffer.byteLength(value)]), Buffer.from(value)])
         const world = (folder, played, name) => {

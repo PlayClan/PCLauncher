@@ -160,13 +160,13 @@ function setLaunchEnabled(val){
 // Bind launch button
 document.getElementById('launch_button').addEventListener('click', () => requestLaunch())
 
-/** The server or world the current launch opens, set by Quick join and Continue. */
+/** The server or world the current launch opens, or that it runs without mods. */
 let joinTarget = null
 
 /**
  * Launch the game, asking first when one is already running.
  *
- * @param {{hostname: string, port: number}|{world: string}|null} join The server to join or the folder of the world to open, if any.
+ * @param {{hostname: string, port: number}|{world: string}|{withoutMods: boolean}|null} join The server to join, the folder of the world to open or a start without mods, if any.
  */
 function requestLaunch(join = null){
     loggerLanding.info('Launching game..')
@@ -643,8 +643,14 @@ const STOPPED_EXITS = [0, 130, 137, 143, 'SIGINT', 'SIGKILL', 'SIGTERM']
 
 /**
  * Tell the player the game crashed, with its last output in a file they can open or share.
+ *
+ * @param {Object} serv The version that ran.
+ * @param {string|number} reason The exit code or signal.
+ * @param {string} output The end of what the game printed.
+ * @param {Object|null} target What the launch was asked to open, see requestLaunch.
  */
-function showGameCrash(serverId, reason, output){
+async function showGameCrash(serv, reason, output, target){
+    const serverId = serv.rawServer.id
     const logFile = path.join(ConfigManager.getInstanceDirectory(), serverId, 'logs', 'launcher-crash.log')
     try {
         fs.mkdirSync(path.dirname(logFile), { recursive: true })
@@ -655,6 +661,15 @@ function showGameCrash(serverId, reason, output){
     const showLog = () => shell.showItemInFolder(logFile)
     const cause = CrashHelp.diagnose(output)
     let message = Lang.queryJS('landing.crashContent', { 'code': reason })
+    if(target?.withoutMods) message += `<br><br>${Lang.queryJS('landing.crashWithoutMods')}`
+    else if(!cause || cause.kind === 'mods'){
+        const crash = await modsAtCrash(serv, output)
+        if(crash){
+            const why = crash.suspect ? 'crashSuspect' : cause && 'crash_mods'
+            if(why) message += `<br><br>${Lang.queryJS(`landing.${why}`)}`
+            return offerSafeStart({ ...crash, message, showLog, target })
+        }
+    }
     if(cause) message += `<br><br>${Lang.queryJS(`landing.crash_${cause.kind}`)}`
     // With a fix to offer, the log moves to the second button.
     setOverlayContent(
@@ -672,6 +687,71 @@ function showGameCrash(serverId, reason, output){
     // Escape clicks this button from script, and should only close.
     setDismissHandler(e => {
         if(cause?.tab && e.isTrusted) showLog()
+        toggleOverlay(false)
+    })
+    toggleOverlay(true, true)
+}
+
+/** The mod the crash points to, if any. Null for a game that ran without mods, or when they cannot be read. */
+async function modsAtCrash(serv, output){
+    try {
+        const ctx = modContext(serv)
+        const mods = readInventory(ctx).filter(item => item.enabled && item.exists && !item.unused)
+        return mods.length ? { ctx, suspect: await CrashHelp.findSuspect(output, await withMetadata(mods)) } : null
+    } catch(err) {
+        // The crash itself must still be shown.
+        loggerLanding.warn('Could not look for the mod that crashed', err)
+        return null
+    }
+}
+
+/** The crash of a game with mods. The player can act on the suspected mod or start once without any. */
+function offerSafeStart({ ctx, message, showLog, target, suspect }){
+    const name = suspect && (suspect.meta?.name ?? suspect.name)
+    const choice = (value, label, detail = '') => ({ value, label, detail: detail && Lang.queryJS(`landing.${detail}`) })
+    const choices = [
+        suspect?.updated && choice('revert', modText('fix_revert', { name }), 'crashRevertDetail'),
+        suspect && !suspect.required && choice('disable', modText('fix_disable', { name }), 'crashDisableDetail'),
+        choice('safe', Lang.queryJS('landing.crashSafe'), 'crashSafeDetail'),
+        choice('mods', Lang.queryJS('landing.crashFix_mods'))
+    ].filter(Boolean)
+    setOverlayContent(
+        Lang.queryJS('landing.crashTitle'),
+        message,
+        Lang.queryJS('landing.crashContinue'),
+        Lang.queryJS('landing.crashShowLog'))
+    setOverlayExtras({
+        tone: 'error',
+        // The choices name it too, unless it is a mod that has to stay on.
+        items: suspect?.required && !suspect.updated ? [[Lang.queryJS('landing.crashSuspectLabel'), name]] : [],
+        choices,
+        // Without a suspect nothing is picked that would start the game.
+        chosen: suspect ? choices[0].value : 'mods'
+    })
+    setOverlayHandler(async () => {
+        const chosen = overlayChoice()
+        toggleOverlay(false)
+        const serverId = ctx.serv.rawServer.id
+        if(serverId !== ConfigManager.getSelectedServer()) updateSelectedServer(ctx.serv)
+        if(chosen === 'mods') return openSettingsTab('settingsTabMods')
+        // Leaving the settings saves them, so that comes before the change.
+        if(getCurrentView() === VIEWS.settings) document.getElementById('settingsNavDone').click()
+        if(chosen === 'safe') return requestLaunch({ withoutMods: true })
+        if(refuseWhileRunning(ctx)) return
+        try {
+            await changeMods(async () => {
+                if(chosen === 'revert') ModStore.revert(ctx.instanceDir, [suspect.key])
+                else await setModEnabled(ctx, suspect, false)
+            })
+        } catch(err) {
+            loggerLanding.error('Could not change the mod', err)
+            return modDialog(modText('errorTitle'), modText('errorOther'))
+        }
+        requestLaunch(target)
+    })
+    // Escape clicks this button from script, and should only close.
+    setDismissHandler(e => {
+        if(e.isTrusted) showLog()
         toggleOverlay(false)
     })
     toggleOverlay(true, true)
@@ -1091,7 +1171,8 @@ async function dlAsync(login = true) {
     const versionData = await mojangIndexProcessor.getVersionJson()
     // The loader of the player's own version. The builder starts whatever is installed here.
     let installerVersion
-    if(custom && serv.rawServer.loader !== 'vanilla'){
+    const withoutMods = login && Boolean(joinTarget?.withoutMods)
+    if(custom && !withoutMods && serv.rawServer.loader !== 'vanilla'){
         const { id, loader, loaderVersion: version, minecraftVersion: gameVersion } = serv.rawServer
         const commonDir = ConfigManager.getCommonDirectory()
         try {
@@ -1115,7 +1196,7 @@ async function dlAsync(login = true) {
         }
     }
 
-    const modLoaderData = custom
+    const modLoaderData = custom || withoutMods
         ? installerVersion ?? CustomVersions.vanillaLoader(versionData)
         : await new DistributionIndexProcessor(ConfigManager.getCommonDirectory(), distro, serv.rawServer.id).loadModLoaderVersionJson(serv)
 
@@ -1139,12 +1220,20 @@ async function dlAsync(login = true) {
             }
         }
 
-        if(!await checkModsBeforeLaunch(serv)){
+        if(!withoutMods && !await checkModsBeforeLaunch(serv)){
             toggleLaunchArea(false)
             return
         }
 
-        let pb = new ProcessBuilder(serv, versionData, modLoaderData, authUser, remote.app.getVersion(), joinTarget)
+        const target = joinTarget
+        const instanceDir = path.join(ConfigManager.getInstanceDirectory(), serv.rawServer.id)
+        // Still there when the launcher closed during a start without mods.
+        if(!DropinModUtil.isGameAlive(instanceDir)) DropinModUtil.bringOptionsBack(instanceDir)
+        if(withoutMods) DropinModUtil.setOptionsAside(instanceDir)
+
+        let pb = withoutMods
+            ? new ProcessBuilder(CustomVersions.withoutMods(serv), versionData, modLoaderData, authUser, remote.app.getVersion())
+            : new ProcessBuilder(serv, versionData, modLoaderData, authUser, remote.app.getVersion(), target)
         setLaunchDetails(Lang.queryJS('landing.launching'))
 
         // const SERVER_JOINED_REGEX = /\[.+\]: \[CHAT\] [a-zA-Z0-9_]{1,16} joined the game/
@@ -1170,7 +1259,7 @@ async function dlAsync(login = true) {
         // the client application has started, and we can hide
         // the progress bar stuff.
         const tempListener = function(data){
-            if((custom ? VANILLA_LAUNCH_REGEX : GAME_LAUNCH_REGEX).test(data.trim())){
+            if((custom || withoutMods ? VANILLA_LAUNCH_REGEX : GAME_LAUNCH_REGEX).test(data.trim())){
                 const diff = Date.now()-start
                 if(diff < MIN_LINGER) {
                     setTimeout(onLoadComplete, MIN_LINGER-diff)
@@ -1282,9 +1371,16 @@ async function dlAsync(login = true) {
                 if (ConfigManager.getAllowLauncherHide()) {
                     ipcRenderer.send('show-window')
                 }
+                if(withoutMods){
+                    try {
+                        DropinModUtil.bringOptionsBack(instanceDir)
+                    } catch(err) {
+                        loggerLaunchSuite.warn('Could not put the options back, the next start tries again', err)
+                    }
+                }
                 const reason = code ?? signal
                 if(!errorExplained && !STOPPED_EXITS.includes(reason)){
-                    showGameCrash(serv.rawServer.id, reason, gameOutput.replaceAll(launchToken, '**********'))
+                    showGameCrash(serv, reason, gameOutput.replaceAll(launchToken, '**********'), target)
                 }
             })
 

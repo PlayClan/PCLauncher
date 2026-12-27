@@ -23,6 +23,7 @@ const SHADER_TOGGLE = /enableShaders=(.+)/
 const SHADER_DIR = 'shaderpacks'
 const RESOURCEPACK_DIR = 'resourcepacks'
 const GAME_OPTIONS = 'options.txt'
+const OPTIONS_ASIDE = 'options.txt.mods'
 // The lines of options.txt that say which resource packs are on.
 const PACK_OPTION = /^(resourcePacks|incompatibleResourcePacks):/
 const SAVES_DIR = 'saves'
@@ -439,6 +440,22 @@ exports.copyGameSettings = (from, to, includePacks = false) => withStaging(to.di
 
     return added
 })
+
+/** Keep the game's options before a start without mods, which forgets the keys and packs of the mods. */
+exports.setOptionsAside = function(instanceDir) {
+    const options = path.join(instanceDir, GAME_OPTIONS)
+    const aside = path.join(instanceDir, OPTIONS_ASIDE)
+    if(!fs.existsSync(options) || fs.existsSync(aside)) return
+    // Half a copy must never come back.
+    fs.copySync(options, `${aside}.partial`)
+    fs.renameSync(`${aside}.partial`, aside)
+}
+
+/** Put back the options that setOptionsAside kept, if any. */
+exports.bringOptionsBack = function(instanceDir) {
+    const aside = path.join(instanceDir, OPTIONS_ASIDE)
+    if(fs.existsSync(aside)) fs.moveSync(aside, path.join(instanceDir, GAME_OPTIONS), { overwrite: true })
+}
 
 /**
  * Note a started game in its folder until it closes, for a later run of the launcher.

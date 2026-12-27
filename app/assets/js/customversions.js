@@ -136,6 +136,12 @@ exports.vanillaLoader = versionJson => ({
     minecraftArguments: versionJson.minecraftArguments
 })
 
+/** The version as plain Minecraft, for one start without its mods. */
+exports.withoutMods = serv => Object.assign(Object.create(Object.getPrototypeOf(serv)), serv, {
+    rawServer: { ...serv.rawServer, loader: 'vanilla' },
+    modules: []
+})
+
 /** The JVM argument that loads Mojang's safe log settings, or null where the game needs none. */
 exports.logArgument = function(versionJson, commonDir){
     const file = versionJson.logging?.client?.file
