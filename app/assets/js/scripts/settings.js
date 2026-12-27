@@ -1081,6 +1081,7 @@ function askRestore(backup){
         tellSettings(title, Lang.queryJS('settings.restoring'), { busy: true })
         try {
             const name = await changeMods(() => DropinModUtil.restoreWorld(instanceDir, backup.name, world))
+            drawContinue()
             tellSettings(title, Lang.queryJS('settings.restored'), { tone: 'success', items: [[Lang.queryJS('settings.restoredAs'), name]] })
         } catch(err) {
             console.error('Could not restore the world', err)

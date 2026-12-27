@@ -106,6 +106,7 @@ exports.updateDOM = function(root = document) {
     refreshServerStatus()
     window.drawSettingsBadge?.()
     window.drawJoinAgain?.()
+    window.drawContinue?.()
 
     const settingsTabUpdate            = document.getElementById('settingsTabUpdate')
     const settingsUpdateTitle          = document.getElementById('settingsUpdateTitle')

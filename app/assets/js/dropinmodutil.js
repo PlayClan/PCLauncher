@@ -1,6 +1,8 @@
 const fs        = require('fs-extra')
 const os        = require('os')
 const path      = require('path')
+const zlib      = require('zlib')
+const { promisify } = require('util')
 const StreamZip = require('node-stream-zip')
 const semver    = require('semver')
 const { execFileSync } = require('child_process')
@@ -538,6 +540,37 @@ async function worldsIn(saves){
     const names = await fs.readdir(saves)
     const worlds = await Promise.all(names.map(name => fs.pathExists(path.join(saves, name, 'level.dat'))))
     return names.filter((_, i) => worlds[i])
+}
+
+const gunzip = promisify(zlib.gunzip)
+
+/** Where the value of a named tag starts in NBT, Minecraft's own data format, or -1. */
+function tagValue(data, type, name){
+    const tag = Buffer.from([type, 0, name.length, ...Buffer.from(name)])
+    const start = data.indexOf(tag)
+    return start < 0 ? -1 : start + tag.length
+}
+
+/**
+ * @param {string} instanceDir The version's game folder.
+ * @returns {Promise<{folder: string, name: string}|null>} The world that was played last. One that cannot be read is left out.
+ */
+exports.lastWorld = async function(instanceDir) {
+    const saves = path.join(instanceDir, SAVES_DIR)
+    let last = null
+    for(const folder of await worldsIn(saves)){
+        try {
+            // A world can come from anywhere, and a small file can unpack to a huge one.
+            const data = await gunzip(await fs.readFile(path.join(saves, folder, 'level.dat')), { maxOutputLength: 64 * 1024 * 1024 })
+            const played = data.readBigInt64BE(tagValue(data, 4, 'LastPlayed'))
+            if(last && played <= last.played) continue
+            const name = tagValue(data, 8, 'LevelName')
+            last = { folder, played, name: name < 0 ? folder : data.toString('utf8', name + 2, name + 2 + data.readUInt16BE(name)) }
+        } catch(_) {
+            continue
+        }
+    }
+    return last && { folder: last.folder, name: last.name }
 }
 
 async function folderSize(dir){

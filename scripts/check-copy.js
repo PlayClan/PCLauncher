@@ -5,6 +5,7 @@ const fs = require('fs-extra')
 const os = require('os')
 const path = require('path')
 const vm = require('vm')
+const zlib = require('zlib')
 const Module = require('module')
 
 const load = Module._load
@@ -66,6 +67,29 @@ const checks = {
         fs.symlinkSync(at('nowhere'), at('worlds', 'saves', 'gone'))
         await assert.rejects(util.bringOver(version('worlds'), version('worlds-to')))
         assert(!fs.existsSync(at('worlds-to', '.copying')))
+    },
+
+    async 'the last played world'(){
+        const text = value => Buffer.concat([Buffer.from([0, Buffer.byteLength(value)]), Buffer.from(value)])
+        const world = (folder, played, name) => {
+            const time = Buffer.alloc(8)
+            time.writeBigInt64BE(BigInt(played))
+            fs.outputFileSync(at('played', 'saves', folder, 'level.dat'), zlib.gzipSync(Buffer.concat([
+                Buffer.from([10, 0, 0, 10]), text('Data'),
+                Buffer.from([4]), text('LastPlayed'), time,
+                ...(name ? [Buffer.from([8]), text('LevelName'), text(name)] : []), Buffer.from([0, 0])
+            ])))
+        }
+        assert.strictEqual(await util.lastWorld(at('played')), null, 'no worlds')
+        fs.outputFileSync(at('played', 'saves', 'Broken', 'level.dat'), 'nope')
+        fs.outputFileSync(at('played', 'saves', 'Empty', 'level.dat'), zlib.gzipSync(''))
+        assert.strictEqual(await util.lastWorld(at('played')), null, 'none that can be read')
+        world('New World (1)', 1800000000000, '\u00daj vil\u00e1g \u0151')
+        // Copied last, played before.
+        world('Old', 1700000000000, 'Old')
+        assert.deepStrictEqual(await util.lastWorld(at('played')), { folder: 'New World (1)', name: '\u00daj vil\u00e1g \u0151' })
+        world('Nameless', 1900000000000)
+        assert.deepStrictEqual(await util.lastWorld(at('played')), { folder: 'Nameless', name: 'Nameless' })
     },
 
     async 'a game from an earlier launcher run is found'(){

@@ -11,6 +11,7 @@ const {
 const {
     RestResponseStatus,
     isDisplayableError,
+    mcVersionAtLeast,
     validateLocalFile
 }                             = require('helios-core/common')
 const {
@@ -159,13 +160,13 @@ function setLaunchEnabled(val){
 // Bind launch button
 document.getElementById('launch_button').addEventListener('click', () => requestLaunch())
 
-/** The server the current launch joins, set by Quick join. */
+/** The server or world the current launch opens, set by Quick join and Continue. */
 let joinTarget = null
 
 /**
  * Launch the game, asking first when one is already running.
  *
- * @param {{hostname: string, port: number}|null} join The server to join, if any.
+ * @param {{hostname: string, port: number}|{world: string}|null} join The server to join or the folder of the world to open, if any.
  */
 function requestLaunch(join = null){
     loggerLanding.info('Launching game..')
@@ -220,6 +221,34 @@ async function launchGame(join = null) {
     } catch(err) {
         showLaunchError(err)
     }
+}
+
+const continueButton = document.getElementById('continue_button')
+
+/** The last played world of the selected version, or null. Minecraft can open one by itself from 1.20 on. */
+async function lastWorld(){
+    const id = ConfigManager.getSelectedServer()
+    const serv = id && (await DistroAPI.getDistribution())?.getServerById(id)
+    if(!serv || !mcVersionAtLeast('1.20', serv.rawServer.minecraftVersion)) return null
+    return DropinModUtil.lastWorld(path.join(ConfigManager.getInstanceDirectory(), id))
+}
+
+/** The button by Start that opens the last played world. */
+async function drawContinue(){
+    const id = ConfigManager.getSelectedServer()
+    const world = await lastWorld().catch(err => loggerLanding.warn('Could not look for the last played world', err))
+    if(id !== ConfigManager.getSelectedServer()) return
+    // A world that is open cannot be opened twice.
+    continueButton.hidden = !world || isGameRunning
+    if(world) continueButton.title = Lang.queryJS('landing.continueTitle', { world: world.name })
+}
+
+continueButton.onclick = async () => {
+    // It may have been deleted since the button was drawn.
+    const world = await lastWorld()
+    if(!world) return drawContinue()
+    if(launchBusy() || isOverlayVisible()) return
+    requestLaunch({ world: world.folder })
 }
 
 function showLaunchError(err){
@@ -473,6 +502,7 @@ function updateSelectedServer(serv){
         animateSettingsTabRefresh()
     }
     setLaunchEnabled(serv != null)
+    drawContinue()
 }
 // Real text is set in uibinder.js on distributionIndexDone.
 server_selection_button.innerHTML = '\u2022 ' + Lang.queryJS('landing.loading')
@@ -2418,6 +2448,7 @@ ipcRenderer.on('game-state', (event, arg) => {
     } else {
         document.getElementById('launch_button').classList.remove('running')
     }
+    drawContinue()
 })
 
 ipcRenderer.on('join-server', (event, server) => {

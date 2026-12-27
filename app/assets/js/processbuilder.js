@@ -371,6 +371,10 @@ class ProcessBuilder {
     }
 
     _processAutoConnectArg(args){
+        if(this.join?.world){
+            args.push('--quickPlaySingleplayer', this.join.world)
+            return
+        }
         // A server picked from the list wins over the distribution's own.
         const auto = FEATURES.serverConnect && ConfigManager.getAutoConnect() && this.server.rawServer.autoconnect
         const target = this.join ?? (auto ? this.server : null)

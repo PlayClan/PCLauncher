@@ -4475,10 +4475,15 @@ input:checked + .toggleSwitchSlider:before {
 
 /* Button which opens the server selection view. */
 /* Above Start, the row itself has no room beside the News button. */
-#join_again_button {
+#launch_shortcuts {
     position: absolute;
     left: 0;
     bottom: 100%;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+}
+#launch_shortcuts > button {
     background-color: transparent;
     border: none;
     cursor: pointer;
@@ -4488,11 +4493,11 @@ input:checked + .toggleSwitchSlider:before {
     transition: 0.25s ease;
     white-space: nowrap;
 }
-#join_again_button:hover,
-#join_again_button:focus-visible {
+#launch_shortcuts > button:hover,
+#launch_shortcuts > button:focus-visible {
     text-shadow: 0px 0px 20px #fff, 0px 0px 20px #fff;
 }
-#join_again_button[hidden] {
+#launch_shortcuts > button[hidden] {
     display: none;
 }
 

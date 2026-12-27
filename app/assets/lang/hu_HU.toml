@@ -16,6 +16,7 @@ playclanStatus = "PLAYCLAN SZERVEREK"
 playclanServers = "SZERVER STÁTUSZOK"
 news = "HÍREK"
 start = "INDÍTÁS"
+continueWorld = "Világ folytatása"
 joinAgain = "Újracsatlakozás"
 notSelected = "Nincs szerver kiválasztva"
 wait = "Kérlek várj..."
@@ -220,6 +221,7 @@ desc = "A PlayClan Launcher új verzióra frissült! Itt találhatók a legfriss
 close = "Bezárás"
 
 [js.landing]
+continueTitle = "Megnyitás: {world}"
 serverBusy = "Várakozás a szerverre..."
 rosettaTitle = "Rosetta szükséges"
 rosettaContent = "Ez a Minecraft verzió csak Intel Macen fut. Ahhoz, hogy itt is elinduljon, nyisd meg a Terminált, futtasd a <b>softwareupdate --install-rosetta</b> parancsot, majd indítsd el újra."

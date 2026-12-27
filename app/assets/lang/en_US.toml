@@ -16,6 +16,7 @@ playclanStatus = "PLAYCLAN SERVERS"
 playclanServers = "SERVER STATUSES"
 news = "NEWS"
 start = "START"
+continueWorld = "Continue world"
 joinAgain = "Join again"
 notSelected = "Server not selected"
 wait = "Please wait..."
@@ -220,6 +221,7 @@ desc = "PlayClan Launcher has been updated to the newest version! Here you can f
 close = "Close"
 
 [js.landing]
+continueTitle = "Open {world}"
 serverBusy = "Server busy, trying again..."
 rosettaTitle = "Rosetta is needed"
 rosettaContent = "This Minecraft version only runs on Intel Macs. To run it here, open Terminal, run <b>softwareupdate --install-rosetta</b>, then start again."
