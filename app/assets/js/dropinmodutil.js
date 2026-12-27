@@ -213,8 +213,7 @@ exports.scanForShaderpacks = function(instanceDir){
  * @returns {string} The file name of the enabled shaderpack.
  */
 exports.getEnabledShaderpack = function(instanceDir, usingFabricLoader){
-    instanceDir = path.join(instanceDir, "config/")
-    exports.validateDir(instanceDir)
+    instanceDir = path.join(instanceDir, 'config')
 
     let optionsShaders;
     if (usingFabricLoader) {
@@ -432,11 +431,11 @@ exports.copyGameSettings = (from, to, includePacks = false) => withStaging(to.di
         added += names.filter(name => !name.endsWith('.txt')).length
     }
 
-    const theirs = await fs.readFile(path.join(from.dir, GAME_OPTIONS))
+    const theirs = exports.hasGameSettings(from.dir) ? await fs.readFile(path.join(from.dir, GAME_OPTIONS)) : null
     const target = path.join(to.dir, GAME_OPTIONS)
     const current = await fs.pathExists(target) ? await fs.readFile(target) : null
-    const options = includePacks ? theirs : keepPackChoice(theirs, current)
-    if(current == null || !current.equals(options)){
+    const options = includePacks ? theirs : theirs && keepPackChoice(theirs, current)
+    if(options && !current?.equals(options)){
         if(current != null){
             await fs.writeFile(path.join(to.dir, `options-backup-${new Date().toISOString().replace(/[:.]/g, '-')}.txt`), current)
         }
@@ -901,6 +900,20 @@ exports.hasSomethingToImport = async function(dir) {
     }
 }
 
+/**
+ * The game folder that a player means by a folder. Other launchers, such as Prism, keep it one level further in.
+ *
+ * @returns {Promise<string|null>} Null when there is nothing in it to bring over.
+ */
+exports.findGameFolder = async function(dir) {
+    for(const candidate of [dir, path.join(dir, '.minecraft'), path.join(dir, 'minecraft')]){
+        const filled = await Promise.all([SCREENSHOT_DIR, RESOURCEPACK_DIR, SHADER_DIR].map(async name =>
+            (await fs.readdir(path.join(candidate, name)).catch(() => [])).some(file => !file.startsWith('.'))))
+        if(filled.includes(true) || fs.existsSync(path.join(candidate, SERVER_LIST)) || await exports.hasSomethingToImport(candidate)) return candidate
+    }
+    return null
+}
+
 /** Whether any version was ever played in this launcher. */
 exports.hasPlayed = function(instancesDir) {
     return fs.existsSync(instancesDir) && fs.readdirSync(instancesDir).some(id => !CustomVersions.isCustomId(id) && fs.existsSync(path.join(instancesDir, id, GAME_LOG)))
@@ -915,7 +928,7 @@ exports.hasPlayed = function(instancesDir) {
  * @param {boolean} [includePacks] See copyGameSettings.
  */
 exports.bringOver = async function(from, to, includePacks = false) {
-    if(exports.hasGameSettings(from.dir)) await exports.copyGameSettings(from, to, includePacks)
+    if(includePacks || exports.hasGameSettings(from.dir)) await exports.copyGameSettings(from, to, includePacks)
 
     await withStaging(to.dir, async staging => {
         for(const dir of [SAVES_DIR, SCREENSHOT_DIR]){

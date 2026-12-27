@@ -1009,14 +1009,14 @@ async function prepareImport(){
     document.getElementById('settingsImportContainer').hidden = !await DropinModUtil.hasSomethingToImport(DropinModUtil.officialMinecraftDir())
 }
 
-document.getElementById('settingsImportButton').onclick = async () => {
+/** Offers to bring what is in a game folder into the selected version. */
+async function importFrom(dir, title){
     const dist = await DistroAPI.getDistribution()
     const target = dist.getServerById(ConfigManager.getSelectedServer())
-    const title = Lang.queryJS('settings.importTitle')
     const instanceDir = selectedInstanceDir()
     const why = savesBusy(instanceDir)
     if(why) return tellSettings(title, Lang.queryJS(why), { tone: 'warning' })
-    const answer = await askToBring(dist, { id: null, dir: DropinModUtil.officialMinecraftDir() }, target, {
+    const answer = await askToBring(dist, { id: null, dir }, target, {
         title,
         content: Lang.queryJS('settings.importContent', { target: target.rawServer.name }),
         yes: Lang.queryJS('settings.importYes'),
@@ -1028,6 +1028,23 @@ document.getElementById('settingsImportButton').onclick = async () => {
     // The game folder exists now, and there may be worlds in it.
     await refreshPacksTab()
     tellSettings(title, Lang.queryJS('settings.imported', { target: target.rawServer.name }), { tone: 'success' })
+}
+
+document.getElementById('settingsImportButton').onclick = () => importFrom(DropinModUtil.officialMinecraftDir(), Lang.queryJS('settings.importTitle'))
+
+document.getElementById('settingsImportFolderButton').onclick = async () => {
+    const title = Lang.queryJS('settings.importFolderTitle')
+    const { filePaths: [picked] } = await remote.dialog.showOpenDialog(remote.getCurrentWindow(), {
+        // The folders of other launchers are often hidden ones.
+        properties: ['openDirectory', 'showHiddenFiles'],
+        defaultPath: path.dirname(DropinModUtil.officialMinecraftDir())
+    })
+    if(!picked) return
+    const dir = await DropinModUtil.findGameFolder(picked)
+    if(!dir) return tellSettings(title, Lang.queryJS('settings.importFolderNone'), { tone: 'warning', detail: picked })
+    const own = selectedInstanceDir()
+    if(fs.existsSync(own) && fs.realpathSync(own) === fs.realpathSync(dir)) return tellSettings(title, Lang.queryJS('settings.importFolderSame'), { tone: 'warning' })
+    await importFrom(dir, title)
 }
 
 // World backup.

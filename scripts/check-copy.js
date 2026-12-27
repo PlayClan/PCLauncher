@@ -277,6 +277,27 @@ const checks = {
         }
     },
 
+    async 'a folder of another launcher is understood'(){
+        const root = path.join(tmp, 'others')
+        const put = (file, text = 'x') => fs.outputFileSync(path.join(root, file), text)
+        put('prism/instance.cfg')
+        put('prism/.minecraft/screenshots/a.png')
+        put('packs/resourcepacks/p.zip')
+        put('nothing/notes.txt')
+        put('nothing/screenshots/.DS_Store')
+        assert.strictEqual(await util.findGameFolder(path.join(root, 'prism')), path.join(root, 'prism', '.minecraft'))
+        assert.strictEqual(await util.findGameFolder(path.join(root, 'packs')), path.join(root, 'packs'))
+        assert.strictEqual(await util.findGameFolder(path.join(root, 'nothing')), null)
+
+        // Without options of its own, a folder still gives its packs and leaves the player's options alone.
+        const version = name => ({ dir: path.join(root, name), fabric: false, shipped: new Set() })
+        put('mine/options.txt', 'fov:1')
+        await util.bringOver(version('packs'), version('mine'), true)
+        assert.strictEqual(fs.readFileSync(path.join(root, 'mine', 'options.txt'), 'utf8'), 'fov:1')
+        assert.deepStrictEqual(fs.readdirSync(path.join(root, 'mine')).sort(), ['options.txt', 'resourcepacks'])
+        assert.deepStrictEqual(fs.readdirSync(path.join(root, 'packs')), ['resourcepacks'])
+    },
+
     async 'an empty game size is not saved'(){
         const source = fs.readFileSync(path.join(assets, 'scripts', 'settings.js'), 'utf8')
         const [save] = /^function saveSettingsValues\(\)\{[^]*?^\}/m.exec(source)
