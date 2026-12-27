@@ -4,6 +4,7 @@
         <div class="modTabs" id="versionTabs" role="tablist">
             <button class="modTab" role="tab" id="versionTabOfficial" aria-controls="serverSelectList" aria-selected="true"><span data-lang='overlay.officialTab'></span></button>
             <button class="modTab" role="tab" id="versionTabCustom" aria-controls="customSelectList" aria-selected="false"><span data-lang='overlay.customTab'></span></button>
+            <button class="modTab" role="tab" id="versionTabPacks" aria-controls="modpackBrowsePane" aria-selected="false"><span data-lang='overlay.packsTab'></span></button>
         </div>
         <div id="serverSelectList" role="tabpanel">
             <div id="serverSelectListScrollable">
@@ -12,14 +13,37 @@
         </div>
         <div id="customSelectList" role="tabpanel" hidden>
             <div id="customSelectListScrollable"></div>
-            <div id="customActions">
-                <button class="modBtn" id="customNew"><span data-lang='overlay.newVersion'></span></button>
-                <button class="modBtn" id="customPackPick"><span data-lang='overlay.installPack'></span></button>
+            <button class="modBtn" id="customNew"><span data-lang='overlay.newVersion'></span></button>
+        </div>
+        <div id="modpackBrowsePane" role="tabpanel" hidden>
+            <div id="modpackInstalled">
+                <div class="settingsModsHeader"><span data-lang='overlay.yourPacks'></span></div>
+                <div id="modpackInstalledList"></div>
             </div>
-            <input type="file" id="customPackFile" accept=".mrpack" hidden>
+            <div class="settingsModsHeader" id="modpackHeader">
+                <span data-lang='settings.mods.browse'></span>
+                <button class="modBtn" id="customPackPick"><span data-lang='overlay.installPack'></span></button>
+                <input type="file" id="customPackFile" accept=".mrpack" hidden>
+            </div>
+            <div class="modToolbar">
+                <input type="search" class="modSearch" id="modpackBrowseSearch">
+                <select class="modSearch" id="modpackMinecraft"></select>
+                <div class="settingsSelectContainer modSort">
+                    <div class="settingsSelectSelected" id="modpackSortSelected" data-sort="downloads"></div>
+                    <div class="settingsSelectOptions" id="modpackSortOptions" hidden></div>
+                </div>
+            </div>
+            <p class="modStatus" id="modpackBrowseStatus" aria-live="polite"></p>
+            <div class="modWarning"><span data-lang='overlay.browseNotice'></span></div>
+            <div id="modpackBrowseResults"></div>
+            <button class="modBtn" id="modpackBrowseMore" hidden><span data-lang='settings.mods.more'></span></button>
         </div>
         <form id="customForm" hidden>
             <div id="customFields">
+                <label id="customPackVersionField" hidden>
+                    <span data-lang='overlay.packVersionLabel'></span>
+                    <select id="customPackVersion" class="modSearch"></select>
+                </label>
                 <div id="customPack" hidden>
                     <dl class="itemList" id="customPackItems"></dl>
                     <p class="modWarning" id="customPackNotice"></p>

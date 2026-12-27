@@ -69,6 +69,8 @@ async function client(){
     await client.search({ type: 'resourcepack', loader: 'minecraft', gameVersion: '26.2' })
     assert.deepStrictEqual(JSON.parse(new URL(calls[1].url).searchParams.get('facets')),
         [['project_type:resourcepack'], ['categories:minecraft'], ['versions:26.2']], 'packs have no client or server side')
+    await client.search({ type: 'modpack' })
+    assert.deepStrictEqual(JSON.parse(new URL(calls[2].url).searchParams.get('facets')), [['project_type:modpack']], 'a modpack brings its own loader and version')
 
     await rejects(client.version('gone'), 'notfound')
     await rejects(fakeClient({ '/version': () => answer(410) }).client.version('x'), 'gone')

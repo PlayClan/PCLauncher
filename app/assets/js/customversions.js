@@ -93,6 +93,7 @@ exports.toRawServer = function(record, discord){
         address: 'localhost',
         modules: [],
         custom: true,
+        modpack: record.modpack === true,
         loader: type,
         loaderVersion: version,
         javaOptions: { supported: `${record.java}.x`, suggestedMajor: record.java },

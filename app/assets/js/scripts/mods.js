@@ -1210,15 +1210,15 @@ async function dependencyText({ error, project }){
 
 /**
  * One Modrinth search: the box, the sort and the results. The Mods and Packs tabs
- * each have one, told apart by the prefix of their element ids.
+ * and the version select each have one, told apart by the prefix of their element ids.
  *
  * @param {string} prefix
  * @param {Object} tab
- * @param {() => {type: string, loader: string, gameVersion: string, showing: string, empty: string}} tab.query
+ * @param {() => {type: string, loader: string, gameVersion: string, showing: string, empty: string}} tab.query Without a loader or a game version any will do.
  * @param {() => Promise<() => void>} tab.identify Finds out what the installed files are, returns how to keep it.
  * @param {() => Map} tab.installed Installed projects by Modrinth id.
  * @param {(hit: object) => void} tab.install Puts in the newest version.
- * @param {(hit: object, button: HTMLElement) => void} tab.choose Asks which version, then puts it in.
+ * @param {(hit: object, button: HTMLElement) => void} [tab.choose] Asks which version, then puts it in.
  */
 function createBrowser(prefix, tab){
     const part = name => byId(`${prefix}${name}`)
@@ -1271,7 +1271,7 @@ function createBrowser(prefix, tab){
                         link)),
                 ...installed.has(hit.project_id)
                     ? [el('span', { className: 'modDone', textContent: modText('installed') })]
-                    : [modButton(modText('versions'), e => tab.choose(hit, e.currentTarget)), modButton(modText('install'), () => tab.install(hit))])
+                    : [tab.choose && modButton(modText('versions'), e => tab.choose(hit, e.currentTarget)), modButton(modText('install'), () => tab.install(hit))])
         }))
         part('BrowseStatus').textContent = browse.hits.length ? showing : empty
         part('BrowseMore').hidden = browse.hits.length >= browse.total

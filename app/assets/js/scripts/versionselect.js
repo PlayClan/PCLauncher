@@ -6,12 +6,19 @@
 const ModPack = require('./assets/js/mrpack')
 const PackInstall = require('./assets/js/packinstall')
 
+// The tab that is open, and that the form goes back to.
+let versionPane = 'official'
 // The version being renamed, or null while the form makes a new one.
 let renamedVersion = null
-// The modpack the form is about: its file and what was read from it. Null for any other version.
+// The modpack the form is about, null for any other version. file and pack, which is what was read from it,
+// are missing while a pack from Modrinth is on its way. versions are the ones Modrinth has.
 let openedPack = null
 // Stops the install that is running, or null.
 let packInstall = null
+// Stops the download of the last pack file asked for.
+let packFetch = null
+// Pack files are fetched and removed one after another, they share one place.
+let packFiles = Promise.resolve()
 // Counts the loader lookups, so a late answer for an earlier choice is dropped.
 let loaderLookup = 0
 
@@ -26,18 +33,24 @@ function installerError(err){
     return ['notInstaller', 'wrongMinecraft', 'mismatch', 'wrongForge'].includes(err.code) ? overlayText(err.code, err.details) : null
 }
 
-/** Shows the official list, the player's list or the form. */
+/** Shows the official list, the player's own versions, the modpacks or the form, which belongs to the tab it was opened from. */
 function showVersionPane(pane){
+    if(pane !== 'form') leavePack()
     versionElement('serverSelectList').hidden = pane !== 'official'
     versionElement('customSelectList').hidden = pane !== 'custom'
+    versionElement('modpackBrowsePane').hidden = pane !== 'packs'
     versionElement('customForm').hidden = pane !== 'form'
+    if(pane === 'form') return
+    versionPane = pane
     versionElement('versionTabOfficial').setAttribute('aria-selected', String(pane === 'official'))
-    versionElement('versionTabCustom').setAttribute('aria-selected', String(pane !== 'official'))
+    versionElement('versionTabCustom').setAttribute('aria-selected', String(pane === 'custom'))
+    versionElement('versionTabPacks').setAttribute('aria-selected', String(pane === 'packs'))
+    if(pane === 'packs') browseModpacks()
 }
 
 function populateCustomListings(distro){
     const selected = ConfigManager.getSelectedServer()
-    const rows = distro.servers.filter(serv => serv.rawServer.custom).map(serv => {
+    const rowOf = serv => {
         const { id, name, icon, description, minecraftVersion } = serv.rawServer
         const element = (tag, className, text = '') => Object.assign(document.createElement(tag), { className, textContent: text })
 
@@ -63,7 +76,12 @@ function populateCustomListings(distro){
             action('✎', overlayText('rename'), () => openCustomForm(serv)),
             action('✕', overlayText('remove'), () => confirmDeleteVersion(serv)))
         return row
-    })
+    }
+    const own = distro.servers.filter(serv => serv.rawServer.custom)
+    const packs = own.filter(serv => serv.rawServer.modpack)
+    versionElement('modpackInstalledList').replaceChildren(...packs.map(rowOf))
+    versionElement('modpackInstalled').hidden = packs.length === 0
+    const rows = own.filter(serv => !serv.rawServer.modpack).map(rowOf)
     if(rows.length === 0){
         rows.push(Object.assign(document.createElement('p'), { className: 'customEmpty', textContent: overlayText('emptyCustom') }))
     }
@@ -75,6 +93,7 @@ function populateCustomListings(distro){
  * @param {{file: string, pack: Object}} [opened] The modpack to install instead.
  */
 async function openCustomForm(serv, opened = null){
+    leavePack()
     renamedVersion = serv?.rawServer.id ?? null
     openedPack = opened
     // An answer for the form as it was is of no use now.
@@ -91,15 +110,16 @@ async function openCustomForm(serv, opened = null){
     versionElement('customInstaller').value = ''
     versionElement('customCopyField').hidden = true
     versionElement('customCopyFrom').replaceChildren()
-    versionElement('customPack').hidden = !openedPack
+    versionElement('customPack').hidden = true
+    versionElement('customPackVersionField').hidden = true
     versionElement('customProgress').hidden = true
     versionElement('customBack').textContent = overlayText('back')
     name.value = serv?.rawServer.name ?? ''
     name.placeholder = serv?.rawServer.minecraftVersion ?? ''
-    submit.textContent = overlayText(renamedVersion ? 'save' : 'create')
+    submit.textContent = overlayText(renamedVersion ? 'save' : openedPack ? 'install' : 'create')
     submit.disabled = false
     status.textContent = ''
-    if(openedPack) showPack(openedPack.pack)
+    if(openedPack?.pack) showPack(openedPack.pack)
     showVersionPane('form')
     if(openedPack) return
     if(renamedVersion){
@@ -134,23 +154,122 @@ const keptForgeBuild = pack => forgeBuilds(pack).find(version => loaderClient('f
     commonDir: ConfigManager.getCommonDirectory(), gameVersion: pack.minecraft, version
 }))
 
+async function playableReleases(){
+    const manifest = await new MojangIndexProcessor(ConfigManager.getCommonDirectory(), '').loadVersionManifest()
+    return manifest && CustomVersions.playableReleases(manifest)
+}
+
+async function readPack(file){
+    const pack = await ModPack.read(file)
+    const releases = await playableReleases()
+    if(releases && !releases.includes(pack.minecraft)){
+        throw Object.assign(new Error('unsupported'), { code: 'unsupported', detail: `Minecraft ${pack.minecraft}` })
+    }
+    return pack
+}
+
 async function openPack(file){
     let pack
     try {
-        pack = await ModPack.read(file)
-        const manifest = await new MojangIndexProcessor(ConfigManager.getCommonDirectory(), '').loadVersionManifest()
-        if(manifest && !CustomVersions.playableReleases(manifest).includes(pack.minecraft)){
-            throw Object.assign(new Error('unsupported'), { code: 'unsupported', detail: `Minecraft ${pack.minecraft}` })
-        }
+        pack = await readPack(file)
     } catch(err) {
         console.error('Could not read the modpack', err)
         setOverlayContent(overlayText('packFailedTitle'), overlayText(PACK_FAULTS.includes(err.code) ? err.code : 'notPack'), overlayText('deleteBack'))
         setOverlayExtras({ tone: 'error', detail: String(err.detail ?? '').slice(0, 200) })
-        setOverlayHandler(() => toggleServerSelection(true))
+        setOverlayHandler(async () => {
+            await toggleServerSelection(true)
+            showVersionPane('packs')
+        })
         toggleOverlay(true)
         return
     }
     await openCustomForm(null, { file, pack })
+}
+
+/** The form lets go of its pack. A download stops, and the file goes once nothing uses it. */
+function leavePack(){
+    if(packInstall || !openedPack) return
+    openedPack = null
+    packFetch?.abort()
+    packFiles = packFiles.then(() => fs.promises.rm(PackInstall.packFile(ConfigManager.getInstanceDirectory()), { force: true }))
+        .catch(err => console.error('Could not remove a pack file', err))
+}
+
+/** Opens the form for a modpack on Modrinth, with its best version picked. */
+async function openProject(hit){
+    await openCustomForm(null, {})
+    const opened = openedPack
+    const status = versionElement('customStatus')
+    const select = versionElement('customPackVersion')
+    versionElement('customSubmit').disabled = true
+    status.textContent = overlayText('loadingVersions')
+    try {
+        const listed = await modrinth.projectVersions(hit.project_id, undefined, versionElement('modpackMinecraft').value)
+        if(openedPack !== opened) return
+        opened.versions = listed.filter(version => version.environment !== 'dedicated_server_only' && version.files.length)
+    } catch(err) {
+        if(openedPack !== opened) return
+        console.error('Could not list the versions of a modpack', err)
+        status.textContent = errorText(err)
+        return
+    }
+    if(opened.versions.length === 0){
+        status.textContent = overlayText('packNoVersion')
+        return
+    }
+    select.replaceChildren(...opened.versions.map(({ id, version_number: number, game_versions: games, version_type: type }) =>
+        new Option([number, `Minecraft ${games.join(', ')}`, type !== 'release' && modText(`type_${type}`)].filter(Boolean).join(' \u00b7 '), id)))
+    select.value = Modrinth.preferredVersion(opened.versions).id
+    versionElement('customPackVersionField').hidden = false
+    await loadPackVersion()
+}
+
+/** Fetches the picked version of the pack and shows what is in it. */
+async function loadPackVersion(){
+    const opened = openedPack
+    const version = opened.versions.find(({ id }) => id === versionElement('customPackVersion').value)
+    const { filename, url, size, hashes } = Modrinth.primaryFile(version)
+    const bar = versionElement('customProgress')
+    const status = versionElement('customStatus')
+    const file = PackInstall.packFile(ConfigManager.getInstanceDirectory())
+    packFetch?.abort()
+    const fetch = packFetch = new AbortController()
+    let got = 0
+    const progress = bytes => {
+        got += bytes
+        if(packFetch !== fetch || fetch.signal.aborted) return
+        bar.value = Math.min(100, got / size * 100)
+        status.textContent = overlayText('packFetching', { received: fileSize(got), size: fileSize(size) })
+    }
+    opened.pack = null
+    versionElement('customPack').hidden = true
+    versionElement('customInstallerField').hidden = true
+    versionElement('customSubmit').disabled = true
+    bar.hidden = false
+    progress(0)
+    let failure
+    try {
+        const reading = packFiles.then(async () => {
+            fetch.signal.throwIfAborted()
+            await PackInstall.download({ path: filename, urls: [url], sha512: hashes.sha512 }, file, { userAgent, signal: fetch.signal, received: progress })
+            return readPack(file)
+        })
+        packFiles = reading.catch(() => {})
+        opened.pack = await reading
+        opened.file = file
+    } catch(err) {
+        failure = err
+    }
+    // Left, or another version was picked meanwhile.
+    if(openedPack !== opened || packFetch !== fetch) return
+    bar.hidden = true
+    status.textContent = failure ? packError(failure) : ''
+    if(failure){
+        console.error('Could not get the modpack', failure)
+        return
+    }
+    versionElement('customSubmit').disabled = false
+    showPack(opened.pack)
 }
 
 function showPack(pack){
@@ -159,20 +278,21 @@ function showPack(pack){
     const mods = [...pack.files, ...pack.overrides].filter(({ path: name }) => /^mods\/.+\.jar$/i.test(name))
     const optional = mods.filter(mod => mod.optional).length
     versionElement('customPackItems').replaceChildren(...[
-        [overlayText('packRow'), `${pack.name} ${pack.version}`],
+        [overlayText('packRow'), pack.name.includes(pack.version) ? pack.name : `${pack.name} ${pack.version}`],
         ['Minecraft', pack.minecraft],
         [overlayText('packLoader'), [CustomVersions.LOADERS[type], version].filter(Boolean).join(' ')],
         [overlayText('packMods'), mods.length],
         ...(optional ? [[overlayText('packOptional'), optional]] : []),
         [overlayText('packSize'), fileSize(total(pack.files))]
     ].flatMap(([label, value]) => [el('dt', { textContent: label }), el('dd', { textContent: value })]))
+    versionElement('customPack').hidden = false
     const unchecked = ModPack.unchecked(pack)
     versionElement('customPackNotice').textContent = overlayText('packNotice', { count: unchecked })
     versionElement('customPackNotice').hidden = unchecked === 0
 
-    versionElement('customName').value = pack.name
+    // A name the player typed stays when another version of the pack is picked.
+    versionElement('customName').value ||= pack.name
     versionElement('customName').placeholder = CustomVersions.defaultName(pack.minecraft, type)
-    versionElement('customSubmit').textContent = overlayText('install')
     if(type === 'forge' && !keptForgeBuild(pack)){
         versionElement('customInstallerField').hidden = false
         versionElement('customForgeLink').href = forgePage(pack.minecraft)
@@ -225,6 +345,7 @@ async function installPack({ file, pack }, name){
         packInstall = null
         lock(false)
     }
+    leavePack()
     // The version select may be opening again just now, with the form still in it.
     if(!selected) await prepareServerSelectionList()
 }
@@ -339,14 +460,17 @@ function importForge(minecraft){
 }
 
 /**
- * @param {(id: string) => Promise<void>} [fill] Fills the game folder. The version is listed only once it has.
+ * @param {(id: string) => Promise<void>} [fill] Fills the game folder from a modpack. The version is listed only once it has.
  * @returns {Promise<boolean>} Whether the new version is the selected one now.
  */
 async function createVersion(minecraft, name, loader, fill){
     // Also leaves the version file on disk, for a later start without a connection.
     const versionJson = await new MojangIndexProcessor(ConfigManager.getCommonDirectory(), minecraft).getVersionJson()
     const record = CustomVersions.newRecord(minecraft, name, CustomVersions.javaMajor(versionJson), loader)
-    await fill?.(record.id)
+    if(fill){
+        record.modpack = true
+        await fill(record.id)
+    }
     ConfigManager.addCustomVersion(record)
     const distro = await applyCustomVersions()
     // The player may have gone on to something else meanwhile. The version waits in the list.
@@ -414,13 +538,41 @@ async function confirmDeleteVersion(serv){
     toggleOverlay(true, true)
 }
 
-// The launcher may have been closed in the middle of an install.
-PackInstall.sweep(ConfigManager.getInstanceDirectory()).catch(err => console.error('Could not remove an unfinished install', err))
+// The launcher may have been closed in the middle of an install. A new pack file waits for this.
+packFiles = PackInstall.sweep(ConfigManager.getInstanceDirectory())
+    .then(() => fs.promises.rm(PackInstall.packFile(ConfigManager.getInstanceDirectory()), { force: true }))
+    .catch(err => console.error('Could not remove an unfinished install', err))
+
+/* Modpacks on Modrinth */
+
+const modpackBrowser = createBrowser('modpack', {
+    query: () => ({ type: 'modpack', gameVersion: versionElement('modpackMinecraft').value, showing: '', empty: overlayText('packsNone') }),
+    // A pack can be installed any number of times.
+    identify: async () => () => {},
+    installed: () => new Map(),
+    install: openProject
+})
+// settings.js ran before this sort list was on the page.
+bindSettingsSelect()
+
+async function browseModpacks(){
+    const minecraft = versionElement('modpackMinecraft')
+    if(minecraft.options.length === 0) minecraft.append(new Option(overlayText('anyMinecraft'), ''))
+    modpackBrowser.open()
+    if(minecraft.options.length > 1) return
+    const releases = await playableReleases()
+    // Opened twice while Mojang answered, it is still one list.
+    if(releases && minecraft.options.length === 1) minecraft.append(...releases.map(id => new Option(id, id)))
+}
+
+versionElement('versionTabPacks').onclick = () => showVersionPane('packs')
+versionElement('modpackMinecraft').onchange = () => modpackBrowser.reset()
+versionElement('customPackVersion').onchange = loadPackVersion
 
 versionElement('versionTabOfficial').onclick = () => showVersionPane('official')
 versionElement('versionTabCustom').onclick = () => showVersionPane('custom')
 versionElement('customNew').onclick = () => openCustomForm()
-versionElement('customBack').onclick = () => packInstall ? packInstall.abort() : showVersionPane('custom')
+versionElement('customBack').onclick = () => packInstall ? packInstall.abort() : showVersionPane(versionPane)
 versionElement('customPackPick').onclick = () => versionElement('customPackFile').click()
 versionElement('customPackFile').onchange = async e => {
     const [picked] = e.target.files

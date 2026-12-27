@@ -101,8 +101,10 @@ function createClient({ userAgent, request = httpsRequest, now = Date.now }){
 
     return {
         search({ query = '', type = 'mod', loader, gameVersion, sort = 'relevance', offset = 0, limit = 20 }){
+            const facets = [[`project_type:${type}`]]
             // Entries of one facet are alternatives, so any of the loaders will do.
-            const facets = [[`project_type:${type}`], [].concat(loader).map(l => `categories:${l}`), [`versions:${gameVersion}`]]
+            if(loader) facets.push([].concat(loader).map(l => `categories:${l}`))
+            if(gameVersion) facets.push([`versions:${gameVersion}`])
             // Packs have no client or server side to filter on.
             if(type === 'mod') facets.push(CLIENT_ENVIRONMENTS.map(e => `environment:${e}`))
             return api('/search', { query: { query, index: sort, offset, limit, facets } })
@@ -114,7 +116,7 @@ function createClient({ userAgent, request = httpsRequest, now = Date.now }){
 
         projectVersions(project, loader, gameVersion){
             return api(`/project/${encodeURIComponent(project)}/version`, { query: {
-                loaders: [].concat(loader), game_versions: [gameVersion], include_changelog: 'false'
+                ...(loader && { loaders: [].concat(loader) }), ...(gameVersion && { game_versions: [gameVersion] }), include_changelog: 'false'
             } })
         },
 

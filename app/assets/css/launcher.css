@@ -1900,7 +1900,8 @@ input:checked + .toggleSwitchSlider:before {
     min-height: 16px;
     margin: 0px 0px 8px;
 }
-#modBrowseMore {
+#modBrowseMore,
+#modpackBrowseMore {
     display: block;
     margin: 4px auto 0px;
 }
@@ -1997,7 +1998,8 @@ input:checked + .toggleSwitchSlider:before {
 .modRow:not([enabled]) > .modIcon {
     filter: grayscale(100%);
 }
-#modBrowseResults .modRow > .modIcon {
+#modBrowseResults .modRow > .modIcon,
+#modpackBrowseResults .modRow > .modIcon {
     filter: none;
 }
 
@@ -5204,9 +5206,7 @@ input:checked + .toggleSwitchSlider:before {
     font-size: 13px;
     text-align: center;
 }
-#customActions {
-    display: flex;
-    gap: 8px;
+#customNew {
     margin-top: 10px;
     flex-shrink: 0;
 }
@@ -5217,8 +5217,26 @@ input:checked + .toggleSwitchSlider:before {
     width: var(--versionWidth);
     min-height: 0;
 }
-/* The form is taller than a list, and in a small window only its fields scroll. */
-#serverSelectContent:has(> #customForm:not([hidden])) {
+/* Modpacks on Modrinth. */
+#modpackBrowsePane {
+    flex: 1;
+    width: var(--versionWidth);
+    min-height: 0;
+    overflow-y: auto;
+    padding: 0px 8px;
+    text-align: left;
+}
+#modpackMinecraft {
+    flex: 0 0 150px;
+    color-scheme: dark;
+}
+#modpackHeader {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+}
+/* The form and the modpacks are taller than a list, and in a small window only their middle scrolls. */
+#serverSelectContent:has(> #customForm:not([hidden]), > #modpackBrowsePane:not([hidden])) {
     --versionWidth: min(620px, 80vw);
     height: 92%;
 }
@@ -5237,13 +5255,16 @@ input:checked + .toggleSwitchSlider:before {
     flex: 1 0 240px;
 }
 #customFields > #customInstallerField,
+#customFields > #customPackVersionField,
 #customFields > #customPack {
     flex-basis: 100%;
 }
-#customFields::-webkit-scrollbar {
+#customFields::-webkit-scrollbar,
+#modpackBrowsePane::-webkit-scrollbar {
     width: 2px;
 }
-#customFields::-webkit-scrollbar-thumb {
+#customFields::-webkit-scrollbar-thumb,
+#modpackBrowsePane::-webkit-scrollbar-thumb {
     background: rgba(255, 255, 255, 0.5);
 }
 #customForm label {

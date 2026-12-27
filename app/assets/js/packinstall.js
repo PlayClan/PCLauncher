@@ -19,6 +19,9 @@ const fault = (code, detail, cause) => Object.assign(new Error(`${code}: ${detai
 
 const sweep = instancesDir => fs.remove(path.join(instancesDir, STAGING))
 
+/** Where a pack from Modrinth waits until it is installed. */
+const packFile = instancesDir => path.join(instancesDir, `${STAGING}.mrpack`)
+
 /** GET a file. The checksum decides whether it is the right one, so a redirect may lead to any host. */
 async function open(request, url, options){
     for(let left = REDIRECTS;; left--){
@@ -33,7 +36,15 @@ async function open(request, url, options){
     }
 }
 
-async function download({ path: name, urls, sha512 }, to, { request, userAgent, signal, received }){
+/**
+ * Download a file that has to match its checksum.
+ *
+ * @param {{path: string, urls: string[], sha512: string}} source path is what errors call it.
+ * @param {string} to
+ * @param {Object} options
+ * @param {(bytes: number) => void} options.received Told of every piece. Below zero when a try failed and its pieces are lost.
+ */
+async function download({ path: name, urls, sha512 }, to, { request = httpsRequest, userAgent, signal, received }){
     await fs.ensureDir(path.dirname(to))
     let failure
     // Twice each, one lost connection should not end an install of hundreds of files.
@@ -134,4 +145,4 @@ async function install({ file, pack, instancesDir, id, userAgent, signal, onProg
     }
 }
 
-module.exports = { install, sweep }
+module.exports = { install, download, sweep, packFile }
