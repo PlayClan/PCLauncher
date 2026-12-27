@@ -589,12 +589,37 @@ async function fallback(){
     assert.deepStrictEqual(stuck.left, ['sodium breaks', 'options depends', 'extra depends'])
 }
 
+async function moving(dir){
+    assert.deepStrictEqual(['26.4.2', '26.4.1', '26.4', '1.21.4'].map(store.beforeHotfix), [['26.4', '26.4.1'], ['26.4'], [], []])
+
+    const at = (id, type = 'release') => ({ id, project_id: id[0], version_type: type })
+    const items = ['build', 'same', 'onlyBeta', 'gone', 'mine', 'old', 'there', 'twin'].map(sha1 => ({ sha1, path: path.join(dir, `${sha1}.jar`) }))
+    const { moves, dropped } = store.planMove(items, {
+        current: { build: at('a1'), same: at('b1'), onlyBeta: at('c1'), gone: at('d1'), there: at('e1'), twin: at('a0') },
+        releases: { build: at('a2'), same: at('b1'), there: at('e2'), twin: at('a2') },
+        latest: { build: at('a3', 'beta'), same: at('b1'), onlyBeta: at('c2', 'beta'), there: at('e2'), twin: at('a3', 'beta') }
+    }, { taken: new Set(['e']), runsHere: item => item.sha1 === 'mine' })
+    assert.deepStrictEqual(moves.map(m => [m.item.sha1, m.version.id, Boolean(m.version.file)]), [
+        ['build', 'a2', false], ['same', 'b1', true], ['onlyBeta', 'c2', false], ['mine', items[4].path, true]
+    ], 'a build for the new Minecraft, or the same file where that is the one')
+    assert.deepStrictEqual(dropped.map(d => [d.item.sha1, d.known]), [['gone', true], ['old', false]])
+
+    // Committing moves files, the version they came from must keep its own.
+    fs.outputFileSync(items[4].path, 'jar')
+    const to = path.join(dir, 'to')
+    const staged = await store.stage(null, to, [{ version: moves[3].version }])
+    await store.commit(to, staged, { modsDir: path.join(to, 'mods') })
+    assert.strictEqual(fs.readFileSync(path.join(to, 'mods', 'mine.jar'), 'utf8'), 'jar')
+    assert.ok(fs.existsSync(items[4].path), 'the original stays')
+}
+
 async function main(){
     const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'modrinth-check-'))
     try {
         await client()
         await pins()
         await fallback()
+        await moving(path.join(dir, 'moving'))
         holds(path.join(dir, 'holds'))
         await fabric(path.join(dir, 'fabric'))
         await downloads(dir)

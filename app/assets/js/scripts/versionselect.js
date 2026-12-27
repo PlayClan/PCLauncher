@@ -105,14 +105,15 @@ async function openCustomForm(serv){
     select.focus()
 }
 
-/** Lists where a new version can take worlds and settings from. Nothing is picked to begin with. */
+/** Lists where a new version can take worlds, settings and mods from. Nothing is picked to begin with. */
 async function showCopySources(){
     const distro = await DistroAPI.getDistribution()
     const candidates = [
         [OFFICIAL_SOURCE, overlayText('copyOfficial'), DropinModUtil.officialMinecraftDir()],
         ...distro.servers.map(serv => [serv.rawServer.id, serv.rawServer.name, path.join(ConfigManager.getInstanceDirectory(), serv.rawServer.id)])
     ]
-    const useful = await Promise.all(candidates.map(([, , dir]) => DropinModUtil.hasSomethingToImport(dir)))
+    const useful = await Promise.all(candidates.map(async ([id, , dir]) => await DropinModUtil.hasSomethingToImport(dir)
+        || (id !== OFFICIAL_SOURCE && enabledMods(distro.getServerById(id)).length > 0)))
     const sources = candidates.filter((_, i) => useful[i])
     versionElement('customCopyFrom').replaceChildren(new Option(overlayText('copyNothing'), ''), ...sources.map(([value, label]) => new Option(label, value)))
     versionElement('customCopyField').hidden = sources.length === 0

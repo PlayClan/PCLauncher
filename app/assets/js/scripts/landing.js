@@ -261,7 +261,8 @@ async function offerBringOver(dist, target){
 }
 
 /**
- * Show what a game folder holds and copy it into a version once the player agrees.
+ * Show what a game folder holds and copy it into a version once the player agrees. Mods come
+ * along between versions with the same loader, and the ones that cannot are listed.
  *
  * @param {Object} dist The distribution.
  * @param {{id: string?, dir: string}} source The folder to copy from.
@@ -274,7 +275,15 @@ async function askToBring(dist, source, target, { title, content, yes, no, faile
         [Lang.queryJS('landing.bringOverWorlds'), await DropinModUtil.countWorlds(source.dir)],
         [Lang.queryJS('landing.bringOverScreenshots'), await DropinModUtil.countScreenshots(source.dir)]
     ].filter(([, count]) => count > 0)
-    items.push([Lang.queryJS('landing.bringOverSettings'), '\u2713'])
+    if(DropinModUtil.hasGameSettings(source.dir) || fs.existsSync(path.join(source.dir, 'servers.dat'))){
+        items.push([Lang.queryJS('landing.bringOverSettings'), '\u2713'])
+    }
+    const from = dist.getServerById(source.id)
+    const mods = modsToBring(from, target)
+    if(mods.length){
+        const version = target.rawServer.minecraftVersion
+        items.push([Lang.queryJS('landing.bringOverMods'), from.rawServer.minecraftVersion === version ? mods.length : modText('bringCount', { count: mods.length, version })])
+    }
 
     return new Promise(resolve => {
         let replaced = false
@@ -289,12 +298,12 @@ async function askToBring(dist, source, target, { title, content, yes, no, faile
             toggleOverlay(false)
             resolve(answer)
         }
-        const tell = (message, extras) => {
+        const tell = (message, extras, { heading = Lang.queryJS('landing.bringOverBusyTitle'), answer = false } = {}) => {
             if(replaced) return
             setOverlayReplacedHandler(null)
-            setOverlayContent(title, message, Lang.queryJS('settings.ok'))
+            setOverlayContent(heading, message, Lang.queryJS('settings.ok'))
             watchReplaced()
-            setOverlayHandler(() => finish(false))
+            setOverlayHandler(() => finish(answer))
             setOverlayExtras(extras)
             toggleOverlay(true)
         }
@@ -309,15 +318,22 @@ async function askToBring(dist, source, target, { title, content, yes, no, faile
             tell(Lang.queryJS('settings.copying'), { busy: true })
             try {
                 const shippedBy = servers => new Set(servers.flatMap(serv => serv.modules.map(mdl => mdl.rawModule.artifact?.path)))
-                await changeMods(() => DropinModUtil.bringOver(
-                    { dir: source.dir, fabric: fs.existsSync(path.join(source.dir, 'config', 'iris.properties')), shipped: shippedBy(dist.servers) },
-                    { dir: path.join(ConfigManager.getInstanceDirectory(), target.rawServer.id), fabric: CustomVersions.usesIris(target), shipped: shippedBy([target]) },
-                    packs
-                ))
-                finish('copied')
+                const left = await changeMods(async () => {
+                    await DropinModUtil.bringOver(
+                        { dir: source.dir, fabric: fs.existsSync(path.join(source.dir, 'config', 'iris.properties')), shipped: shippedBy(dist.servers) },
+                        { dir: path.join(ConfigManager.getInstanceDirectory(), target.rawServer.id), fabric: CustomVersions.usesIris(target), shipped: shippedBy([target]) },
+                        packs
+                    )
+                    return mods.length ? bringMods(mods, from, target, text => {
+                        if(!replaced) document.getElementById('overlayDesc').textContent = text
+                    }) : []
+                })
+                if(left.length === 0) return finish('copied')
+                tell(Lang.queryJS('landing.bringOverLeft', { target: target.rawServer.name }), { tone: 'warning', items: left },
+                    { heading: Lang.queryJS('landing.bringOverLeftTitle'), answer: 'copied' })
             } catch(err) {
                 loggerLanding.error('Could not bring over the older version', err)
-                tell(failed, { tone: 'error', detail: err.message.split(',')[0] })
+                tell(failed, { tone: 'error', detail: ERRORS[err.code] ? errorText(err) : err.message.split(',')[0] })
             }
         })
         // Escape clicks this button from script. That closes the question without deciding it.

@@ -1121,6 +1121,86 @@ function updateMods(keys){
     })
 }
 
+/* Taking mods along into another version */
+
+function enabledMods(serv){
+    if(CustomVersions.loaderOf(serv) === 'vanilla') return []
+    return readInventory(modContext(serv)).filter(i => i.enabled && i.exists && !i.unused)
+}
+
+/** What a copy between two versions takes along. Mods only run under their own loader. */
+function modsToBring(from, to){
+    if(!from || CustomVersions.loaderOf(from) !== CustomVersions.loaderOf(to)) return []
+    // A version of the distribution comes with its own mods, only the player's are missing there.
+    return enabledMods(from).filter(i => i.kind === 'added' || to.rawServer.custom)
+}
+
+/**
+ * Put mods of one version into another. For another Minecraft they arrive in builds made for
+ * it, with what those need. The version they come from is only read.
+ *
+ * @param {Object[]} mods From modsToBring.
+ * @param {(text: string) => void} say Told how far it is.
+ * @returns {Promise<[string, string][]>} The mods left behind, each with the reason.
+ */
+async function bringMods(mods, from, to, say){
+    const ctx = modContext(to)
+    const nameOf = item => rowName({ ...item, cached: modCache.lookup(item.cacheId) })
+    const put = staged => ModStore.commit(ctx.instanceDir, staged.map(({ version, path }) => ({ version, path })), { modsDir: ctx.modsDir, trash: trashFile })
+    try {
+        if(from.rawServer.minecraftVersion === ctx.gameVersion){
+            await put(await ModStore.stage(modrinth, ctx.instanceDir, mods.map(item => ({ version: ModStore.asFile(item) }))))
+            return []
+        }
+        const here = (await identify(await withMetadata(readInventory(ctx)))).items
+        const { items, current } = await identify(await withMetadata(mods))
+        const known = items.filter(i => i.current).map(i => i.sha1)
+        const [releases, latest] = await Promise.all([['release'], undefined].map(types => modrinth.latestByHash(known, ctx.loaders, ctx.gameVersion, types)))
+        // Only a Fabric jar says which Minecraft it accepts, so only that can be checked below.
+        const near = ctx.loaders.includes('fabric') ? ModStore.beforeHotfix(ctx.gameVersion) : []
+        const nearly = near.length ? await modrinth.latestByHash(known.filter(sha1 => !latest[sha1]), ctx.loaders, near) : {}
+        const { moves, dropped } = ModStore.planMove(items, { current, releases, latest: { ...nearly, ...latest } }, {
+            taken: new Set(here.map(i => projectOf(i) ?? i.sha1)),
+            runsHere: ({ meta }) => {
+                const wants = meta?.depends.minecraft
+                // Any version is what an author writes who never thought about it.
+                return Boolean(wants) && wants !== '*' && ModCompat.matches(ctx.gameVersion, wants) === true
+            }
+        })
+
+        // Both versions can hold a file of the same name.
+        const updates = moves.map(({ item, version }) => ({ item: { ...item, key: `from ${item.key}` }, version }))
+        const installed = installedProjects([...here, ...updates.map(u => u.item)])
+        const fetch = await ModStore.stager(modrinth, ctx.instanceDir)
+        const prepare = async (item, version) => {
+            say(modText('downloading', { n: updates.findIndex(u => u.item === item) + 1, total: updates.length, name: nameOf(item) }))
+            const plan = await ModStore.resolveInstall(modrinth, version, { loader: ctx.loaders, gameVersion: ctx.gameVersion, installed })
+            if(plan.error) return { error: await dependencyText(plan) }
+            const files = []
+            for(const needed of plan.versions){
+                const file = await fetch(needed)
+                files.push({ version: needed, path: file, meta: await stagedMeta(ctx, file) })
+            }
+            return { files, builtFor: await ModStore.builtFor(modrinth, version, updates.map(u => u.item)) }
+        }
+        // The build in use says nothing about which ones are too old for another Minecraft.
+        const older = async (item, newest) => item.current
+            ? ModStore.olderVersions(await modrinth.projectVersions(item.current.project_id, ctx.loaders, ctx.gameVersion), { ...newest, date_published: '' }, newest)
+            : []
+        const { ok, blocked } = await ModStore.fitUpdates(here.filter(i => !i.unused), updates, ctx.environment, { prepare, older })
+        say(modText('installing'))
+        await put(ok)
+
+        const names = modNames(items)
+        return [
+            ...dropped.map(({ item, known }) => [nameOf(item), modText(known ? 'noBuild' : 'notKnown', { version: ctx.gameVersion })]),
+            ...blocked.map(({ item, problem }) => [nameOf(item), typeof problem === 'string' ? problem : reasonText(problem, names)])
+        ]
+    } finally {
+        await ModStore.discard(ctx.instanceDir)
+    }
+}
+
 async function dependencyText({ error, project }){
     const [info] = await modrinth.projects([project]).catch(() => [])
     return modText(`dependency_${error}`, { name: info?.title ?? project })

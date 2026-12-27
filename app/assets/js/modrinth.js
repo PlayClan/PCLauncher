@@ -127,10 +127,10 @@ function createClient({ userAgent, request = httpsRequest, now = Date.now }){
             return hashes.length ? api('/version_files', { body: { hashes, algorithm: 'sha1' } }) : Promise.resolve({})
         },
 
-        /** The newest compatible version of the project behind each SHA-1. */
+        /** The newest compatible version of the project behind each SHA-1. Any of several game versions will do. */
         latestByHash(hashes, loader, gameVersion, versionTypes){
             return hashes.length ? api('/version_files/update', { body: {
-                hashes, algorithm: 'sha1', loaders: [].concat(loader), game_versions: [gameVersion],
+                hashes, algorithm: 'sha1', loaders: [].concat(loader), game_versions: [].concat(gameVersion),
                 ...(versionTypes ? { version_types: versionTypes } : {})
             } }) : Promise.resolve({})
         },

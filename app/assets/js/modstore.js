@@ -109,6 +109,45 @@ function planUpdates(items, { current, releases, latest }){
 }
 
 /**
+ * The versions that a hotfix came after: 26.4 and 26.4.1 for 26.4.2. Mods are often not
+ * marked for the hotfix. Before the year numbers, the third number could change anything.
+ */
+function beforeHotfix(gameVersion){
+    const [, drop, year, hotfix] = /^((\d+)\.\d+)\.(\d+)$/.exec(gameVersion) ?? []
+    return year >= 26 ? Array.from({ length: hotfix }, (_, n) => n ? `${drop}.${n}` : drop) : []
+}
+
+/** A jar already on disk, in the shape of a Modrinth version, so that both are put in alike. */
+const asFile = (item, version = { id: item.path, project_id: item.sha1, dependencies: [], date_published: '' }) => ({ ...version, file: item.path })
+
+/**
+ * What becomes of each mod in a version with another Minecraft: a build made for it, the
+ * same file where that is the one, or nothing.
+ *
+ * @param {Object[]} items Mods of the other version, each with a sha1.
+ * @param {{current: object, releases: object, latest: object}} byHash As for planUpdates, asked for the new Minecraft.
+ * @param {{taken: Set<string>, runsHere: (item: Object) => boolean}} options taken are the projects, or the SHA-1
+ *   of unknown files, already there. runsHere is asked about files that Modrinth does not know.
+ * @returns {{moves: {item: Object, version: Object}[], dropped: {item: Object, known: boolean}[]}}
+ */
+function planMove(items, { current, releases, latest }, { taken, runsHere }){
+    const seen = new Set(taken)
+    const moves = [], dropped = []
+    for(const item of items){
+        const now = current[item.sha1]
+        const project = now?.project_id ?? item.sha1
+        if(seen.has(project)) continue
+        seen.add(project)
+        // A beta that fits is better than no mod at all.
+        const next = now && ((now.version_type === 'release' && releases[item.sha1]) || latest[item.sha1])
+        if(next) moves.push({ item, version: next.id === now.id ? asFile(item, now) : next })
+        else if(!now && runsHere(item)) moves.push({ item, version: asFile(item) })
+        else dropped.push({ item, known: Boolean(now) })
+    }
+    return { moves, dropped }
+}
+
+/**
  * The versions to install for one the player picked: it and every required
  * dependency that is not there yet.
  *
@@ -150,8 +189,14 @@ async function resolveInstall(client, version, { loader, gameVersion, installed 
     return { versions }
 }
 
+async function copyJar(file, folder){
+    const target = path.join(folder, path.basename(file))
+    await fs.copy(file, target)
+    return target
+}
+
 /**
- * Downloads into a scratch folder, each version once. Nothing the game reads changes yet.
+ * Downloads into a scratch folder, or copies a file from asFile, each version once. Nothing the game reads changes yet.
  *
  * @returns {Promise<(version: object) => Promise<string>>} Gives the path of a version's jar.
  */
@@ -161,7 +206,8 @@ async function stager(client, instanceDir){
     const got = new Map()
     return async version => {
         if(!got.has(version.id)){
-            got.set(version.id, await client.download(primaryFile(version), path.join(root, String(got.size))))
+            const folder = path.join(root, String(got.size))
+            got.set(version.id, version.file ? await copyJar(version.file, folder) : await client.download(primaryFile(version), folder))
         }
         return got.get(version.id)
     }
@@ -431,5 +477,5 @@ async function commit(instanceDir, staged, { modsDir, trash, toPack }){
 
 module.exports = {
     flattenMods, load, save, overridePaths, revert, prune,
-    planUpdates, resolveInstall, builtFor, olderVersions, fitUpdates, hold, heldUpdates, stager, stage, discard, updateEntries, checkStaged, commit
+    planUpdates, planMove, beforeHotfix, asFile, resolveInstall, builtFor, olderVersions, fitUpdates, hold, heldUpdates, stager, stage, discard, updateEntries, checkStaged, commit
 }
