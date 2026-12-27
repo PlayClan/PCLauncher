@@ -474,17 +474,15 @@ exports.bringOptionsBack = function(instanceDir) {
  *
  * @param {string} instanceDir The version's game folder.
  * @param {import('child_process').ChildProcess} child The game.
+ * @param {function(number)} [onPlayed] Told the seconds of every game that turns out to be over.
  */
-exports.recordGame = function(instanceDir, child) {
+exports.recordGame = function(instanceDir, child, onPlayed = () => {}) {
     // Java could not be started.
     if(!child.pid) return
-    const record = path.join(instanceDir, `.running-${child.pid}`)
-    child.on('close', () => fs.remove(record).catch(err => console.warn('Could not remove', record, err)))
+    child.on('close', () => onPlayed(exports.takePlayTime(instanceDir, child.pid)))
     try {
-        for(const name of fs.readdirSync(instanceDir)){
-            if(GAME_RECORD.test(name) && !isRecordAlive(instanceDir, name)) fs.removeSync(path.join(instanceDir, name))
-        }
-        fs.writeFileSync(record, '')
+        onPlayed(exports.takePlayTime(instanceDir))
+        fs.writeFileSync(path.join(instanceDir, `.running-${child.pid}`), '')
     } catch(err) {
         // The game already runs, so this must not fail the launch.
         console.warn('Could not record the running game', err)
@@ -506,6 +504,35 @@ function isRecordAlive(instanceDir, name) {
     } catch(err) {
         return false
     }
+}
+
+/**
+ * Remove the notes of the games that are over, and tell how long those ran. A note goes before its
+ * time is returned, so no time is counted twice.
+ *
+ * shortcut: time the computer sleeps in the middle of a game counts too, count it apart if players mind.
+ *
+ * @param {string} instanceDir The version's game folder.
+ * @param {number} [closedNow] The process of a game that closed this moment.
+ * @returns {number} Seconds.
+ */
+exports.takePlayTime = function(instanceDir, closedNow) {
+    let seconds = 0
+    try {
+        for(const name of fs.readdirSync(instanceDir)){
+            const pid = Number(GAME_RECORD.exec(name)?.[1])
+            if(!pid || pid !== closedNow && isRecordAlive(instanceDir, name)) continue
+            const record = path.join(instanceDir, name)
+            const started = fs.statSync(record).mtimeMs
+            // The launcher was not there when this game closed, but the game's last log line was.
+            const ended = pid === closedNow ? Date.now() : fs.statSync(path.join(instanceDir, GAME_LOG), { throwIfNoEntry: false })?.mtimeMs ?? 0
+            fs.removeSync(record)
+            seconds += Math.max(0, ended - started) / 1000
+        }
+    } catch(err) {
+        console.warn('Could not read how long the game ran', instanceDir, err)
+    }
+    return seconds
 }
 
 /**

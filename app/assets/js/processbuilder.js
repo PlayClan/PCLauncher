@@ -104,7 +104,7 @@ class ProcessBuilder {
         if(ConfigManager.getLaunchDetached()){
             child.unref()
         }
-        DropinModUtil.recordGame(this.gameDir, child)
+        DropinModUtil.recordGame(this.gameDir, child, seconds => ConfigManager.addPlayTime(this.server.rawServer.id, seconds))
         
         ipcRenderer.send('game-launched')
 

@@ -111,7 +111,9 @@ const DEFAULT_CONFIG = {
     authenticationDatabase: {},
     modConfigurations: [],
     javaConfig: {},
-    customVersions: []
+    customVersions: [],
+    // In seconds. The total is kept apart, so it outlives deleted versions.
+    playTime: { total: 0, versions: {} }
 }
 
 let config = null
@@ -648,8 +650,20 @@ exports.importLaunchSettings = function(id, { memory, java, args, fullscreen, wi
     exports.save()
 }
 
+/** Count the time of a finished game, for its version and in total. */
+exports.addPlayTime = function(id, seconds){
+    if(!(seconds > 0)) return
+    config.playTime.total += seconds
+    config.playTime.versions[id] = exports.getPlayTime(id) + seconds
+    exports.save()
+}
+
+/** @returns {number} The seconds played with a version, or with every version there ever was. */
+exports.getPlayTime = id => id == null ? config.playTime.total : config.playTime.versions[id] ?? 0
+
 exports.removeCustomVersion = function(id){
     config.customVersions = config.customVersions.filter(record => record.id !== id)
+    delete config.playTime.versions[id]
     if(config.settings.launcher.startupVersion === id){
         config.settings.launcher.startupVersion = 'noversion'
     }

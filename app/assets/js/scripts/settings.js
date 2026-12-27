@@ -1013,6 +1013,31 @@ function prepareOwnLaunch(){
     }
 }
 
+// Play time.
+
+/** Counts the games that closed while the launcher was not running. */
+function settlePlayTime(){
+    const root = ConfigManager.getInstanceDirectory()
+    if(!fs.existsSync(root)) return
+    for(const entry of fs.readdirSync(root, { withFileTypes: true })){
+        if(entry.isDirectory()) ConfigManager.addPlayTime(entry.name, DropinModUtil.takePlayTime(path.join(root, entry.name)))
+    }
+}
+
+function playTimeText(seconds){
+    const hours = Math.floor(seconds / 3600)
+    const minutes = Math.floor(seconds % 3600 / 60)
+    return Lang.queryJS(hours ? 'settings.playHours' : 'settings.playMinutes', { hours, minutes })
+}
+
+function preparePlayTime(){
+    const id = ConfigManager.getSelectedServer()
+    document.getElementById('settingsPlayTime').textContent = Lang.queryJS('settings.playTime', {
+        version: playTimeText(id ? ConfigManager.getPlayTime(id) : 0),
+        total: playTimeText(ConfigManager.getPlayTime())
+    })
+}
+
 // Import from the official Minecraft Launcher, offered only when it has something.
 
 async function prepareImport(){
@@ -1932,6 +1957,8 @@ function bindInstantSave(){
   * @param {boolean} first Whether or not it is the first load.
   */
 async function prepareSettings(first = false) {
+    settlePlayTime()
+    preparePlayTime()
     if(first){
         setupSettingsTabs()
         initSettingsValidators()

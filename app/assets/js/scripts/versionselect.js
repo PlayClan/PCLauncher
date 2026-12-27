@@ -88,6 +88,7 @@ function populateCustomListings(distro){
         showVersionIcon(image, serv)
         const info = element('div', 'serverListingInfo')
         info.append(element('div', 'serverListingVersion', minecraftVersion), element('div', 'serverListingRevision', version))
+        if(ConfigManager.getPlayTime(id) >= 60) info.append(element('div', 'serverListingPlayed', playTimeText(ConfigManager.getPlayTime(id))))
         const details = element('div', 'serverListingDetails')
         details.append(element('span', 'serverListingName', name), element('span', 'serverListingDescription', description), info)
         listing.append(image, details)

@@ -2608,6 +2608,7 @@ ipcRenderer.on('game-state', (event, arg) => {
         document.getElementById('launch_button').classList.remove('running')
     }
     drawContinue()
+    preparePlayTime()
 })
 
 ipcRenderer.on('join-server', (event, server) => {

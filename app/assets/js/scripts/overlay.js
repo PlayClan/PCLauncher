@@ -366,6 +366,7 @@ function setAccountListingHandlers(){
 }
 
 async function populateServerListings(){
+    settlePlayTime()
     const distro = await DistroAPI.getDistribution()
     const giaSel = ConfigManager.getSelectedServer()
     const servers = distro.servers.filter(serv => !serv.rawServer.custom)
@@ -378,6 +379,7 @@ async function populateServerListings(){
                 <span class="serverListingDescription">${serv.rawServer.description}</span>
                 <div class="serverListingInfo">
                     <div class="serverListingVersion">${serv.rawServer.minecraftVersion}</div>
+                    ${ConfigManager.getPlayTime(serv.rawServer.id) >= 60 ? `<div class="serverListingPlayed">${playTimeText(ConfigManager.getPlayTime(serv.rawServer.id))}</div>` : ''}
                     ${serv.rawServer.mainServer ? `<div class="serverListingStarWrapper">
                         <svg id="Layer_1" viewBox="0 0 107.45 104.74" width="20px" height="20px">
                             <defs>

@@ -253,17 +253,31 @@ const checks = {
         // The game's command names its folder, as --gameDir does.
         const [first, second, other, otherJava] = await Promise.all([start(java, dir), start(java, dir), start(process.execPath, dir), start(java)])
         try {
-            util.recordGame(dir, first)
+            const played = []
+            util.recordGame(dir, first, seconds => played.push(Math.round(seconds)))
             util.recordGame(dir, second)
             assert.strictEqual(util.isGameAlive(dir), true)
+            // The first one started an hour ago.
+            const hourAgo = Date.now() / 1000 - 3600
+            fs.utimesSync(path.join(dir, `.running-${first.pid}`), hourAgo, hourAgo)
             await stop(second)
             assert.strictEqual(util.isGameAlive(dir), true, 'the first game still runs')
+            assert.strictEqual(util.takePlayTime(dir), 0, 'a running game is not over')
 
             const [record] = fs.readdirSync(dir)
+            // Closed while the launcher was off: from the note to the last line of the log.
+            fs.outputFileSync(path.join(dir, 'logs', 'latest.log'), '')
+            fs.utimesSync(path.join(dir, 'logs', 'latest.log'), 601, 601)
             fs.utimesSync(path.join(dir, record), 1, 1)
             assert.strictEqual(util.isGameAlive(dir), false, 'recorded before the machine started')
+            assert.strictEqual(util.takePlayTime(dir), 600)
+            assert.strictEqual(util.takePlayTime(dir), 0, 'counted once')
+            util.recordGame(dir, first, seconds => played.push(Math.round(seconds)))
+            fs.utimesSync(path.join(dir, `.running-${first.pid}`), hourAgo, hourAgo)
             await stop(first)
-            assert.deepStrictEqual(fs.readdirSync(dir), [])
+            assert.deepStrictEqual(played.filter(Boolean).map(seconds => Math.round(seconds / 60)), [60])
+            assert.deepStrictEqual(fs.readdirSync(dir), ['logs'])
+            assert.strictEqual(util.takePlayTime(at('missing')), 0)
 
             // The game closed after the launcher did, and its number went to another program.
             fs.writeFileSync(path.join(dir, record.replace(first.pid, other.pid)), '')

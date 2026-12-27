@@ -5285,6 +5285,14 @@ input:checked + .toggleSwitchSlider:before {
     padding: 0px 2px;
 }
 
+/* How long the version was played. */
+.serverListingPlayed {
+    font-size: 10px;
+    line-height: 12px;
+    color: lightgrey;
+    white-space: nowrap;
+}
+
 /* The revision version of the server's manifest. */
 .serverListingRevision {
     color: #969696;
