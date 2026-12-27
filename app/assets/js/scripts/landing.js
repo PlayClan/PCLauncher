@@ -30,6 +30,7 @@ const {
 
 // Internal Requirements
 const DiscordWrapper          = require('./assets/js/discordwrapper')
+const CrashHelp                              = require('./assets/js/crashhelp')
 const ProcessBuilder          = require('./assets/js/processbuilder')
 const ServerList              = require('./assets/js/serverlist')
 const { dialog } = require('electron')
@@ -229,18 +230,45 @@ function showLaunchError(err){
 const bringOverAnswered = new Set()
 
 /**
- * Before a version is played for the first time, offer to copy an older one's things into it.
+ * Before a version is played for the first time, offer what the player had before: an older
+ * version of this launcher or, for a new player, the official Minecraft Launcher.
  *
  * @returns {Promise<boolean>} Whether the launch should go on.
  */
 async function offerBringOver(dist, target){
     const id = target.rawServer.id
-    const source = !bringOverAnswered.has(id)
-        && DropinModUtil.findVersionToBringFrom(ConfigManager.getInstanceDirectory(), id, target.rawServer.minecraftVersion)
+    if(bringOverAnswered.has(id)) return true
+    const instances = ConfigManager.getInstanceDirectory()
+    let source = DropinModUtil.findVersionToBringFrom(instances, id, target.rawServer.minecraftVersion)
+    const official = DropinModUtil.officialMinecraftDir()
+    if(!source && !DropinModUtil.hasPlayed(instances) && await DropinModUtil.hasSomethingToImport(official)){
+        source = { id: null, dir: official }
+    }
     if(!source) return true
 
-    const title = Lang.queryJS('landing.bringOverTitle')
+    // The official launcher's question does not use the source name.
     const names = { source: dist.getServerById(source.id)?.rawServer.name ?? source.id, target: target.rawServer.name }
+    const answer = await askToBring(dist, source, target, {
+        title: Lang.queryJS('landing.bringOverTitle'),
+        content: Lang.queryJS(source.id ? 'landing.bringOverContent' : 'landing.bringOverOfficialContent', names),
+        yes: Lang.queryJS('landing.bringOverYes'),
+        no: Lang.queryJS('landing.bringOverNo')
+    })
+    // A launch that stops here asks again.
+    if(answer) bringOverAnswered.add(id)
+    return Boolean(answer)
+}
+
+/**
+ * Show what a game folder holds and copy it into a version once the player agrees.
+ *
+ * @param {Object} dist The distribution.
+ * @param {{id: string?, dir: string}} source The folder to copy from.
+ * @param {Object} target The version to copy into.
+ * @param {{title: string, content: string, yes: string, no: string}} text The question.
+ * @returns {Promise<'copied'|'declined'|false>} False when the question was left unanswered.
+ */
+async function askToBring(dist, source, target, { title, content, yes, no }){
     const items = [
         [Lang.queryJS('landing.bringOverWorlds'), await DropinModUtil.countWorlds(source.dir)],
         [Lang.queryJS('landing.bringOverScreenshots'), await DropinModUtil.countScreenshots(source.dir)]
@@ -254,13 +282,11 @@ async function offerBringOver(dist, target){
             replaced = true
             resolve(false)
         })
-        // Closes the question and says whether to launch. A launch that stops here asks again.
-        const finish = launch => {
-            if(launch) bringOverAnswered.add(id)
+        const finish = answer => {
             if(replaced) return
             setOverlayReplacedHandler(null)
             toggleOverlay(false)
-            resolve(launch)
+            resolve(answer)
         }
         const tell = (message, extras) => {
             if(replaced) return
@@ -272,7 +298,7 @@ async function offerBringOver(dist, target){
             toggleOverlay(true)
         }
 
-        setOverlayContent(title, Lang.queryJS('landing.bringOverContent', names), Lang.queryJS('landing.bringOverYes'), Lang.queryJS('landing.bringOverNo'))
+        setOverlayContent(title, content, yes, no)
         watchReplaced()
         setOverlayExtras({ items, option: Lang.queryJS('settings.copyPacks') })
         setOverlayHandler(async () => {
@@ -284,17 +310,17 @@ async function offerBringOver(dist, target){
                 const shippedBy = servers => new Set(servers.flatMap(serv => serv.modules.map(mdl => mdl.rawModule.artifact?.path)))
                 await changeMods(() => DropinModUtil.bringOver(
                     { dir: source.dir, fabric: fs.existsSync(path.join(source.dir, 'config', 'iris.properties')), shipped: shippedBy(dist.servers) },
-                    { dir: path.join(ConfigManager.getInstanceDirectory(), id), fabric: target.modules.some(mdl => mdl.rawModule.type === Type.Fabric), shipped: shippedBy([target]) },
+                    { dir: path.join(ConfigManager.getInstanceDirectory(), target.rawServer.id), fabric: target.modules.some(mdl => mdl.rawModule.type === Type.Fabric), shipped: shippedBy([target]) },
                     packs
                 ))
-                finish(true)
+                finish('copied')
             } catch(err) {
                 loggerLanding.error('Could not bring over the older version', err)
                 tell(Lang.queryJS('landing.bringOverFailed'), { tone: 'error', detail: err.message.split(',')[0] })
             }
         })
         // Escape clicks this button from script. That closes the question without deciding it.
-        setDismissHandler(e => finish(e.isTrusted))
+        setDismissHandler(e => finish(e.isTrusted && 'declined'))
         toggleOverlay(true, true)
     })
 }
@@ -574,20 +600,36 @@ function showGameCrash(serverId, reason, output){
     } catch(err) {
         loggerLanding.warn('Unable to save the game output.', err)
     }
+    const showLog = () => shell.showItemInFolder(logFile)
+    const cause = CrashHelp.diagnose(output)
+    let message = Lang.queryJS('landing.crashContent', { 'code': reason })
+    if(cause) message += `<br><br>${Lang.queryJS(`landing.crash_${cause.kind}`)}`
+    // With a fix to offer, the log moves to the second button.
     setOverlayContent(
         Lang.queryJS('landing.crashTitle'),
-        Lang.queryJS('landing.crashContent', { 'code': reason }),
-        Lang.queryJS('landing.crashShowLog')
+        message,
+        Lang.queryJS(cause?.tab ? `landing.crashFix_${cause.kind}` : 'landing.crashShowLog'),
+        cause?.tab ? Lang.queryJS('landing.crashShowLog') : undefined
     )
     setOverlayExtras({ tone: 'error' })
-    setOverlayHandler(() => {
-        shell.showItemInFolder(logFile)
+    setOverlayHandler(async () => {
         toggleOverlay(false)
+        if(cause?.tab) await openSettingsTab(cause.tab)
+        else showLog()
     })
-    setDismissHandler(() => {
+    // Escape clicks this button from script, and should only close.
+    setDismissHandler(e => {
+        if(cause?.tab && e.isTrusted) showLog()
         toggleOverlay(false)
     })
     toggleOverlay(true, true)
+}
+
+async function openSettingsTab(tabId){
+    const show = () => settingsNavItemListener(document.querySelector(`.settingsNavItem[rSc="${tabId}"]`), false)
+    if(getCurrentView() === VIEWS.settings) return show()
+    await prepareSettings()
+    switchView(getCurrentView(), VIEWS.settings, 500, 500, show)
 }
 
 /**

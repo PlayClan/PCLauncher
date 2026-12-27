@@ -171,6 +171,28 @@
                     <button class="settingsFolderButton" id="settingsBackupButton"><span data-lang='settings.minecraft.backupButton'></span></button>
                 </div>
             </div>
+            <div id="settingsBackupList"></div>
+            <div class="settingsFieldContainer">
+                <div class="settingsFieldLeft">
+                    <span class="settingsFieldTitle" id="title-PruneBackups"><span data-lang='settings.minecraft.prune'></span></span>
+                    <span class="settingsFieldDesc"><span data-lang='settings.minecraft.pruneDesc'></span></span>
+                </div>
+                <div class="settingsFieldRight">
+                    <label class="toggleSwitch">
+                        <input type="checkbox" cValue="PruneBackups" aria-labelledby="title-PruneBackups">
+                        <span class="toggleSwitchSlider"></span>
+                    </label>
+                </div>
+            </div>
+            <div class="settingsFieldContainer" id="settingsImportContainer" hidden>
+                <div class="settingsFieldLeft">
+                    <span class="settingsFieldTitle"><span data-lang='settings.minecraft.import'></span></span>
+                    <span class="settingsFieldDesc"><span data-lang='settings.minecraft.importDesc'></span></span>
+                </div>
+                <div class="settingsFolderButtons">
+                    <button class="settingsFolderButton" id="settingsImportButton"><span data-lang='settings.minecraft.importButton'></span></button>
+                </div>
+            </div>
         </div>
         <div id="settingsTabMods" class="settingsTab" style="display: none;">
             <div class="settingsTabHeader">

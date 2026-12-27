@@ -8,6 +8,8 @@ const ServerBrowser = require('./assets/js/serverbrowser')
 const loggerServers = LoggerUtil.getLogger('ServerBrowser')
 const serversList = document.getElementById('serversList')
 const serversSummary = document.getElementById('serversSummary')
+const serversSearch = document.getElementById('serversSearch')
+const joinAgainButton = document.getElementById('join_again_button')
 const playerTotal = document.getElementById('player_total')
 // The list is asked for again once it is this old, on opening and while the panel stays open.
 const SERVERS_FRESH_MS = 60000
@@ -36,6 +38,7 @@ async function showServers(){
         drawnByName.clear()
         topSection = null
     }
+    serversSearch.placeholder = serversSearch.ariaLabel = serverText('search')
     // An older list is better than none.
     if(frontPage) renderServers(await installedVersions())
     else if(!serversList.children.length) serversList.replaceChildren(...skeletonRows(6))
@@ -115,6 +118,15 @@ function renderServers({ versions, selected }){
         servers: servers.length
     })
 
+    const term = searchable(serversSearch.value.trim())
+    if(term){
+        const found = servers.filter(server => searchable([server.name, server.host, server.version, ...server.modes].join(' ')).includes(term))
+        keepChildren(serversList, [found.length
+            ? topServers(found, join, true)
+            : el('p', { className: 'serversMessage', textContent: serverText('noResults') })])
+        return
+    }
+
     // An event or a highlight can only be joined through its server's entry in the list.
     const events = featured.filter(event => listed.has(event.serverId))
         .map(event => ({ event, joining: join(listed.get(event.serverId)) }))
@@ -128,6 +140,14 @@ function renderServers({ versions, selected }){
             : el('p', { className: 'serversMessage', textContent: serverText('empty') })
     ].filter(Boolean))
 }
+
+// Without accents and case, so "tulelo" finds "Túlélő".
+const searchable = text => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
+
+serversSearch.oninput = async () => {
+    if(frontPage) renderServers(await installedVersions())
+}
+clearOnEscape(serversSearch)
 
 /** Makes these the element's children, without touching the ones already in place. */
 function keepChildren(parent, children){
@@ -169,8 +189,8 @@ function highlightsSection(picks, slots){
     return section
 }
 
-/** The best ranked servers, and the rest when asked for. */
-function topServers(servers, join){
+/** Favorites, then the best ranked servers, and the rest when asked for or searched for. */
+function topServers(servers, join, searching = false){
     if(!topSection){
         const element = serverSection(serverText('all'), 'serverRows', [])
         const more = modButton('', async () => {
@@ -181,11 +201,16 @@ function topServers(servers, join){
         topSection = { element, rows: element.lastElementChild, more }
     }
     const { element, rows, more } = topSection
-    const shown = allServersShown ? servers : servers.slice(0, SERVERS_AT_FIRST)
-    keepChildren(rows, shown.map((server, index) => {
+    element.firstElementChild.textContent = searching ? serverText('found', { count: servers.length }) : serverText('all')
+    const favorites = new Set(ConfigManager.getFavoriteServers())
+    const starred = servers.filter(server => favorites.has(server.id))
+    const ordered = [...starred, ...servers.filter(server => !favorites.has(server.id))]
+    const shown = allServersShown || searching ? ordered : ordered.slice(0, Math.max(SERVERS_AT_FIRST, starred.length))
+    keepChildren(rows, shown.map(server => {
         if(!rowsById.has(server.id)) rowsById.set(server.id, serverRow())
         const row = rowsById.get(server.id)
-        row.update(join(server), index + 1)
+        // The site's own place, wherever the row stands here.
+        row.update(join(server), frontPage.servers.indexOf(server) + 1)
         return row.element
     }))
     if(shown.length < servers.length){
@@ -268,8 +293,9 @@ function serverRow(){
     let join = el('div')
     const chevron = el('button', { className: 'serverChevron', ariaLabel: serverText('details'), title: serverText('details') })
     chevron.setAttribute('aria-expanded', 'false')
+    const star = el('button', { className: 'serverStar', onclick: () => toggleFavorite(server.id) })
     const head = el('div', { className: 'serverRowTop' },
-        rank, icon, el('div', { className: 'modMain' }, title, meta), ad, join, chevron)
+        rank, icon, el('div', { className: 'modMain' }, title, meta), ad, join, star, chevron)
 
     const summary = el('div')
     const details = el('div', { className: 'serverDetails', hidden: true }, summary, el('div'))
@@ -309,9 +335,38 @@ function serverRow(){
             join = next
         })
         element.toggleAttribute('offline', !server.online)
+        const favorite = ConfigManager.getFavoriteServers().includes(server.id)
+        star.textContent = favorite ? '\u2605' : '\u2606'
+        star.setAttribute('aria-pressed', String(favorite))
+        star.ariaLabel = serverText('favorite')
+        star.title = serverText(favorite ? 'unfavorite' : 'favorite')
         if(!details.hidden) drawSummary()
     }
     return { element, update }
+}
+
+async function toggleFavorite(id){
+    const favorites = ConfigManager.getFavoriteServers()
+    ConfigManager.setFavoriteServers(favorites.includes(id) ? favorites.filter(other => other !== id) : [...favorites, id])
+    ConfigManager.save()
+    renderServers(await installedVersions())
+}
+
+/** The button beside Start that goes back to the last joined server. */
+function drawJoinAgain(){
+    const last = ConfigManager.getLastServer()
+    joinAgainButton.hidden = !last
+    if(last) joinAgainButton.title = serverText('joinAgainTitle', { server: last.name })
+}
+window.drawJoinAgain = drawJoinAgain
+drawJoinAgain()
+
+joinAgainButton.onclick = async () => {
+    const last = ConfigManager.getLastServer()
+    // The list's entry is newer, the server may have moved since.
+    const server = frontPage?.servers.find(other => other.id === last.id) ?? last
+    const { versions } = await installedVersions()
+    await quickJoin(server, ServerBrowser.pickVersion(server, versions))
 }
 
 /** What the list already says about a server, shown when its line is opened. */
@@ -401,6 +456,10 @@ async function quickJoin(server, version){
         if(serv.rawServer.id !== ConfigManager.getSelectedServer()) updateSelectedServer(serv)
         // Back to the landing screen, where the launch shows its progress.
         if(eventsActive) document.getElementById('eventsButton').click()
+        const { id, name, host, port, version, minimum } = server
+        ConfigManager.setLastServer({ id, name, host, port, version, minimum })
+        ConfigManager.save()
+        drawJoinAgain()
         requestLaunch({ hostname: server.host, port: server.port })
     }
 

@@ -31,6 +31,7 @@ const GAME_LOG = path.join('logs', 'latest.log')
 // An empty file for each running game, named after its process id.
 const GAME_RECORD = /^\.running-(\d+)$/
 // Only folders named like this are ours to delete, Minecraft and the player also use the backups folder.
+const BACKUP_NAME = /^\d{4}-\d\d-\d\d_\d\d-\d\d-\d\d$/
 const UNFINISHED_BACKUP = /^\d{4}-\d\d-\d\d_\d\d-\d\d-\d\d\.partial$/
 // Larger than any real pack icon or metadata file.
 const PACK_FILE_LIMIT = 4 * 1024 * 1024
@@ -490,10 +491,7 @@ exports.isGameAlive = function(instanceDir) {
  * @returns {Promise<number>} How many worlds it has.
  */
 exports.countWorlds = async function(instanceDir) {
-    const saves = path.join(instanceDir, SAVES_DIR)
-    if(!await fs.pathExists(saves)) return 0
-    const worlds = await Promise.all((await fs.readdir(saves)).map(name => fs.pathExists(path.join(saves, name, 'level.dat'))))
-    return worlds.filter(Boolean).length
+    return (await worldsIn(path.join(instanceDir, SAVES_DIR))).length
 }
 
 /**
@@ -533,6 +531,70 @@ exports.backupWorlds = async function(instanceDir) {
     return target
 }
 
+// The names in a folder of saves that are worlds.
+async function worldsIn(saves){
+    if(!await fs.pathExists(saves)) return []
+    const names = await fs.readdir(saves)
+    const worlds = await Promise.all(names.map(name => fs.pathExists(path.join(saves, name, 'level.dat'))))
+    return names.filter((_, i) => worlds[i])
+}
+
+async function folderSize(dir){
+    let total = 0
+    for(const entry of await fs.readdir(dir, { withFileTypes: true, recursive: true })){
+        if(entry.isFile()) total += (await fs.stat(path.join(entry.parentPath, entry.name))).size
+    }
+    return total
+}
+
+/**
+ * The backups made by backupWorlds, newest first. Other things in the folder are left out.
+ *
+ * @param {string} instanceDir The version's game folder.
+ * @returns {Promise<{name: string, dir: string, worlds: string[], size: number}[]>}
+ */
+exports.listBackups = async function(instanceDir) {
+    const backups = path.join(instanceDir, BACKUP_DIR)
+    if(!await fs.pathExists(backups)) return []
+    const names = (await fs.readdir(backups, { withFileTypes: true }))
+        .filter(entry => entry.isDirectory() && BACKUP_NAME.test(entry.name))
+        .map(entry => entry.name)
+        .sort()
+        .reverse()
+    return Promise.all(names.map(async name => {
+        const dir = path.join(backups, name)
+        return { name, dir, worlds: await worldsIn(dir), size: await folderSize(dir) }
+    }))
+}
+
+/**
+ * Copy one world out of a backup, beside the worlds already there. Nothing is replaced:
+ * a taken name gets a number.
+ *
+ * @param {string} instanceDir The version's game folder.
+ * @param {string} backup A name from listBackups.
+ * @param {string} world One of that backup's worlds.
+ * @returns {Promise<string>} The folder name the world was restored under.
+ */
+exports.restoreWorld = async function(instanceDir, backup, world) {
+    if(!BACKUP_NAME.test(backup) || world !== path.basename(world) || world === '..') throw new Error('Not a world in a backup.')
+    const saves = path.join(instanceDir, SAVES_DIR)
+    await fs.ensureDir(saves)
+    let name = world
+    for(let n = 2; await fs.pathExists(path.join(saves, name)); n++) name = `${world} (${n})`
+    await withStaging(instanceDir, async staging => {
+        await copyTree(path.join(instanceDir, BACKUP_DIR, backup, world), path.join(staging, name))
+        await fs.move(path.join(staging, name), path.join(saves, name))
+    })
+    return name
+}
+
+/** Move a file or folder to the trash, and throw when the system will not. */
+exports.trash = async function(target) {
+    const res = await ipcRenderer.invoke(SHELL_OPCODE.TRASH_ITEM, target)
+    if(!res.result) throw new Error(res.error?.message ?? 'Could not move it to the trash.')
+}
+
 /**
  * Find what to offer before a version is played for the first time: the older version
  * that was played most recently. Versions the distribution dropped count too.
@@ -556,6 +618,29 @@ exports.findVersionToBringFrom = function(instancesDir, targetId, targetVersion)
     return played.sort((a, b) => b.at - a.at)[0] ?? null
 }
 
+/** Where the official Minecraft Launcher keeps the game, on each system. */
+exports.officialMinecraftDir = function(platform = process.platform, env = process.env, home = os.homedir()) {
+    if(platform === 'win32') return path.join(env.APPDATA ?? path.join(home, 'AppData', 'Roaming'), '.minecraft')
+    if(platform === 'darwin') return path.join(home, 'Library', 'Application Support', 'minecraft')
+    return path.join(home, '.minecraft')
+}
+
+/** Whether a game folder holds settings or a world that could be copied out of it. */
+exports.hasSomethingToImport = async function(dir) {
+    // A folder that cannot be read has nothing to offer, and must not stop a launch.
+    try {
+        return await exports.countWorlds(dir) > 0 || exports.hasGameSettings(dir)
+    } catch(err) {
+        console.warn('Could not look into the game folder', dir, err)
+        return false
+    }
+}
+
+/** Whether any version was ever played in this launcher. */
+exports.hasPlayed = function(instancesDir) {
+    return fs.existsSync(instancesDir) && fs.readdirSync(instancesDir).some(id => fs.existsSync(path.join(instancesDir, id, GAME_LOG)))
+}
+
 /**
  * Copy what a player would miss into a version they have not played: settings, worlds,
  * screenshots, the server list and, on request, packs. The source is only read.
@@ -571,9 +656,10 @@ exports.bringOver = async function(from, to, includePacks = false) {
         for(const dir of [SAVES_DIR, SCREENSHOT_DIR]){
             await copyMissing(path.join(from.dir, dir), path.join(to.dir, dir), staging)
         }
-        // Never played, so a server list already here is the one the launcher downloaded.
+        // In a version never played, a server list already here is the one the launcher downloaded.
+        // In a played one it is the player's, and stays.
         const servers = path.join(from.dir, SERVER_LIST)
-        if(await fs.pathExists(servers)){
+        if(await fs.pathExists(servers) && !(fs.existsSync(path.join(to.dir, GAME_LOG)) && fs.existsSync(path.join(to.dir, SERVER_LIST)))){
             await copyTree(servers, path.join(staging, SERVER_LIST))
             await fs.rename(path.join(staging, SERVER_LIST), path.join(to.dir, SERVER_LIST))
         }

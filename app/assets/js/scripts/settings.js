@@ -986,27 +986,147 @@ function confirmCopySettings(source, target){
     toggleOverlay(true, true)
 }
 
+// Import from the official Minecraft Launcher, offered only when it has something.
+
+async function prepareImport(){
+    document.getElementById('settingsImportContainer').hidden = !await DropinModUtil.hasSomethingToImport(DropinModUtil.officialMinecraftDir())
+}
+
+document.getElementById('settingsImportButton').onclick = async () => {
+    const dist = await DistroAPI.getDistribution()
+    const target = dist.getServerById(ConfigManager.getSelectedServer())
+    const title = Lang.queryJS('settings.importTitle')
+    const instanceDir = selectedInstanceDir()
+    const why = savesBusy(instanceDir)
+    if(why) return tellSettings(title, Lang.queryJS(why), { tone: 'warning' })
+    const answer = await askToBring(dist, { id: null, dir: DropinModUtil.officialMinecraftDir() }, target, {
+        title,
+        content: Lang.queryJS('settings.importContent', { target: target.rawServer.name }),
+        yes: Lang.queryJS('settings.importYes'),
+        no: Lang.queryJS('landing.cancel')
+    })
+    if(answer !== 'copied') return
+    // Start does not need to offer it again.
+    bringOverAnswered.add(target.rawServer.id)
+    // The game folder exists now, and there may be worlds in it.
+    await refreshPacksTab()
+    tellSettings(title, Lang.queryJS('settings.imported', { target: target.rawServer.name }), { tone: 'success' })
+}
+
 // World backup.
+
+// Kept when the player has asked for old ones to be cleared.
+const BACKUPS_KEPT = 5
+
+const selectedInstanceDir = () => path.join(ConfigManager.getInstanceDirectory(), ConfigManager.getSelectedServer())
+
+function tellSettings(title, message, extras){
+    setOverlayContent(title, message, Lang.queryJS('settings.ok'))
+    setOverlayHandler(null)
+    setOverlayExtras(extras)
+    toggleOverlay(true)
+}
+
+/** Why saves cannot be touched right now, if they cannot. */
+function savesBusy(instanceDir){
+    // An open world would be copied half-written.
+    if(isGameRunning || DropinModUtil.isGameAlive(instanceDir)) return 'settings.backupGameRunning'
+    return pendingChanges ? 'settings.waitForDownloads' : null
+}
+
+const fileSize = bytes => bytes >= 1e9 ? `${(bytes / 1e9).toFixed(1)} GB`
+    : bytes >= 1e6 ? `${(bytes / 1e6).toFixed(1)} MB`
+        : `${Math.ceil(bytes / 1e3)} KB`
+
+/** "2026-12-27_11-15-30" as the player writes dates. */
+function backupDate(name){
+    const [day, time] = name.split('_')
+    const date = new Date(`${day}T${time.replaceAll('-', ':')}`)
+    return date.toLocaleString(ConfigManager.getLanguage().replace('_', '-'), { dateStyle: 'medium', timeStyle: 'short' })
+}
+
+let backupListDrawn = 0
+
+async function prepareBackupList(){
+    const list = document.getElementById('settingsBackupList')
+    const generation = ++backupListDrawn
+    const backups = await DropinModUtil.listBackups(selectedInstanceDir())
+    if(generation !== backupListDrawn) return
+    list.replaceChildren(...backups.map(backup => {
+        const date = backupDate(backup.name)
+        const restore = modButton(Lang.queryJS('settings.restore'), () => askRestore(backup))
+        restore.disabled = backup.worlds.length === 0
+        const remove = modButton(Lang.queryJS('settings.deleteBackup'), () => askDeleteBackup(backup))
+        return el('div', { className: 'settingsBackupRow' },
+            el('div', { className: 'modMain' },
+                el('span', { className: 'modName', textContent: date }),
+                el('span', { className: 'modSub', textContent: `${backup.worlds.join(', ')} \u00b7 ${fileSize(backup.size)}`, title: backup.worlds.join(', ') })),
+            restore, remove)
+    }))
+}
+
+function askRestore(backup){
+    const title = Lang.queryJS('settings.restoreTitle')
+    const instanceDir = selectedInstanceDir()
+    setOverlayContent(title, Lang.queryJS('settings.restoreContent'), Lang.queryJS('settings.restore'), Lang.queryJS('landing.cancel'))
+    setOverlayExtras({ choices: backup.worlds.map(world => ({ value: world, label: world })), chosen: backup.worlds[0] })
+    setOverlayHandler(async () => {
+        const world = overlayChoice()
+        const why = savesBusy(instanceDir)
+        if(why) return tellSettings(title, Lang.queryJS(why), { tone: 'warning' })
+        tellSettings(title, Lang.queryJS('settings.restoring'), { busy: true })
+        try {
+            const name = await changeMods(() => DropinModUtil.restoreWorld(instanceDir, backup.name, world))
+            tellSettings(title, Lang.queryJS('settings.restored'), { tone: 'success', items: [[Lang.queryJS('settings.restoredAs'), name]] })
+        } catch(err) {
+            console.error('Could not restore the world', err)
+            tellSettings(title, Lang.queryJS('settings.restoreFailed'), { tone: 'error', detail: err.message.split(',')[0] })
+        }
+    })
+    setDismissHandler(null)
+    toggleOverlay(true, true)
+}
+
+function askDeleteBackup(backup){
+    const title = Lang.queryJS('settings.deleteBackupTitle')
+    setOverlayContent(title, Lang.queryJS('settings.deleteBackupContent'), Lang.queryJS('settings.deleteBackup'), Lang.queryJS('landing.cancel'))
+    setOverlayExtras({ tone: 'warning', items: [[Lang.queryJS('settings.backupOf'), backupDate(backup.name)]] })
+    setOverlayHandler(async () => {
+        toggleOverlay(false)
+        try {
+            await DropinModUtil.trash(backup.dir)
+        } catch(err) {
+            console.error('Could not delete the backup', err)
+            tellSettings(title, Lang.queryJS('settings.deleteBackupFailed'), { tone: 'error', detail: err.message.split(',')[0] })
+        }
+        await prepareBackupList()
+    })
+    setDismissHandler(null)
+    toggleOverlay(true, true)
+}
 
 document.getElementById('settingsBackupButton').onclick = async () => {
     const title = Lang.queryJS('settings.backupTitle')
-    const show = (message, extras) => {
-        setOverlayContent(title, message, Lang.queryJS('settings.ok'))
-        setOverlayHandler(null)
-        setOverlayExtras(extras)
-        toggleOverlay(true)
-    }
-    const instanceDir = path.join(ConfigManager.getInstanceDirectory(), ConfigManager.getSelectedServer())
-    // An open world would be copied half-written.
-    if(isGameRunning || DropinModUtil.isGameAlive(instanceDir)) return show(Lang.queryJS('settings.backupGameRunning'), { tone: 'warning' })
+    const instanceDir = selectedInstanceDir()
+    const why = savesBusy(instanceDir)
+    if(why) return tellSettings(title, Lang.queryJS(why), { tone: 'warning' })
 
     try {
         const count = await DropinModUtil.countWorlds(instanceDir)
-        if(count === 0) return show(Lang.queryJS('settings.backupNone'))
-        if(pendingChanges) return show(Lang.queryJS('settings.waitForDownloads'), { tone: 'warning' })
+        if(count === 0) return tellSettings(title, Lang.queryJS('settings.backupNone'))
 
-        show(Lang.queryJS('settings.backupWorking'), { busy: true })
-        const folder = await changeMods(() => DropinModUtil.backupWorlds(instanceDir))
+        tellSettings(title, Lang.queryJS('settings.backupWorking'), { busy: true })
+        const folder = await changeMods(async () => {
+            const made = await DropinModUtil.backupWorlds(instanceDir)
+            if(ConfigManager.getPruneBackups()){
+                // To the trash, so a backup cleared this way can still be had back.
+                for(const old of (await DropinModUtil.listBackups(instanceDir)).slice(BACKUPS_KEPT)){
+                    await DropinModUtil.trash(old.dir).catch(err => console.warn('Could not clear an old backup', err))
+                }
+            }
+            return made
+        })
+        await prepareBackupList()
 
         setOverlayContent(title, Lang.queryJS('settings.backupDone'), Lang.queryJS('settings.backupOpen'), Lang.queryJS('settings.ok'))
         setOverlayExtras({ tone: 'success', items: [[Lang.queryJS('settings.backupCount'), count]] })
@@ -1019,7 +1139,7 @@ document.getElementById('settingsBackupButton').onclick = async () => {
     } catch(err) {
         console.error('Could not back up the worlds', err)
         // Keep the reason, such as ENOSPC: no space left on device, and drop the long file paths.
-        show(Lang.queryJS('settings.backupFailed'), { tone: 'error', detail: err.message.split(',')[0] })
+        tellSettings(title, Lang.queryJS('settings.backupFailed'), { tone: 'error', detail: err.message.split(',')[0] })
     }
 }
 
@@ -1059,6 +1179,8 @@ function saveLanguageSettings(){
     if (ConfigManager.getLanguage() !== sel) {
         Lang.selectLanguage(sel)
         ConfigManager.setLanguage(sel)
+        // These rows are written from code, so the page's language pass skips them.
+        prepareBackupList().catch(err => console.warn('Could not list the backups', err))
     }
 }
 
@@ -1677,6 +1799,9 @@ async function prepareSettings(first = false) {
     } else {
         await prepareModsTab()
         await prepareCopySettings()
+        // Not awaited, measuring large backups must not hold the settings back.
+        prepareBackupList().catch(err => console.warn('Could not list the backups', err))
+        await prepareImport()
     }
     await initSettingsValues()
     prepareAccountsTab()

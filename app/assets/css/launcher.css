@@ -4444,6 +4444,28 @@ input:checked + .toggleSwitchSlider:before {
 }
 
 /* Button which opens the server selection view. */
+/* Above Start, the row itself has no room beside the News button. */
+#join_again_button {
+    position: absolute;
+    left: 0;
+    bottom: 100%;
+    background: none;
+    border: none;
+    cursor: pointer;
+    padding: 0;
+    color: white;
+    text-transform: uppercase;
+    transition: 0.25s ease;
+    white-space: nowrap;
+}
+#join_again_button:hover,
+#join_again_button:focus-visible {
+    text-shadow: 0px 0px 20px #fff, 0px 0px 20px #fff;
+}
+#join_again_button[hidden] {
+    display: none;
+}
+
 #server_selection_button {
     background: none;
     border: none;
@@ -5317,6 +5339,26 @@ input:checked + .toggleSwitchSlider:before {
     margin: 0;
     font-size: 26px;
 }
+#serversSearch {
+    box-sizing: border-box;
+    width: 100%;
+    margin-top: 10px;
+}
+.serverStar {
+    background: none;
+    border: none;
+    padding: 4px 6px;
+    cursor: pointer;
+    color: #c4c4c4;
+    font-size: 18px;
+    line-height: 1;
+}
+.serverStar:hover {
+    color: white;
+}
+.serverStar[aria-pressed="true"] {
+    color: #ffd35a;
+}
 #serversSource {
     margin: 4px 0 0;
     font-size: 12px;
@@ -5684,6 +5726,32 @@ input:checked + .toggleSwitchSlider:before {
     font-size: 12px;
     margin: 0;
     white-space: nowrap;
+}
+
+.settingsFieldContainer[hidden] {
+    display: none;
+}
+
+.settingsBackupRow {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: 75%;
+    padding: 8px 0;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.15);
+}
+.settingsBackupRow .modMain {
+    flex-grow: 1;
+    min-width: 0;
+}
+.settingsBackupRow .modSub {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.settingsBackupRow .modBtn:disabled {
+    cursor: default;
+    opacity: 0.5;
 }
 
 /* A version is picked from a list in the dialog, and named on the row by a button. */

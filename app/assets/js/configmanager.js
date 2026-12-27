@@ -78,7 +78,8 @@ const DEFAULT_CONFIG = {
             resHeight: 720,
             fullscreen: false,
             autoConnect: false,
-            launchDetached: true
+            launchDetached: true,
+            pruneBackups: false
         },
         launcher: {
             allowPrerelease: false,
@@ -102,6 +103,8 @@ const DEFAULT_CONFIG = {
     clientToken: null,
     selectedServer: null, // Resolved
     selectedAccount: null,
+    favoriteServers: [],
+    lastServer: null,
     authenticationDatabase: {},
     modConfigurations: [],
     javaConfig: {}
@@ -314,6 +317,33 @@ exports.setClientToken = function(clientToken){
  */
 exports.getSelectedServer = function(def = false){
     return !def ? config.selectedServer : DEFAULT_CONFIG.clientToken
+}
+
+/** Whether only the newest world backups are kept. */
+exports.getPruneBackups = function(def = false){
+    return !def ? config.settings.game.pruneBackups : DEFAULT_CONFIG.settings.game.pruneBackups
+}
+
+exports.setPruneBackups = function(pruneBackups){
+    config.settings.game.pruneBackups = pruneBackups
+}
+
+/** Ids of the servers the player keeps on top of the server list. */
+exports.getFavoriteServers = function(){
+    return config.favoriteServers
+}
+
+exports.setFavoriteServers = function(ids){
+    config.favoriteServers = ids
+}
+
+/** The server last joined from the launcher, or null. */
+exports.getLastServer = function(){
+    return config.lastServer
+}
+
+exports.setLastServer = function(server){
+    config.lastServer = server
 }
 
 /**
