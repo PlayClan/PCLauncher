@@ -70,7 +70,8 @@ class ProcessBuilder {
         
         // Mod list below 1.13
         // Fabric only supports 1.14+
-        if(!this.vanilla && !mcVersionAtLeast('1.13', this.server.rawServer.minecraftVersion)){
+        // The player's own versions list no mods, Forge reads their mods folder by itself.
+        if(!this.vanilla && !this.server.rawServer.custom && !mcVersionAtLeast('1.13', this.server.rawServer.minecraftVersion)){
             this.constructJSONModList('forge', modObj.fMods, true)
             if(this.usingLiteLoader){
                 this.constructJSONModList('liteloader', modObj.lMods, true)
@@ -681,7 +682,7 @@ class ProcessBuilder {
         }
         
         // Mod List File Argument
-        if(!this.vanilla) {
+        if(!this.vanilla && !this.server.rawServer.custom) {
             mcArgs.push('--modListFile')
             if(this._lteMinorVersion(9)) {
                 mcArgs.push(path.basename(this.fmlDir))

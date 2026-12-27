@@ -16,9 +16,12 @@ const NEOFORGE_LIST = 'https://maven.neoforged.net/api/maven/versions/releases/n
 const NEOFORGE_MAVEN = 'https://maven.neoforged.net/releases/net/neoforged/neoforge/'
 const FORGE_PROMOTIONS = 'https://files.minecraftforge.net/net/minecraftforge/forge/promotions_slim.json'
 const FORGE_MAVEN = 'https://maven.minecraftforge.net/net/minecraftforge/forge/'
-// Older Forge installers build a different kind of game.
-const OLDEST_FORGE = '1.13'
-const VERSION = /^[\w.+-]+$/
+const OLDEST_FORGE = '1.7.10'
+// Never only dots, these name folders.
+const VERSION = /^(?!\.+$)[\w.+-]+$/
+// Where the libraries of the older Forge installers come from.
+const MOJANG_LIBRARIES = 'https://libraries.minecraft.net/'
+const FORGE_LIBRARIES = 'https://maven.minecraftforge.net/'
 const FORGE_ID = /^(\d+\.\d+(?:\.\d+)?)-forge-([\w.+-]+)$/
 // Left beside the version file once the installer has finished, it writes that file early on.
 const DONE = 'installed'
@@ -38,6 +41,34 @@ const LOADERS = {
 const sha1 = data => crypto.createHash('sha1').update(data).digest('hex')
 const fileSha1 = async file => fs.existsSync(file) ? sha1(await fs.readFile(file)) : null
 const fault = (code, details) => Object.assign(new Error(code), { code, details })
+
+async function readProfile(file){
+    const zip = new StreamZip.async({ file })
+    try {
+        return JSON.parse(await zip.entryData('install_profile.json'))
+    } catch(_) {
+        throw fault('notInstaller')
+    } finally {
+        await zip.close().catch(() => {})
+    }
+}
+
+/** The Minecraft and Forge versions an installer is for. The ones before 1.12.2 name them another way. */
+function forgeBuild(profile){
+    if(!profile.install) return FORGE_ID.exec(profile.version)?.slice(1) ?? []
+    const { path: coordinate = '', minecraft } = profile.install
+    const full = coordinate.startsWith('net.minecraftforge:forge:') ? coordinate.split(':')[2] : ''
+    const version = full.startsWith(`${minecraft}-`) ? full.slice(minecraft.length + 1) : ''
+    return VERSION.test(version) ? [minecraft, version] : []
+}
+
+/** Where a library sits in its repository, from its group:artifact:version name. */
+function mavenPath(name){
+    const parts = String(name).split(':')
+    if(parts.length !== 3 || !parts.every(part => VERSION.test(part))) throw new Error(`Unexpected library ${name}.`)
+    const [group, artifact, version] = parts
+    return `${group.replaceAll('.', '/')}/${artifact}/${version}/${artifact}-${version}.jar`
+}
 
 /** NeoForge numbers its builds after the game: 1.21.4 has 21.4.x, 26.2 has 26.2.0.x. */
 function neoForgePrefix(minecraft){
@@ -93,6 +124,45 @@ function createClient({ userAgent, type, request = httpsRequest, run = runInstal
         return sum
     }
 
+    async function fetchLibrary(lib, file, to){
+        const base = (lib.url || MOJANG_LIBRARIES).replace(/^https?:\/\/files\.minecraftforge\.net\/maven\//, FORGE_LIBRARIES)
+        if(base !== MOJANG_LIBRARIES && base !== FORGE_LIBRARIES) throw new Error(`Forge names a library host that was not expected: ${base}`)
+        const sums = lib.checksums ?? [(await text(`${base}${file}.sha1`)).trim()]
+        if(sums.includes(await fileSha1(to))) return
+        const data = await get(request, userAgent, base + file)
+        if(!sums.includes(sha1(data))) throw new Error(`${lib.name} arrived damaged.`)
+        await fs.outputFile(`${to}.part`, data)
+        await fs.rename(`${to}.part`, to)
+    }
+
+    /**
+     * Forge installers before 1.12.2 cannot install a client by themselves. They list what the
+     * Mojang launcher would fetch, so that is done here.
+     */
+    async function installOld(installer, { install, versionInfo }, commonDir, name){
+        const libraries = []
+        for(const lib of versionInfo.libraries){
+            // Marked for the server only.
+            if(lib.clientreq === false) continue
+            const file = mavenPath(lib.name)
+            const to = path.join(commonDir, 'libraries', file)
+            if(lib.name === install.path){
+                // Forge itself comes inside the installer.
+                const zip = new StreamZip.async({ file: installer })
+                try {
+                    await fs.outputFile(to, await zip.entryData(install.filePath))
+                } finally {
+                    await zip.close()
+                }
+            } else {
+                await fetchLibrary(lib, file, to)
+            }
+            libraries.push({ name: lib.name, downloads: { artifact: { path: file } } })
+        }
+        const { mainClass, minecraftArguments } = versionInfo
+        await fs.outputJson(path.join(commonDir, 'versions', name, `${name}.json`), { id: name, mainClass, minecraftArguments, libraries })
+    }
+
     return {
         /** Builds for a Minecraft version, newest first. Empty when there are none. */
         async versions(gameVersion){
@@ -116,16 +186,7 @@ function createClient({ userAgent, type, request = httpsRequest, run = runInstal
          * @returns {Promise<string>} The loader version it installs.
          */
         async importInstaller({ file, commonDir, gameVersion }){
-            let profile
-            const zip = new StreamZip.async({ file })
-            try {
-                profile = JSON.parse(await zip.entryData('install_profile.json'))
-            } catch(_) {
-                throw fault('notInstaller')
-            } finally {
-                await zip.close().catch(() => {})
-            }
-            const [, minecraft, version] = FORGE_ID.exec(profile.version) ?? []
+            const [minecraft, version] = forgeBuild(await readProfile(file))
             if(!version) throw fault('notInstaller')
             if(minecraft !== gameVersion) throw fault('wrongMinecraft', { found: minecraft, wanted: gameVersion })
             const sum = await published(url(minecraft, version)).catch(err => {
@@ -165,7 +226,9 @@ function createClient({ userAgent, type, request = httpsRequest, run = runInstal
             if(!await fs.pathExists(profiles)) await fs.outputJson(profiles, { profiles: {} })
             const dir = path.join(commonDir, 'versions', name)
             await fs.remove(path.join(dir, DONE))
-            await run(java, ['-Djava.awt.headless=true', '-jar', installer, '--installClient', commonDir])
+            const profile = fetched ? null : await readProfile(installer)
+            if(profile?.versionInfo) await installOld(installer, profile, commonDir, name)
+            else await run(java, ['-Djava.awt.headless=true', '-jar', installer, '--installClient', commonDir])
             if(!await fs.pathExists(path.join(dir, `${name}.json`))) throw new Error(`The installer did not make ${name}.`)
             await fs.writeFile(path.join(dir, DONE), '')
             const done = installed(commonDir, name)

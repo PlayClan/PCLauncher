@@ -6,6 +6,7 @@ const fs     = require('fs-extra')
 const path   = require('path')
 
 const { matches }      = require('./modcompat')
+const { patiently } = require('./patientdownload')
 const { httpsRequest, ModrinthError } = require('./modrinth')
 
 const FABRIC_MAVEN = 'https://maven.fabricmc.net/'
@@ -42,14 +43,16 @@ function libraryPath(name, unsafe){
     return `${group.replaceAll('.', '/')}/${artifact}/${version}/${artifact}-${version}.jar`
 }
 
-async function get(request, userAgent, url){
+function get(request, userAgent, url){
     const offline = err => { throw new ModrinthError('offline', err.message) }
-    const res = await request(new URL(url), { method: 'GET', headers: { 'User-Agent': userAgent } }).catch(offline)
-    if(res.statusCode !== 200){
-        res.resume()
-        throw Object.assign(new Error(`${url} answered ${res.statusCode}.`), { statusCode: res.statusCode })
-    }
-    return Buffer.concat(await res.toArray().catch(offline))
+    return patiently(async () => {
+        const res = await request(new URL(url), { method: 'GET', headers: { 'User-Agent': userAgent } }).catch(offline)
+        if(res.statusCode !== 200){
+            res.resume()
+            throw Object.assign(new Error(`${url} answered ${res.statusCode}.`), { statusCode: res.statusCode, headers: res.headers })
+        }
+        return Buffer.concat(await res.toArray().catch(offline))
+    })
 }
 
 function createClient({ userAgent, request = httpsRequest, type = 'fabric' }){

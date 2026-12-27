@@ -43,6 +43,7 @@ class LauncherDistributionAPI extends DistributionAPI {
             if(serv.rawServer.javaOptions?.suggestedMajor){
                 serv.effectiveJavaOptions.supported = `${serv.effectiveJavaOptions.suggestedMajor}.x`
             }
+            serv.effectiveJavaOptions.intel = CustomVersions.needsIntelJava(serv.rawServer.minecraftVersion)
         }
     }
 }

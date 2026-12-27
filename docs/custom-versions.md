@@ -43,7 +43,7 @@ The Forge and NeoForge installers refuse a folder with no `launcher_profiles.jso
 
 - Releases only. Snapshot ids break the launcher's version comparison.
 - 1.7.10 and newer. Older versions use an asset layout the launcher does not build.
-- On Apple Silicon, only versions whose files include arm64 natives (1.19.4 has them, 1.18.2 does not). Unit U7 removes this limit.
+- On Apple Silicon, releases before 1.19 run on an Intel Java under Rosetta. Mojang ships no arm64 files for them.
 - No OptiFine, no LiteLoader, no modpack files (`.mrpack`).
 - Conflict checks between mods stay Fabric only. They read `fabric.mod.json`.
 
@@ -147,7 +147,4 @@ Crash help, world backups, memory and Java settings, the server list, and Discor
 ## Not proven yet
 
 - The Forge and NeoForge installers running headless into `common/`.
-- Forge 1.12.2 installers without a client command.
-- Vanilla 1.7.10 to 1.12.2 through `processbuilder.js`. The distribution has only shipped 1.21 and newer.
-- Intel Java on Apple Silicon.
 - Windows and Linux for all of it.

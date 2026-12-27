@@ -215,6 +215,8 @@ desc = "PlayClan Launcher has been updated to the newest version! Here you can f
 close = "Close"
 
 [js.landing]
+rosettaTitle = "Rosetta is needed"
+rosettaContent = "This Minecraft version only runs on Intel Macs. To run it here, open Terminal, run <b>softwareupdate --install-rosetta</b>, then start again."
 copyIntoContent = "From {source} into {target}. The original stays as it is. A world from a newer Minecraft may not open safely."
 copyIntoFailed = "Not everything could be copied. The originals are unchanged."
 installingLoader = "Installing {loader}, this can take a few minutes..."

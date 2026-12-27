@@ -221,8 +221,8 @@ const versionDownloads = new Map()
 
 /** The check and download a launch runs, without the launch. */
 async function repairVersion(serverId, onProgress){
-    // FullRepair and repairFailure come from landing.js.
-    const repair = new FullRepair(ConfigManager.getCommonDirectory(), ConfigManager.getInstanceDirectory(),
+    // PatientRepair and repairFailure come from landing.js.
+    const repair = new PatientRepair(ConfigManager.getCommonDirectory(), ConfigManager.getInstanceDirectory(),
         ConfigManager.getLauncherDirectory(), serverId, DistroAPI.isDevMode())
     repair.spawnReceiver()
     const child = repair.childProcess

@@ -4,6 +4,8 @@ const path = require('path')
 const { MojangIndexProcessor } = require('helios-core/dl')
 const { FullRepairReceiver } = require(path.join(path.dirname(require.resolve('helios-core/dl')), 'dl', 'receivers', 'FullRepairReceiver'))
 
+require('./patientdownload').intoHelios()
+
 const [commonDirectory, minecraftVersion] = process.argv.slice(2)
 
 // The asset list is saved reformatted, so it never matches Mojang's hash again and is asked for

@@ -1538,7 +1538,7 @@ async function populateJavaExecDetails(execPath){
     }
     const server = (await DistroAPI.getDistribution()).getServerById(ConfigManager.getSelectedServer())
 
-    const details = await validateSelectedJvm(ensureJavaDirIsRoot(execPath), server.effectiveJavaOptions.supported)
+    const details = await JavaRuntime.validate(ensureJavaDirIsRoot(execPath), server.effectiveJavaOptions)
 
     if(details != null) {
         settingsJavaExecDetails.innerHTML = `${Lang.queryJS('settings.javaSelected')} ${details.semverStr} (${details.vendor})`

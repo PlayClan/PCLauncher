@@ -215,6 +215,8 @@ desc = "A PlayClan Launcher új verzióra frissült! Itt találhatók a legfriss
 close = "Bezárás"
 
 [js.landing]
+rosettaTitle = "Rosetta szükséges"
+rosettaContent = "Ez a Minecraft verzió csak Intel Macen fut. Ahhoz, hogy itt is elinduljon, nyisd meg a Terminált, futtasd a <b>softwareupdate --install-rosetta</b> parancsot, majd indítsd el újra."
 copyIntoContent = "Innen: {source}. Ide: {target}. Az eredeti változatlan marad. Egy újabb Minecraftban használt világ nem biztos, hogy biztonságosan megnyílik."
 copyIntoFailed = "Nem sikerült mindent átmásolni. Az eredetiek változatlanok."
 installingLoader = "A {loader} telepítése, ez néhány percig is tarthat..."

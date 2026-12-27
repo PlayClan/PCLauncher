@@ -14,17 +14,13 @@ const {
     validateLocalFile
 }                             = require('helios-core/common')
 const {
-    FullRepair,
     DistributionIndexProcessor,
     MojangIndexProcessor,
     downloadFile
 }                             = require('helios-core/dl')
 const {
-    validateSelectedJvm,
     ensureJavaDirIsRoot,
     javaExecFromRoot,
-    discoverBestJvmInstallation,
-    latestOpenJDK,
     extractJdk
 }                             = require('helios-core/java')
 
@@ -34,7 +30,10 @@ const CrashHelp                              = require('./assets/js/crashhelp')
 const ProcessBuilder          = require('./assets/js/processbuilder')
 const ServerList              = require('./assets/js/serverlist')
 const CustomVersions          = require('./assets/js/customversions')
+const JavaRuntime             = require('./assets/js/javaruntime')
 const CustomRepair            = require('./assets/js/customrepair')
+const PatientRepair           = require('./assets/js/patientrepair')
+const { patiently }           = require('./assets/js/patientdownload')
 const { dialog } = require('electron')
 
 let isGameRunning = false
@@ -352,7 +351,7 @@ async function startGame() {
         setLaunchPercentage(0, 100)
         setLaunchWaiting()
 
-        const details = await validateSelectedJvm(ensureJavaDirIsRoot(jExe), server.effectiveJavaOptions.supported)
+        const details = await JavaRuntime.validate(ensureJavaDirIsRoot(jExe), server.effectiveJavaOptions)
         if(details != null){
             loggerLanding.info('Jvm Details', details)
             await dlAsync()
@@ -667,10 +666,13 @@ async function asyncSystemScan(effectiveJavaOptions, launchAfter = true){
     setLaunchPercentage(0, 100)
     setLaunchWaiting()
 
-    const jvmDetails = await discoverBestJvmInstallation(
-        ConfigManager.getDataDirectory(),
-        effectiveJavaOptions.supported
-    )
+    // No Intel Java runs without Rosetta, so neither looking nor downloading would help.
+    if(effectiveJavaOptions.intel && !await JavaRuntime.hasRosetta()){
+        showLaunchFailure(Lang.queryJS('landing.rosettaTitle'), Lang.queryJS('landing.rosettaContent'))
+        return
+    }
+
+    const jvmDetails = await JavaRuntime.discover(ConfigManager.getDataDirectory(), effectiveJavaOptions)
 
     if(jvmDetails == null) {
         // If the result is null, no valid Java installation was found.
@@ -738,20 +740,17 @@ async function downloadJava(effectiveJavaOptions, launchAfter = true) {
 
     // TODO Error handling.
     // asset can be null.
-    const asset = await latestOpenJDK(
-        effectiveJavaOptions.suggestedMajor,
-        ConfigManager.getDataDirectory(),
-        effectiveJavaOptions.distribution)
+    const asset = await JavaRuntime.latest(ConfigManager.getDataDirectory(), effectiveJavaOptions)
 
     if(asset == null) {
         throw new Error('Failed to find OpenJDK distribution.')
     }
 
     let received = 0
-    await downloadFile(asset.url, asset.path, ({ transferred }) => {
+    await patiently(() => downloadFile(asset.url, asset.path, ({ transferred }) => {
         received = transferred
         setDownloadPercentage(Math.trunc((transferred/asset.size)*100))
-    })
+    }))
     setDownloadPercentage(100)
 
     if(received != asset.size) {
@@ -881,7 +880,7 @@ async function dlAsync(login = true) {
     const custom = Boolean(serv.rawServer.custom)
     const fullRepairModule = custom
         ? new CustomRepair(ConfigManager.getCommonDirectory(), serv.rawServer.minecraftVersion)
-        : new FullRepair(
+        : new PatientRepair(
             ConfigManager.getCommonDirectory(),
             ConfigManager.getInstanceDirectory(),
             ConfigManager.getLauncherDirectory(),

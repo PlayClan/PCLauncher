@@ -1,12 +1,10 @@
-const { fork } = require('child_process')
-const path = require('path')
-const { FullRepair } = require('helios-core/dl')
+const PatientRepair = require('./patientrepair')
 
 /**
  * FullRepair for a version the distribution does not list. Its helper process looks the version up
  * in the distribution, so this one starts its own, which answers the same messages.
  */
-class CustomRepair extends FullRepair {
+class CustomRepair extends PatientRepair {
 
     constructor(commonDirectory, minecraftVersion){
         super(commonDirectory)
@@ -14,11 +12,7 @@ class CustomRepair extends FullRepair {
     }
 
     spawnReceiver(){
-        this.receiver = fork(path.join(__dirname, 'customrepairreceiver.js'), [this.commonDirectory, this.minecraftVersion], { stdio: 'pipe' })
-        for(const stream of [this.receiver.stdout, this.receiver.stderr]){
-            stream.setEncoding('utf8')
-            stream.on('data', data => console.log(`[CustomRepair] ${data.trim()}`))
-        }
+        super.spawnReceiver('customrepairreceiver.js', [this.commonDirectory, this.minecraftVersion])
     }
 }
 

@@ -69,8 +69,11 @@ async function loaders(){
 async function main(){
     // What may be offered.
     const manifest = { versions: ['26.4.1', '1.19', '1.18.2', '1.8', '1.7.10', '1.7.9', '1.6.4'].map(id => ({ id, type: 'release' })).concat({ id: '25w14craftmine', type: 'snapshot' }) }
-    assert.deepStrictEqual(CustomVersions.playableReleases(manifest, 'win32', 'x64'), ['26.4.1', '1.19', '1.18.2', '1.8', '1.7.10'])
-    assert.deepStrictEqual(CustomVersions.playableReleases(manifest, 'darwin', 'arm64'), ['26.4.1', '1.19'])
+    assert.deepStrictEqual(CustomVersions.playableReleases(manifest), ['26.4.1', '1.19', '1.18.2', '1.8', '1.7.10'])
+    // Only an Apple Silicon Mac needs another kind of Java, for releases Mojang never built for it.
+    assert.deepStrictEqual(['26.4.1', '1.19', '1.18.2', '1.7.10'].map(v => CustomVersions.needsIntelJava(v, 'darwin', 'arm64')), [false, false, true, true])
+    assert.strictEqual(CustomVersions.needsIntelJava('1.7.10', 'darwin', 'x64'), false)
+    assert.strictEqual(CustomVersions.needsIntelJava('1.7.10', 'win32', 'arm64'), false)
 
     for(const [versionJson, java] of [[{ javaVersion: { majorVersion: 25 } }, 25], [{ javaVersion: { majorVersion: 16 } }, 17], [{}, 8]]){
         assert.strictEqual(CustomVersions.javaMajor(versionJson), java)
@@ -151,6 +154,7 @@ async function main(){
     assert.strictEqual(DropinModUtil.hasPlayed(instances), false)
 
     await installers()
+    await oldForge()
     await copying()
     console.log('check-custom passed')
 }
@@ -195,7 +199,8 @@ async function installers(){
     assert.deepStrictEqual(await neo.versions('26.4.1'), [{ version: '26.4.1.0-beta', stable: false }])
     assert.deepStrictEqual((await neo.versions('1.21')).map(v => v.version), ['21.0.1'])
     assert.deepStrictEqual((await forge.versions('26.2')).map(v => v.version), ['65.1.10'])
-    assert.deepStrictEqual(await forge.versions('1.12.2'), [])
+    assert.deepStrictEqual((await forge.versions('1.12.2')).map(v => v.version), ['14.23.5.2860'])
+    assert.deepStrictEqual(await forge.versions('1.6.4'), [])
 
     const options = { commonDir, gameVersion: '26.2', version: '26.2.0.95', java: 'java' }
     leaveOut = true
@@ -243,6 +248,56 @@ async function copying(){
     assert.deepStrictEqual(tree(from), before)
     assert.deepStrictEqual(tree(to).filter(([, text]) => text).map(([name]) => name.replaceAll('\\', '/')),
         ['options.txt', 'saves/My World/level.dat', 'screenshots/a.png', 'servers.dat'])
+}
+
+// A Forge installer before 1.12.2 is not run. The launcher fetches what it lists and writes the version file.
+async function oldForge(){
+    const sha1 = data => require('crypto').createHash('sha1').update(data).digest('hex')
+    const AdmZip = require('adm-zip')
+    const commonDir = path.join(tmp, 'old-forge-common')
+    const profile = url => ({
+        install: { path: 'net.minecraftforge:forge:1.7.10-10.13.4.1614-1.7.10', minecraft: '1.7.10', filePath: 'universal.jar' },
+        versionInfo: { mainClass: 'net.minecraft.launchwrapper.Launch', minecraftArguments: '--tweakClass Tweaker', libraries: [
+            { name: 'net.minecraftforge:forge:1.7.10-10.13.4.1614-1.7.10', url: 'https://maven.minecraftforge.net/' },
+            { name: 'net.minecraft:launchwrapper:1.12' },
+            { name: 'com.typesafe:config:1.2.1', url, checksums: [sha1('config')] },
+            { name: 'org.example:server-only:1', clientreq: false }
+        ] }
+    })
+    const installer = url => {
+        const zip = new AdmZip()
+        zip.addFile('install_profile.json', Buffer.from(JSON.stringify(profile(url))))
+        zip.addFile('universal.jar', Buffer.from('forge'))
+        const file = path.join(tmp, 'old-forge.jar')
+        fs.writeFileSync(file, zip.toBuffer())
+        return file
+    }
+    const picked = installer('http://files.minecraftforge.net/maven/')
+    const published = {
+        'https://maven.minecraftforge.net/net/minecraftforge/forge/1.7.10-10.13.4.1614-1.7.10/forge-1.7.10-10.13.4.1614-1.7.10-installer.jar.sha1': sha1(fs.readFileSync(picked)),
+        'https://libraries.minecraft.net/net/minecraft/launchwrapper/1.12/launchwrapper-1.12.jar.sha1': sha1('wrapper'),
+        'https://libraries.minecraft.net/net/minecraft/launchwrapper/1.12/launchwrapper-1.12.jar': 'wrapper',
+        'https://maven.minecraftforge.net/com/typesafe/config/1.2.1/config-1.2.1.jar': 'config'
+    }
+    const request = async url => {
+        const body = published[url.href]
+        return { statusCode: body == null ? 404 : 200, resume(){}, toArray: async () => [Buffer.from(body)] }
+    }
+    const forge = InstallerLoader.createClient({ userAgent: 'test', type: 'forge', request, run: () => assert.fail('an old installer was run') })
+
+    const version = await forge.importInstaller({ file: picked, commonDir, gameVersion: '1.7.10' })
+    assert.strictEqual(version, '10.13.4.1614-1.7.10')
+    const done = await forge.ensure({ commonDir, gameVersion: '1.7.10', version, java: 'java' })
+    assert.strictEqual(done.minecraftArguments, '--tweakClass Tweaker')
+    assert.deepStrictEqual(Object.values(InstallerLoader.classpath(done, path.join(commonDir, 'libraries'))).map(file => fs.readFileSync(file, 'utf8')),
+        ['forge', 'wrapper', 'config'])
+
+    // A library from anywhere else stops the install.
+    const elsewhere = installer('https://example.invalid/maven/')
+    published[Object.keys(published)[0]] = sha1(fs.readFileSync(elsewhere))
+    await forge.importInstaller({ file: elsewhere, commonDir, gameVersion: '1.7.10' })
+    await fs.remove(path.join(commonDir, 'versions'))
+    await assert.rejects(forge.ensure({ commonDir, gameVersion: '1.7.10', version, java: 'java' }), /not expected/)
 }
 
 main().finally(() => fs.removeSync(tmp)).catch(err => {
