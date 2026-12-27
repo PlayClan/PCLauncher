@@ -294,4 +294,4 @@ async function swap({ dir, fresh, aside, wanted, gone }){
     }
 }
 
-module.exports = { install, update, download, sweep, packFile }
+module.exports = { install, update, download, sweep, packFile, readManifest }

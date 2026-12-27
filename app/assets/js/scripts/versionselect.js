@@ -5,6 +5,7 @@
 
 const ModPack = require('./assets/js/mrpack')
 const PackInstall = require('./assets/js/packinstall')
+const PackExport = require('./assets/js/packexport')
 
 // The tab that is open, and that the form goes back to.
 let versionPane = 'official'
@@ -100,6 +101,7 @@ function populateCustomListings(distro){
         update.hidden = true
         update.dataset.update = id
         row.append(listing, update,
+            action('↗', overlayText('share'), () => askToShare(serv)),
             action('✎', overlayText('rename'), () => openCustomForm(serv)),
             action('✕', overlayText('remove'), () => confirmDeleteVersion(serv)))
         return row
@@ -590,6 +592,67 @@ async function renameVersion(id, name){
         updateSelectedServer(distro.getServerById(id))
     }
     await toggleServerSelection(true)
+}
+
+/** Offers to save a version as a modpack file. */
+function askToShare(serv){
+    const { name, minecraftVersion, loader, loaderVersion } = serv.rawServer
+    const pane = versionPane
+    const back = async () => {
+        await toggleServerSelection(true)
+        showVersionPane(pane)
+    }
+    setOverlayContent(overlayText('shareTitle', { name }), overlayText('shareContent'), overlayText('shareSave'), overlayText('deleteBack'))
+    setOverlayExtras({
+        items: [['Minecraft', minecraftVersion], [overlayText('packLoader'), [CustomVersions.LOADERS[loader], loaderVersion].filter(Boolean).join(' ')]],
+        option: overlayText('shareSettings')
+    })
+    setOverlayHandler(async () => {
+        const settings = isOverlayOptionTicked()
+        const { filePath } = await remote.dialog.showSaveDialog(remote.getCurrentWindow(), {
+            defaultPath: path.join(remote.app.getPath('downloads'), `${name.replace(/[\\/:*?|]/g, '').replace(/^\.+/, '') || minecraftVersion}.mrpack`),
+            filters: [{ name: overlayText('packRow'), extensions: ['mrpack'] }]
+        })
+        if(filePath) shareVersion(serv, filePath, settings, back)
+    })
+    setDismissHandler(back)
+    toggleOverlay(true, true)
+}
+
+async function shareVersion(serv, to, settings, back){
+    const { id, name, minecraftVersion: minecraft, loader, loaderVersion } = serv.rawServer
+    const title = overlayText('shareTitle', { name })
+    setOverlayContent(title, overlayText('shareWorking'), overlayText('deleteBack'))
+    setOverlayExtras({ busy: true })
+    toggleOverlay(true)
+    try {
+        // Waits for a mod that is being downloaded.
+        const { linked, inside, skipped, size } = await changeMods(() => PackExport.write({
+            dir: path.join(ConfigManager.getInstanceDirectory(), id), name, minecraft, loader: { type: loader, version: loaderVersion }, settings, to,
+            version: new Date().toLocaleDateString('sv-SE'),
+            lookup: hashes => modrinth.versionsByHash(hashes)
+        }))
+        setOverlayContent(title, overlayText('shareDone'), overlayText('shareShow'), overlayText('deleteBack'))
+        setOverlayExtras({
+            tone: 'success',
+            items: [
+                [overlayText('shareLinked'), linked],
+                [overlayText('shareInside'), inside],
+                [overlayText('shareSize'), fileSize(size)],
+                ...(skipped.length ? [[overlayText('shareSkipped'), skipped.join(', ')]] : [])
+            ]
+        })
+        setOverlayHandler(() => shell.showItemInFolder(to))
+        setDismissHandler(back)
+        toggleOverlay(true, true)
+    } catch(err) {
+        console.error('Could not save the version as a modpack', err)
+        const known = ERRORS[err.code] ? errorText(err) : err.code === 'tooLarge' ? overlayText('shareTooLarge') : err.code === 'ENOSPC' ? overlayText('packSpace') : null
+        setOverlayContent(title, known ?? overlayText('shareFailed'), overlayText('deleteBack'))
+        setOverlayExtras({ tone: 'error', detail: known ? '' : err.message.split(',')[0] })
+        setOverlayHandler(back)
+        toggleOverlay(true)
+    }
 }
 
 async function confirmDeleteVersion(serv){
