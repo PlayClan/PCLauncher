@@ -4845,6 +4845,11 @@ input:checked + .toggleSwitchSlider:before {
     height: 75%;
 }
 
+/* The width of the tabs and of the list or form under them. */
+#serverSelectContent {
+    --versionWidth: 375px;
+}
+
 /* Server selection header. */
 #serverSelectHeader,
 #accountSelectHeader {
@@ -4886,11 +4891,20 @@ input:checked + .toggleSwitchSlider:before {
     box-shadow: inset 0 0 10px rgba(255, 255, 255, 0.50);
 }
 
+/* The scrollbar sits outside the rows, so they line up with the tabs. */
+#serverSelectListScrollable,
+#customSelectListScrollable {
+    box-sizing: border-box;
+    width: calc(var(--versionWidth) + 14px);
+    padding: 0px 5px 0px 7px;
+    overflow-y: scroll;
+}
+
 /* Content container for a server listing. */
 .serverListing {
     border: none;
     padding: 0px;
-    width: 375px;
+    width: 100%;
     min-height: 60px;
     display: flex;
     justify-content: flex-start;
@@ -5132,7 +5146,7 @@ input:checked + .toggleSwitchSlider:before {
     display: none;
 }
 #versionTabs {
-    width: 375px;
+    width: var(--versionWidth);
     margin-bottom: 15px;
 }
 #customSelectList {
@@ -5141,10 +5155,6 @@ input:checked + .toggleSwitchSlider:before {
     align-items: center;
     max-height: 60%;
     min-height: 40%;
-}
-#customSelectListScrollable {
-    overflow-y: auto;
-    padding: 0px 5px;
 }
 #customSelectListScrollable::-webkit-scrollbar {
     width: 2px;
@@ -5157,7 +5167,6 @@ input:checked + .toggleSwitchSlider:before {
     display: flex;
     align-items: stretch;
     gap: 4px;
-    width: 375px;
     margin-bottom: 10px;
 }
 .customRow .serverListing {
@@ -5181,6 +5190,7 @@ input:checked + .toggleSwitchSlider:before {
 }
 .customEmpty {
     width: 300px;
+    margin: 13px auto;
     color: rgba(255, 255, 255, 0.75);
     font-size: 13px;
     text-align: center;
@@ -5193,26 +5203,30 @@ input:checked + .toggleSwitchSlider:before {
     display: flex;
     flex-direction: column;
     gap: 12px;
-    width: 316px;
-    padding: 0px 8px;
-    box-sizing: border-box;
+    width: var(--versionWidth);
     min-height: 0;
 }
 /* The form is taller than a list, and in a small window only its fields scroll. */
 #serverSelectContent:has(> #customForm:not([hidden])) {
+    --versionWidth: min(620px, 80vw);
     height: 92%;
 }
 #customFields {
     display: flex;
-    flex-direction: column;
-    gap: 12px;
+    flex-wrap: wrap;
+    align-content: flex-start;
+    gap: 12px 16px;
     min-height: 0;
     overflow-y: auto;
     margin: 0px -8px;
     padding: 2px 8px;
 }
+/* Two next to each other, one that is left over takes the whole line. */
 #customFields > * {
-    flex-shrink: 0;
+    flex: 1 0 240px;
+}
+#customFields > #customInstallerField {
+    flex-basis: 100%;
 }
 #customFields::-webkit-scrollbar {
     width: 2px;

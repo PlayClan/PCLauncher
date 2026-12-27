@@ -85,7 +85,7 @@ exports.toRawServer = function(record, discord){
         version: '',
         minecraftVersion: record.minecraft,
         description: `${LOADERS[type]} ${version ?? record.minecraft}`,
-        icon: 'assets/images/SealCircle.png',
+        icon: 'assets/images/icons/block.svg',
         mainServer: false,
         autoconnect: false,
         // The server object parses an address. Nothing joins this one.
