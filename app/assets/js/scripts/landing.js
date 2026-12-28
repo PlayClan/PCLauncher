@@ -102,6 +102,8 @@ function toggleLaunchArea(loading){
     }
     // No second launch from the server list while this one is being prepared.
     document.getElementById('serversList').inert = loading
+    // The launch asks for the version list itself.
+    savedListNotice.inert = loading
 }
 
 /**
@@ -638,11 +640,34 @@ function setOfflineNotice(visible){
     notice.style.pointerEvents = visible ? 'auto' : 'none'
 }
 
-/** Says for a moment that the versions come from the copy on this computer. */
-function showSavedListNotice(){
-    document.getElementById('savedListNotice').hidden = !DistroAPI.savedInUse
+const savedListNotice = document.getElementById('savedListNotice')
+
+/** Says that the versions come from the copy on this computer, while they do. */
+function showSavedListNotice(text = 'savedList'){
+    savedListNotice.hidden = !DistroAPI.savedInUse
+    document.getElementById('savedListText').textContent = Lang.queryJS(`landing.${text}`)
 }
-document.getElementById('savedListNotice').onanimationend = e => e.currentTarget.hidden = true
+
+document.getElementById('savedListClose').onclick = () => savedListNotice.hidden = true
+document.getElementById('savedListRetry').onclick = async e => {
+    const button = e.currentTarget
+    button.disabled = true
+    document.getElementById('savedListText').textContent = Lang.queryJS('landing.savedListRetrying')
+    try {
+        // A server that is down answers at once, which would look as if the button did nothing.
+        const [distro] = await Promise.all([DistroAPI.refreshDistributionOrFallback(), new Promise(resolve => setTimeout(resolve, 600))])
+        onDistroRefresh(distro)
+        // An earlier launch without the server may have left its notice.
+        if(!DistroAPI.remoteUnavailable){
+            AuthManager.isAPIUnavailable = false
+            setOfflineNotice(false)
+        }
+    } catch(err) {
+        loggerLanding.error('Could not refresh the version list', err)
+    }
+    button.disabled = false
+    showSavedListNotice('savedListStill')
+}
 
 // Exit codes and signals that mean someone stopped the game, not that it crashed.
 const STOPPED_EXITS = [0, 130, 137, 143, 'SIGINT', 'SIGKILL', 'SIGTERM']
@@ -1048,8 +1073,7 @@ async function dlAsync(login = true) {
         onDistroRefresh(distro)
         AuthManager.isAPIUnavailable = !!DistroAPI.remoteUnavailable
         setOfflineNotice(AuthManager.isAPIUnavailable)
-        // The offline notice says it already.
-        if(!AuthManager.isAPIUnavailable) showSavedListNotice()
+        showSavedListNotice()
     } catch(err) {
         loggerLaunchSuite.error('Unable to refresh distribution index.', err)
         showLaunchFailure(Lang.queryJS('landing.fatal'), Lang.queryJS('landing.errorConsole'))

@@ -222,8 +222,10 @@
             <span class="offline-content" data-lang="landing.offlineContent"></span>
         </div>
     </div>
-    <div id="savedListNotice" role="status" hidden>
-        <span data-lang="landing.savedList"></span>
+    <div id="savedListNotice" hidden>
+        <span id="savedListText" role="status"></span>
+        <button class="modBtn" id="savedListRetry"><span data-lang="landing.retry"></span></button>
+        <button id="savedListClose"><span aria-hidden="true">&times;</span><span class="srOnly" data-lang="landing.savedListClose"></span></button>
     </div>
     <div id="newsContainer" inert>
         <div id="newsContent" article="-1" style="display: none;">

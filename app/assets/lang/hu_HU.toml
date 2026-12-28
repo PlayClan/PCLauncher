@@ -31,7 +31,7 @@ updateAvailable = "Frissítés elérhető"
 errorStartupVersionNotFound = "Az automatikus indításhoz kiválasztott verzió nem található. Az automatikus indítás ki lett kapcsolva."
 offlineTitle = "AZ API JELENLEG NEM ELÉRHETŐ - OFFLINE MÓD"
 offlineContent = "A játék a gépen már meglévő fájlokkal indul."
-savedList = "A szerver nem válaszol, ezért a mentett verziólistát használjuk."
+savedListClose = "Bezárás"
 cancel = "Indítás megszakítása"
 
 [ejs.login]
@@ -259,6 +259,9 @@ desc = "A PlayClan Launcher új verzióra frissült! Itt találhatók a legfriss
 close = "Bezárás"
 
 [js.landing]
+savedList = "A szerver nem válaszol, ezért a mentett verziólistát használjuk."
+savedListRetrying = "Újra megkérdezzük a szervert..."
+savedListStill = "Még mindig nincs válasz. A mentett verziólistát használjuk."
 continueTitle = "Megnyitás: {world}"
 serverBusy = "Várakozás a szerverre..."
 rosettaTitle = "Rosetta szükséges"
@@ -664,7 +667,7 @@ importTitle = "Importálás a Minecraftból"
 importContent = "Előbb zárd be a Minecraftot. Ide: {target}. A világok és képernyőképek a meglévők mellé kerülnek, a mostani beállításaidról előbb másolat készül, az eredetiek megmaradnak. Egy újabb Minecraftban használt világ nem biztos, hogy biztonságosan megnyílik."
 importYes = "Importálás"
 imported = "Importálva ide: {target}."
-playTime = "Kiválasztott verzió: {version} · Minden verzió, a töröltek is: {total}"
+playTime = "Kiválasztott verzió: {version} · Minden verzió: {total}"
 playHours = "{hours} óra {minutes} perc"
 playMinutes = "{minutes} perc"
 importFolderTitle = "Importálás mappából"

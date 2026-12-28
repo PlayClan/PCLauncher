@@ -3060,30 +3060,49 @@ input:checked + .toggleSwitchSlider:before {
     margin-top: 2px;
 }
 
-/* Leaves by itself. The animation starts when the main screen is first drawn. */
 #savedListNotice {
     position: absolute;
     top: 30px;
     left: 0;
     right: 0;
     margin: auto;
+    display: flex;
+    align-items: center;
+    gap: 12px;
     width: fit-content;
     max-width: 60%;
-    padding: 8px 16px;
+    padding: 8px 8px 8px 16px;
     border-radius: 3px;
     background: rgba(0, 0, 0, 0.7);
     font-size: 12px;
-    text-align: center;
     z-index: 100;
-    pointer-events: none;
-    animation: savedListNotice 10s ease both;
+    animation: savedListNotice 0.5s ease;
 }
 #savedListNotice[hidden] {
     display: none;
 }
 @keyframes savedListNotice {
-    0%, 100% { opacity: 0; }
-    10%, 95% { opacity: 1; }
+    from { opacity: 0; }
+}
+#savedListRetry:disabled {
+    opacity: 0.5;
+    cursor: default;
+}
+#savedListClose {
+    width: 24px;
+    height: 24px;
+    padding: 0;
+    border: none;
+    background: none;
+    color: white;
+    font-size: 18px;
+    line-height: 24px;
+    opacity: 0.7;
+    cursor: pointer;
+}
+#savedListClose:hover,
+#savedListClose:focus-visible {
+    opacity: 1;
 }
 
 #landingContainer > #lower > #center {
@@ -5131,7 +5150,7 @@ input:checked + .toggleSwitchSlider:before {
 
 /* The width of the tabs and of the list or form under them. */
 #serverSelectContent {
-    --versionWidth: 375px;
+    --versionWidth: 470px;
 }
 
 /* Server selection header. */
@@ -5274,6 +5293,8 @@ input:checked + .toggleSwitchSlider:before {
     align-items: flex-start;
     justify-content: space-between;
     height: 50px;
+    flex: 1;
+    padding-right: 10px;
 }
 
 /* The name of the server listing. */
@@ -5317,6 +5338,9 @@ input:checked + .toggleSwitchSlider:before {
     line-height: 12px;
     color: lightgrey;
     white-space: nowrap;
+    /* At the right, also after the star that follows it. */
+    order: 1;
+    margin-left: auto;
 }
 
 /* The revision version of the server's manifest. */
