@@ -348,9 +348,14 @@ function fullSettingsSave() {
 }
 
 /* Closes the settings view and saves all data. */
-settingsNavDone.onclick = () => {
+settingsNavDone.onclick = () => leaveSettings()
+
+/** Saves the settings and goes back to the main screen. False when the player stays for unsaved skin changes. */
+async function leaveSettings(){
+    if(!await leaveSkin()) return false
     fullSettingsSave()
     switchView(getCurrentView(), VIEWS.landing)
+    return true
 }
 
 /**
@@ -362,7 +367,8 @@ const pcLoginLogger = LoggerUtil.getLogger('PlayClan Login')
 const msftLogoutLogger = LoggerUtil.getLogger('Microsoft Logout')
 
 // Bind the add microsoft account button.
-document.getElementById('settingsAddMicrosoftAccount').onclick = (e) => {
+document.getElementById('settingsAddMicrosoftAccount').onclick = async (e) => {
+    if(!await leaveSkin()) return
     switchView(getCurrentView(), VIEWS.waiting, 500, 500, () => {
         ipcRenderer.send(MSFT_OPCODE.OPEN_LOGIN, VIEWS.settings, VIEWS.settings)
     })
@@ -549,10 +555,11 @@ ipcRenderer.on(PC_OPCODE.REPLY_LOGIN, (_, ...arguments_) => {
  */
 function bindAuthAccountSelect(){
     Array.from(document.getElementsByClassName('settingsAuthAccountSelect')).map((val) => {
-        val.onclick = (e) => {
+        val.onclick = async (e) => {
             if(val.hasAttribute('selected')){
                 return
             }
+            if(!await leaveSkin()) return
             const selectBtns = document.getElementsByClassName('settingsAuthAccountSelect')
             for(let i=0; i<selectBtns.length; i++){
                 if(selectBtns[i].hasAttribute('selected')){
@@ -575,7 +582,8 @@ function bindAuthAccountSelect(){
  */
 function bindAuthAccountLogOut(){
     Array.from(document.getElementsByClassName('settingsAuthAccountLogOut')).map((val) => {
-        val.onclick = (e) => {
+        val.onclick = async (e) => {
+            if(val.closest('.settingsAuthAccount').getAttribute('uuid') === ConfigManager.getSelectedAccount()?.uuid && !await leaveSkin()) return
             let isLastAccount = false
             if(Object.keys(ConfigManager.getAuthAccounts()).length === 1){
                 isLastAccount = true
@@ -923,8 +931,7 @@ document.addEventListener('keydown', async (e) => {
     if(getCurrentView() === VIEWS.settings){
         // With a dialog open, Escape closes the dialog only. This listener runs before the dialog's own.
         if(e.key === 'Escape' && !isOverlayVisible() && document.getElementById('screenshotViewer').hidden){
-            fullSettingsSave()
-            switchView(getCurrentView(), VIEWS.landing)
+            leaveSettings()
         }
     }
 })

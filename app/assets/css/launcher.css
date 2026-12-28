@@ -1726,15 +1726,51 @@ input:checked + .toggleSwitchSlider:before {
 }
 #skinPreview {
     display: flex;
+    flex-direction: column;
+    align-items: center;
     flex-shrink: 0;
-    gap: 15px;
+    gap: 10px;
+    width: 200px;
 }
 #skinPanel canvas {
     image-rendering: pixelated;
 }
-#skinPreview canvas {
-    width: 96px;
-    height: 192px;
+#skinModel {
+    width: 200px;
+    height: 300px;
+    border-radius: 3px;
+    background: rgba(0, 0, 0, 0.25);
+    outline: none;
+    cursor: grab;
+    touch-action: none;
+}
+#skinModel:active {
+    cursor: grabbing;
+}
+#skinModel:focus-visible {
+    box-shadow: 0px 0px 0px 1px white;
+}
+/* The flat one, for computers without 3D graphics. */
+#skinModel[width="16"] {
+    object-fit: contain;
+}
+#skinUnsaved {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 8px;
+    box-sizing: border-box;
+    width: 100%;
+    padding: 10px;
+    border: 1px solid #e0a030;
+    border-radius: 3px;
+    background: rgba(0, 0, 0, 0.25);
+}
+#skinUnsavedText {
+    width: 100%;
+    margin: 0;
+    font-size: 11px;
+    text-align: center;
 }
 #skinControls {
     display: flex;
@@ -5090,6 +5126,7 @@ input:checked + .toggleSwitchSlider:before {
 }
 .introButton,
 #overlayAcknowledge,
+#overlayOther,
 #overlayDismiss {
     background: none;
     font-family: 'Avenir Medium';
@@ -5099,7 +5136,8 @@ input:checked + .toggleSwitchSlider:before {
     transition: 0.25s ease;
 }
 .introButton,
-#overlayAcknowledge {
+#overlayAcknowledge,
+#overlayOther {
     min-width: 170px;
     padding: 0px 8px;
     border: 1px solid #fff;
@@ -5111,13 +5149,21 @@ input:checked + .toggleSwitchSlider:before {
 .introButton:hover,
 .introButton:focus,
 #overlayAcknowledge:hover,
-#overlayAcknowledge:focus {
+#overlayAcknowledge:focus,
+#overlayOther:hover,
+#overlayOther:focus {
     box-shadow: 0px 0px 10px 0px #fff;
 }
 .introButton:active,
 #overlayAcknowledge:active {
     border-color: rgba(255, 255, 255, 0.75);
     color: rgba(255, 255, 255, 0.75);
+}
+#overlayOther {
+    margin-top: 8px;
+}
+#overlayOther[hidden] {
+    display: none;
 }
 #overlayDismiss {
     border: none;

@@ -63,7 +63,8 @@ if(!isDev){
                 loggerAutoUpdater.info('Update ' + info.version + ' ready to be installed.')
                 // Another check would only stage the same update again.
                 clearInterval(updateCheckListener)
-                settingsUpdateButtonStatus(Lang.queryJS('uicore.installNow'), false, () => {
+                settingsUpdateButtonStatus(Lang.queryJS('uicore.installNow'), false, async () => {
+                    if(!await leaveSkin()) return
                     if(process.platform === 'darwin'){
                         // Closing the window does not install on a Mac.
                         ipcRenderer.send('autoUpdateAction', 'installUpdateNow')

@@ -766,7 +766,7 @@ function offerSafeStart({ ctx, message, showLog, target, suspect }){
         if(serverId !== ConfigManager.getSelectedServer()) updateSelectedServer(ctx.serv)
         if(chosen === 'mods') return openSettingsTab('settingsTabMods')
         // Leaving the settings saves them, so that comes before the change.
-        if(getCurrentView() === VIEWS.settings) document.getElementById('settingsNavDone').click()
+        if(getCurrentView() === VIEWS.settings && !await leaveSettings()) return
         if(chosen === 'safe') return requestLaunch({ withoutMods: true })
         if(refuseWhileRunning(ctx)) return
         try {

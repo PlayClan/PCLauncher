@@ -310,8 +310,9 @@ async function createWindow() {
                 title: LangLoader.queryJS('exit.updateTitle'),
                 detail: LangLoader.queryJS('exit.updateDetail'),
             }).then(({ response, checkboxChecked }) => {
-                win.destroy()
-                app.quit()
+                // The page can still ask about unsaved changes. Closing the last window quits.
+                isUpdateDownloaded = false
+                win.close()
             })
         }
     })

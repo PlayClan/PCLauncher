@@ -75,8 +75,13 @@
                 <p class="modStatus" id="skinNote" role="status"></p>
                 <div id="skinBody" hidden>
                     <div id="skinPreview">
-                        <canvas id="skinFront"></canvas>
-                        <canvas id="skinBack"></canvas>
+                        <canvas id="skinModel" tabindex="0" role="img"></canvas>
+                        <button class="modBtn" id="skinTurn"><span data-lang='settings.account.skinTurn'></span></button>
+                        <div id="skinUnsaved" hidden>
+                            <p id="skinUnsavedText" role="status"></p>
+                            <button class="modBtn" id="skinSave"><span data-lang='settings.account.skinSave'></span></button>
+                            <button class="modBtn" id="skinDiscard"><span data-lang='settings.account.skinDiscard'></span></button>
+                        </div>
                     </div>
                     <div id="skinControls">
                         <div class="skinRow">
@@ -89,8 +94,6 @@
                         <div class="skinButtons">
                             <button class="modBtn" id="skinChoose"><span data-lang='settings.account.skinChoose'></span></button>
                             <button class="modBtn" id="skinReset"><span data-lang='settings.account.skinReset'></span></button>
-                            <button class="modBtn" id="skinApply" hidden><span data-lang='settings.account.skinApply'></span></button>
-                            <button class="modBtn" id="skinCancel" hidden><span data-lang='settings.account.skinCancel'></span></button>
                         </div>
                         <p class="modStatus" id="skinStatus" role="status"></p>
                         <div class="skinRow" id="skinCapeRow" hidden>

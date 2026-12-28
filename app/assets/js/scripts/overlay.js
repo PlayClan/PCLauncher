@@ -173,8 +173,9 @@ function setOverlayContent(title, description, acknowledge, dismiss = Lang.query
  * @param {boolean} [extras.busy] Work is running. Shows a moving bar and takes the buttons away.
  * @param {{value: string, label: string, detail?: string}[]} [extras.choices] One is picked, read with overlayChoice.
  * @param {string} [extras.chosen] The value picked to begin with.
+ * @param {{label: string, run: Function}} [extras.other] A second button under the main one.
  */
-function setOverlayExtras({ tone = 'info', items = [], detail = '', option = '', busy = false, choices = [], chosen = '' } = {}){
+function setOverlayExtras({ tone = 'info', items = [], detail = '', option = '', busy = false, choices = [], chosen = '', other = null } = {}){
     const dialog = document.getElementById('overlayContent')
     dialog.dataset.tone = tone
     dialog.toggleAttribute('data-busy', busy)
@@ -194,6 +195,12 @@ function setOverlayExtras({ tone = 'info', items = [], detail = '', option = '',
         return row
     }))
     picks.hidden = choices.length === 0
+
+    // A second answer beside the main one.
+    const otherButton = document.getElementById('overlayOther')
+    otherButton.hidden = !other
+    otherButton.textContent = other?.label ?? ''
+    otherButton.onclick = other?.run ?? null
 
     const detailBox = document.getElementById('overlayDetail')
     detailBox.textContent = detail

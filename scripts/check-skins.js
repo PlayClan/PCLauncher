@@ -5,6 +5,7 @@ const http = require('http')
 const os = require('os')
 const path = require('path')
 const Module = require('module')
+const AdmZip = require('adm-zip')
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'check-skins-'))
 process.env.HOME = process.env.APPDATA = tmp
@@ -18,6 +19,9 @@ const { MicrosoftAuth } = require('helios-core/microsoft')
 const ConfigManager = require('../app/assets/js/configmanager')
 const AuthManager = require('../app/assets/js/authmanager')
 const Skins = require('../app/assets/js/skins')
+
+// Worked out with Java: Math.floorMod(UUID.fromString(uuid).hashCode(), 18).
+const JAVA_PICKS = [['ec561538-f3fd-461d-aff5-086b22154bce', 4], ['00000000-0000-0000-0000-000000000001', 1], ['ffffffff-0000-4000-8000-000000000000', 15], ['12345678-9abc-4def-8123-456789abcdef', 5]]
 
 const png = (width, height) => {
     const data = Buffer.alloc(60)
@@ -100,6 +104,36 @@ server.listen(0, '127.0.0.1', async () => {
         }
         fs.writeFileSync(file, png(64, 32))
         await Skins.readSkin(file)
+
+        // The default skin is the one Java's UUID.hashCode() leads to, from the newest version that has them.
+        const pick = '12345678-9abc-4def-8123-456789abcdef'
+        assert.strictEqual(await Skins.defaultSkin(pick), null)
+        const addVersion = (name, images, at) => {
+            const zip = new AdmZip()
+            zip.addFile('other.txt', Buffer.from('x'))
+            for(const [image, width] of images) zip.addFile(`assets/minecraft/textures/entity/player/${image}.png`, png(64, width))
+            const jar = path.join(ConfigManager.getCommonDirectory(), 'versions', name, `${name}.jar`)
+            fs.mkdirSync(path.dirname(jar), { recursive: true })
+            fs.writeFileSync(jar, zip.toBuffer())
+            fs.utimesSync(jar, at, at)
+        }
+        const people = ['alex', 'ari', 'efe', 'kai', 'makena', 'noor', 'steve', 'sunny', 'zuri']
+        const all = ['wide', 'slim'].flatMap(model => people.map(name => `${model}/${name}`))
+        const list = [...all].sort()
+        for(const [uuid, index] of JAVA_PICKS){
+            // Only the expected one is a 64x32 image, so it can be told apart.
+            addVersion('new', all.map(name => [name, name === list[index] ? 32 : 64]), 1000)
+            for(const id of [uuid, uuid.replaceAll('-', '')]){
+                const found = await Skins.defaultSkin(id)
+                assert.strictEqual(found.data.readUInt32BE(20), 32, uuid)
+                assert.strictEqual(found.model, index < 9 ? 'slim' : 'classic')
+            }
+        }
+        // Newer versions without them, or with a broken file, are passed over.
+        addVersion('ancient', [], 2000)
+        fs.mkdirSync(path.join(ConfigManager.getCommonDirectory(), 'versions', 'broken'))
+        fs.writeFileSync(path.join(ConfigManager.getCommonDirectory(), 'versions', 'broken', 'broken.jar'), 'not a zip')
+        assert(await Skins.defaultSkin(pick))
 
         server.close()
         server.closeAllConnections()
