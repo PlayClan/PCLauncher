@@ -28,6 +28,7 @@ const {
 // Internal Requirements
 const DiscordWrapper          = require('./assets/js/discordwrapper')
 const CrashHelp                              = require('./assets/js/crashhelp')
+const LogShare                               = require('./assets/js/logshare')
 const ProcessBuilder          = require('./assets/js/processbuilder')
 const ServerList              = require('./assets/js/serverlist')
 const CustomVersions          = require('./assets/js/customversions')
@@ -672,6 +673,9 @@ document.getElementById('savedListRetry').onclick = async e => {
 // Exit codes and signals that mean someone stopped the game, not that it crashed.
 const STOPPED_EXITS = [0, 130, 137, 143, 'SIGINT', 'SIGKILL', 'SIGTERM']
 
+// How much of what the game printed is kept, in characters.
+const OUTPUT_KEPT = 200000
+
 /**
  * Tell the player the game crashed, with its last output in a file they can open or share.
  *
@@ -690,6 +694,10 @@ async function showGameCrash(serv, reason, output, target){
         loggerLanding.warn('Unable to save the game output.', err)
     }
     const showLog = () => shell.showItemInFolder(logFile)
+    const share = output.trim() ? {
+        label: Lang.queryJS('landing.shareLog'),
+        run: () => askShareLog(output, logFile, () => showGameCrash(serv, reason, output, target))
+    } : null
     const cause = CrashHelp.diagnose(output)
     let message = Lang.queryJS('landing.crashContent', { 'code': reason })
     if(target?.withoutMods) message += `<br><br>${Lang.queryJS('landing.crashWithoutMods')}`
@@ -698,7 +706,7 @@ async function showGameCrash(serv, reason, output, target){
         if(crash){
             const why = crash.suspect ? 'crashSuspect' : cause && 'crash_mods'
             if(why) message += `<br><br>${Lang.queryJS(`landing.${why}`)}`
-            return offerSafeStart({ ...crash, message, showLog, target })
+            return offerSafeStart({ ...crash, message, showLog, share, target })
         }
     }
     if(cause) message += `<br><br>${Lang.queryJS(`landing.crash_${cause.kind}`)}`
@@ -709,7 +717,7 @@ async function showGameCrash(serv, reason, output, target){
         Lang.queryJS(cause?.tab ? `landing.crashFix_${cause.kind}` : 'landing.crashShowLog'),
         cause?.tab ? Lang.queryJS('landing.crashShowLog') : undefined
     )
-    setOverlayExtras({ tone: 'error' })
+    setOverlayExtras({ tone: 'error', other: share })
     setOverlayHandler(async () => {
         toggleOverlay(false)
         if(cause?.tab) await openSettingsTab(cause.tab)
@@ -737,7 +745,7 @@ async function modsAtCrash(serv, output){
 }
 
 /** The crash of a game with mods. The player can act on the suspected mod or start once without any. */
-function offerSafeStart({ ctx, message, showLog, target, suspect }){
+function offerSafeStart({ ctx, message, showLog, share, target, suspect }){
     const name = suspect && (suspect.meta?.name ?? suspect.name)
     const choice = (value, label, detail = '') => ({ value, label, detail: detail && Lang.queryJS(`landing.${detail}`) })
     const choices = [
@@ -756,6 +764,7 @@ function offerSafeStart({ ctx, message, showLog, target, suspect }){
         // The choices name it too, unless it is a mod that has to stay on.
         items: suspect?.required && !suspect.updated ? [[Lang.queryJS('landing.crashSuspectLabel'), name]] : [],
         choices,
+        other: share,
         // Without a suspect nothing is picked that would start the game.
         chosen: suspect ? choices[0].value : 'mods'
     })
@@ -785,6 +794,66 @@ function offerSafeStart({ ctx, message, showLog, target, suspect }){
         if(e.isTrusted) showLog()
         toggleOverlay(false)
     })
+    toggleOverlay(true, true)
+}
+
+/**
+ * Asks before the log of a crash goes on the internet, and puts it there.
+ *
+ * @param {string} output What the game printed.
+ * @param {string} logFile Where that is saved.
+ * @param {Function} back Shows the crash again.
+ */
+function askShareLog(output, logFile, back){
+    const text = (key, values) => Lang.queryJS(`landing.${key}`, values)
+    const computer = os.hostname()
+    const log = LogShare.clean(output, {
+        words: [
+            ...Object.values(ConfigManager.getAuthAccounts()).flatMap(account => [account.displayName, account.username, account.uuid]),
+            computer,
+            // Without .local. A plain one like Mac says nothing about its owner.
+            /[-\d]/.test(computer) ? computer.split('.')[0] : null
+        ],
+        folders: { '<home>': os.homedir(), '<launcher>': ConfigManager.getDataDirectory() }
+    })
+    const upload = async () => {
+        setOverlayContent(text('shareTitle'), text('shareUploading'), '', '')
+        setOverlayExtras({ busy: true })
+        try {
+            const url = await LogShare.upload(log, { userAgent })
+            // The page's own clipboard refuses while another window is in front.
+            remote.clipboard.writeText(url)
+            setOverlayContent(text('shareTitle'), text('shareDone'), Lang.queryJS('settings.ok'))
+            setOverlayExtras({ tone: 'success', items: [[text('shareLink'), url]], other: { label: text('shareOpen'), run: () => shell.openExternal(url) } })
+            setOverlayHandler(back)
+            toggleOverlay(true)
+        } catch(err) {
+            loggerLanding.error('Could not share the log', err)
+            setOverlayContent(text('shareTitle'), text('shareFailed'), text('shareRetry'), text('cancel'))
+            setOverlayExtras({ tone: 'error', detail: err.message })
+            setOverlayHandler(upload)
+            setDismissHandler(back)
+            toggleOverlay(true, true)
+        }
+    }
+    setOverlayContent(text('shareTitle'), text('shareContent'), text('shareUpload'), text('cancel'))
+    setOverlayExtras({
+        other: {
+            label: text('shareView'),
+            run: async () => {
+                const file = path.join(path.dirname(logFile), 'launcher-crash-shared.log')
+                try {
+                    await fs.promises.writeFile(file, log)
+                    // Not every computer has a program for log files.
+                    if(await shell.openPath(file)) shell.showItemInFolder(file)
+                } catch(err) {
+                    loggerLanding.error('Could not show the cleaned log', err)
+                }
+            }
+        }
+    })
+    setOverlayHandler(upload)
+    setDismissHandler(back)
     toggleOverlay(true, true)
 }
 
@@ -1438,7 +1507,7 @@ async function dlAsync(login = true) {
 
             // A Java that never starts writes no Minecraft log, so keep the last output ourselves.
             let gameOutput = ''
-            const keepOutput = data => { gameOutput = (gameOutput + data).slice(-200000) }
+            const keepOutput = data => { gameOutput = (gameOutput + data).slice(-OUTPUT_KEPT) }
             proc.stdout.on('data', keepOutput)
             proc.stderr.on('data', keepOutput)
 
@@ -1474,6 +1543,8 @@ async function dlAsync(login = true) {
                     }
                 }
                 const reason = code ?? signal
+                // The cut may have left the end of a token, which would not be recognised.
+                if(gameOutput.length === OUTPUT_KEPT) gameOutput = gameOutput.slice(gameOutput.indexOf('\n') + 1)
                 if(!errorExplained && !STOPPED_EXITS.includes(reason)){
                     showGameCrash(serv, reason, gameOutput.replaceAll(launchToken, '**********'), target)
                 }
