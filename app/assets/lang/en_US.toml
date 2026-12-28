@@ -223,6 +223,9 @@ folderDesc = "All game files and local Java installations are stored in this fol
 language = "Application language"
 languageDesc = "The language of the launcher."
 languageSelect = "Select language"
+storage = "Free up space"
+storageDesc = "Shows what the launcher stores, and deletes the game files that none of your versions need anymore."
+storageButton = "Check"
 
 [ejs.settings.about]
 header = "About"
@@ -635,6 +638,24 @@ deleteContent = "The world is moved to the trash. Its backups stay."
 deleteFailed = "The world could not be deleted."
 backups = "Backups"
 noBackup = "No backup of this world yet"
+
+[js.storage]
+title = "Free up space"
+measuring = "Measuring the files. This can take a minute."
+versions = "Your versions, with their worlds"
+deleted = "Folders of deleted versions"
+shared = "Minecraft files in use"
+java = "Java"
+unneeded = "Not needed"
+found = "The files that are not needed are deleted for good. If a version needs one later, the launcher downloads it again. Worlds, settings and your own mods stay."
+free = "Free up {size}"
+nothing = "Every downloaded game file is needed by one of your versions."
+deleting = "Deleting the files."
+done = "Freed: {size}"
+some = "Freed: {size}. Files that could not be deleted: {count}. Restart the computer and try again."
+noVersions = "The list of official versions is not available now, so it is not clear which files are needed. Nothing was deleted. Try again with an internet connection."
+failed = "It could not be checked which files are needed, so nothing was deleted."
+removeFailed = "The cleanup stopped. You can start it again."
 
 [js.gallery]
 empty = "No screenshots yet. Press F2 in the game to take one."

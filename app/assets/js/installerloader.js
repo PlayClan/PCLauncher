@@ -113,10 +113,33 @@ function classpath(version, libraryDir){
     }))
 }
 
+const installerFile = (commonDir, type, minecraft, version) => path.join(commonDir, 'installers', path.basename(LOADERS[type].url(minecraft, version)))
+
+/** The folders an installed build uses. Throws when its installer, which names some of them, cannot be read. */
+async function foldersOf(commonDir, type, minecraft, version){
+    const dir = path.join(commonDir, 'versions', LOADERS[type].id(minecraft, version))
+    if(!await fs.pathExists(path.join(dir, DONE))) return [dir]
+    const libraries = path.join(commonDir, 'libraries')
+    const manifest = await fs.readJson(path.join(dir, `${path.basename(dir)}.json`))
+    const profile = await readProfile(installerFile(commonDir, type, minecraft, version))
+    // The loader finds some of its files by itself. Only the installer lists those, as "[group:artifact:version:classifier@type]".
+    const names = [
+        ...(profile.libraries ?? []).map(library => library.name),
+        ...Object.values(profile.data ?? {}).map(({ client }) => /^\[(.+)\]$/.exec(client)?.[1]).filter(Boolean)
+    ]
+    return [
+        dir,
+        ...Object.values(classpath(manifest, libraries)).map(file => path.dirname(file)),
+        ...names.map(name => {
+            const [group, artifact, number] = name.split('@')[0].split(':')
+            return path.join(libraries, ...group.split('.'), artifact, number)
+        })
+    ]
+}
+
 function createClient({ userAgent, type, request = httpsRequest, run = runInstaller }){
     const { id, url, fetched } = LOADERS[type]
     const text = async address => (await get(request, userAgent, address)).toString('utf8')
-    const installerFile = (commonDir, minecraft, version) => path.join(commonDir, 'installers', path.basename(url(minecraft, version)))
     let listed
 
     /** The checksum published beside an installer. */
@@ -183,7 +206,7 @@ function createClient({ userAgent, type, request = httpsRequest, run = runInstal
         },
 
         /** Whether the installer of this build is here already. */
-        hasInstaller: ({ commonDir, gameVersion, version }) => fs.existsSync(installerFile(commonDir, gameVersion, version)),
+        hasInstaller: ({ commonDir, gameVersion, version }) => fs.existsSync(installerFile(commonDir, type, gameVersion, version)),
 
         /**
          * Keep an installer the player downloaded, once it is the file Forge published.
@@ -198,7 +221,7 @@ function createClient({ userAgent, type, request = httpsRequest, run = runInstal
                 throw err.statusCode === 404 ? fault('mismatch') : err
             })
             if(await fileSha1(file) !== sum) throw fault('mismatch')
-            const kept = installerFile(commonDir, minecraft, version)
+            const kept = installerFile(commonDir, type, minecraft, version)
             if(path.resolve(file) !== path.resolve(kept)) await fs.copy(file, kept)
             return version
         },
@@ -213,7 +236,7 @@ function createClient({ userAgent, type, request = httpsRequest, run = runInstal
             const ready = installed(commonDir, name)
             if(ready) return ready
 
-            const installer = installerFile(commonDir, gameVersion, version)
+            const installer = installerFile(commonDir, type, gameVersion, version)
             const address = url(gameVersion, version)
             if(!fetched && !fs.existsSync(installer)) throw fault('installerMissing')
             // Checked every time, this file is about to be run.
@@ -243,4 +266,4 @@ function createClient({ userAgent, type, request = httpsRequest, run = runInstal
     }
 }
 
-module.exports = { createClient, installed, classpath, neoForgePrefix }
+module.exports = { createClient, installed, classpath, foldersOf, neoForgePrefix }

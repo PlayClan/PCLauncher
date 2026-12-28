@@ -223,6 +223,9 @@ folderDesc = "Minden játékfájl és helyi Java telepítés ebben a mappában t
 language = "Alkalmazás nyelve"
 languageDesc = "A launcher nyelvének beállítása."
 languageSelect = "Nyelv kiválasztása"
+storage = "Tárhely felszabadítása"
+storageDesc = "Megmutatja, mi mennyi helyet foglal, és törli azokat a játékfájlokat, amelyekre már egyik verziódnak sincs szüksége."
+storageButton = "Ellenőrzés"
 
 [ejs.settings.about]
 header = "Az alkalmazásról"
@@ -634,6 +637,24 @@ deleteContent = "A világ a kukába kerül. A mentései megmaradnak."
 deleteFailed = "A világot nem sikerült törölni."
 backups = "Mentések"
 noBackup = "Erről a világról még nincs mentés"
+
+[js.storage]
+title = "Tárhely felszabadítása"
+measuring = "Fájlok mérése. Ez eltarthat egy percig."
+versions = "Verzióid a világokkal együtt"
+deleted = "Törölt verziók mappái"
+shared = "Használt Minecraft-fájlok"
+java = "Java"
+unneeded = "Már nem kell"
+found = "A már nem szükséges fájlok véglegesen törlődnek. Ha később mégis kell valamelyik egy verzióhoz, a launcher újra letölti. A világok, a beállítások és a saját modjaid megmaradnak."
+free = "{size} felszabadítása"
+nothing = "Minden letöltött játékfájlra szüksége van valamelyik verziódnak."
+deleting = "Fájlok törlése."
+done = "Felszabadítva: {size}"
+some = "Felszabadítva: {size}. Nem törölhető fájlok: {count}. Indítsd újra a számítógépet, és próbáld újra."
+noVersions = "A hivatalos verziók listája most nem érhető el, így nem tudni, mely fájlok kellenek. Semmi sem törlődött. Próbáld újra internetkapcsolattal."
+failed = "Nem sikerült ellenőrizni, mely fájlok kellenek, ezért semmi sem törlődött."
+removeFailed = "A törlés megszakadt. Újra elindíthatod."
 
 [js.gallery]
 empty = "Még nincs képernyőképed. A játékban az F2 gombbal készíthetsz egyet."
