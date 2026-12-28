@@ -84,6 +84,7 @@ server.listen(0, '127.0.0.1', async () => {
     assert.strictEqual(await AuthManager.validateSelected(), 'expired', 'a keychain that refuses means signing in again')
     ConfigManager.save()
     assert.strictEqual(stored(), encrypted, 'and leaves the stored token alone')
+    if(process.platform !== 'win32') assert.strictEqual(fs.statSync(file).mode & 0o777, 0o600, 'only its owner may read the file')
     restart(true)
     assert.strictEqual(token(), 'SECRET', 'so it works again once the keychain does')
 

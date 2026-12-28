@@ -160,6 +160,9 @@ exports.canRenew = account => !account.microsoft.refresh_token?.startsWith(ENCRY
 
 // Persistance Utility Functions
 
+// The file holds sign-in tokens, which other users of the computer must not read. Windows has its own rules for that.
+const ONLY_OWNER = 0o600
+
 /**
  * Save the current configuration to a file.
  */
@@ -167,14 +170,14 @@ exports.save = function(){
     const json = JSON.stringify(config, (key, value) => key === 'refresh_token' ? encryptToken(value) : value, 4)
     // Write beside the file first, so a crash cannot leave half a file.
     try {
-        fs.writeFileSync(configPathTemp, json, { encoding: 'UTF-8', flush: true })
+        fs.writeFileSync(configPathTemp, json, { encoding: 'UTF-8', flush: true, mode: ONLY_OWNER })
         fs.renameSync(configPathTemp, configPath)
     } catch(err) {
         // A full disk must not reach the good file.
         if(!['EPERM', 'EACCES', 'EBUSY'].includes(err.code)) throw err
         // Windows refuses while another program holds a file. A written copy stays for load to fall back on.
         logger.warn('Could not replace the configuration file, writing it in place.', err)
-        fs.writeFileSync(configPath, json, 'UTF-8')
+        fs.writeFileSync(configPath, json, { encoding: 'UTF-8', mode: ONLY_OWNER })
     }
 }
 

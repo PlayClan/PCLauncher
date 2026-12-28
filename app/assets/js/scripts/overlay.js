@@ -144,7 +144,8 @@ function setOverlayReplacedHandler(handler){
 }
 
 /**
- * Set the content of the overlay.
+ * Set the content of the overlay. All of it is read as HTML, so text from outside, such as the name
+ * of a world, goes into setOverlayExtras.
  * 
  * @param {string} title Overlay title text.
  * @param {string} description Overlay description text.

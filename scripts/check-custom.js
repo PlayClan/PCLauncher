@@ -24,6 +24,7 @@ Module._load = function(request, ...rest){
 const CustomVersions = require('../app/assets/js/customversions')
 const FabricLoader = require('../app/assets/js/fabricloader')
 const InstallerLoader = require('../app/assets/js/installerloader')
+const LangLoader = require('../app/assets/js/langloader')
 const ConfigManager = require('../app/assets/js/configmanager')
 const DropinModUtil = require('../app/assets/js/dropinmodutil')
 const JavaRuntime = require('../app/assets/js/javaruntime')
@@ -108,6 +109,11 @@ async function main(){
     for(const [versionJson, java] of [[{ javaVersion: { majorVersion: 25 } }, 25], [{ javaVersion: { majorVersion: 16 } }, 17], [{}, 8]]){
         assert.strictEqual(CustomVersions.javaMajor(versionJson), java)
     }
+
+    // A page in a frame would get Node.
+    assert.match(fs.readFileSync(path.join(__dirname, '../app/app.ejs'), 'utf8'), /Content-Security-Policy" content="frame-src 'none'; object-src 'none'; /)
+    LangLoader.loadLanguage('en_US')
+    assert.strictEqual(LangLoader.queryJS('worlds.playTitle', { world: 'Cash$$ $&' }), 'Play Cash$$ $&')
 
     // Names reach innerHTML, and ids reach the file system.
     assert.strictEqual(CustomVersions.cleanName(' <img src=x onerror="a()"> '), 'img src=x onerror=a()')

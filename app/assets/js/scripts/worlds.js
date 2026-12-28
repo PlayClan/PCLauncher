@@ -76,7 +76,7 @@ function worldRow(instanceDir, world, playable, sharesName){
 async function playWorld(instanceDir, world){
     // A world that is open cannot be opened twice.
     const why = savesBusy(instanceDir)
-    if(why) return tellSettings(worldText('playTitle', { world: world.name }), Lang.queryJS(why), { tone: 'warning' })
+    if(why) return tellSettings(worldText('play'), Lang.queryJS(why), { tone: 'warning', items: [[Lang.queryJS('settings.mapWorld'), world.name]] })
     if(await leaveSettings()) requestLaunch({ world: world.folder })
 }
 

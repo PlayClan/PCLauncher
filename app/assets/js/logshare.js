@@ -16,6 +16,11 @@ const escape = text => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 const PRIVATE = [
     // What players write to each other, and their names.
     /(\[CHAT\] ?).*/g,
+    // The same from a world opened to friends, where the game is the server too.
+    /(\[Not Secure\] ).*/g,
+    /(\]: )<[^>\r\n]{1,64}> .*/g,
+    /( issued server command: ).*/g,
+    /( logged in with entity id \d+ at ).*/g,
     /(Setting user: ).*/g,
     /(Session ID is ).*/g,
     /(Connecting to ).+, \d+/g,
@@ -33,6 +38,9 @@ const PRIVATE = [
     /([\\/](?:Users|home)[\\/]+)[^\\/\r\n]+(?=[\\/])/g
 ]
 
+// Where a server names a player. Such a name is hidden wherever else it stands.
+const PLAYERS = /UUID of player ([\w.]{3,17}) is |\]: ([\w.]{3,17})(?: (?:joined|left) the game| lost connection:| issued server command:|\[(?:\/|local).{1,80}?\] logged in)/g
+
 /** Finds a folder however it is written: with either slash, doubled ones, or as part of an address. */
 function folderPattern(folder){
     const names = folder.split(/[\\/]+/).filter(Boolean)
@@ -49,6 +57,7 @@ function folderPattern(folder){
  * @param {Object<string, string>} known.folders Folders, by what is written in their place.
  */
 exports.clean = function(text, { words = [], folders = {} } = {}){
+    const players = [...text.matchAll(PLAYERS)].map(([, one, other]) => one ?? other)
     let clean = text.split('\n').slice(-MAX_LINES).join('\n')
     // The longest first, one can lie in another.
     for(const [label, folder] of Object.entries(folders).sort(([, a], [, b]) => b.length - a.length)){
@@ -58,7 +67,7 @@ exports.clean = function(text, { words = [], folders = {} } = {}){
     // A version number can look like an address.
     clean = clean.replace(/(?<![\w.-])(?<!(?:version|forge):?[ @:])\d{1,3}(?:\.\d{1,3}){3}(?![\w-]|\.\d)/gi, found => net.isIPv4(found) && !/^(127|0)\./.test(found) ? HIDDEN : found)
     clean = clean.replace(/(?<![\w:.])(?=[\da-f]{0,4}:)[\da-f:.]{2,45}(?![\w:])/gi, found => net.isIPv6(found) && !/^[0:]+1?$/.test(found) ? HIDDEN : found)
-    for(const word of [...new Set(words)].filter(word => word?.length > 2).sort((a, b) => b.length - a.length)){
+    for(const word of [...new Set([...words, ...players])].filter(word => word?.length > 2).sort((a, b) => b.length - a.length)){
         clean = clean.replace(new RegExp(`(?<!\\w)${escape(word)}(?!\\w)`, 'gi'), HIDDEN)
     }
     return clean

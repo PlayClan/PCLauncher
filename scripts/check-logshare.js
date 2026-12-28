@@ -29,6 +29,29 @@ for(const [line, expected] of [
     ['/Users/bob smith/mods/a.jar and /home/bob/x', '/Users/********/mods/a.jar and /home/********/x']
 ]) assert.strictEqual(clean(line), expected)
 
+// A world opened to friends. Their names go everywhere, also where only the game's words are around them.
+assert.strictEqual(clean([
+    '[User Authenticator #1/INFO]: UUID of player Bob_7 is 01234567-89ab-cdef-0123-456789abcdef',
+    '[Server thread/INFO]: Bob_7[/192.168.1.5:51234] logged in with entity id 5 at (1.5, 64.0, -20.5)',
+    '[Server thread/INFO]: Ann[/[2001:db8::7]:51234] logged in with entity id 6 at (1.5, 64.0, -20.5)',
+    '[Server thread/INFO]: [Not Secure] <Bob_7> I live at 12 Main Street',
+    '[Server thread/INFO] [minecraft/MinecraftServer]: <Eve> hello',
+    '[Server thread/INFO]: Bob_7 issued server command: /msg Ann hi',
+    '[Server thread/INFO]: Bob_7 was slain by Zombie',
+    '[Server thread/INFO]: Ann has made the advancement [Stone Age]',
+    '[Server thread/WARN]: Can\'t keep up! Running 2000ms behind'
+].join('\n')), [
+    '[User Authenticator #1/INFO]: UUID of player ******** is ********',
+    '[Server thread/INFO]: ********[/********:51234] logged in with entity id 5 at ********',
+    '[Server thread/INFO]: ********[/[********]:51234] logged in with entity id 6 at ********',
+    '[Server thread/INFO]: [Not Secure] ********',
+    '[Server thread/INFO] [minecraft/MinecraftServer]: ********',
+    '[Server thread/INFO]: ******** issued server command: ********',
+    '[Server thread/INFO]: ******** was slain by Zombie',
+    '[Server thread/INFO]: ******** has made the advancement [Stone Age]',
+    '[Server thread/WARN]: Can\'t keep up! Running 2000ms behind'
+].join('\n'))
+
 const windows = { folders: { '<home>': 'C:\\Users\\Jane Doe' } }
 assert.strictEqual(clean('C:\\Users\\Jane Doe\\AppData\\x c:/users/jane doe/y "C:\\\\Users\\\\Jane Doe\\\\z"', windows), '<home>\\AppData\\x <home>/y "<home>\\\\z"')
 assert.strictEqual(clean('C:\\Users\\JANEDO~1\\AppData\\Local\\Temp', windows), 'C:\\Users\\********\\AppData\\Local\\Temp')
@@ -51,7 +74,7 @@ const long = clean(Array.from({ length: 30000 }, (_, i) => `line ${i}`).join('\n
 assert.deepStrictEqual([long.length, long.at(-1)], [25000, 'line 29999'])
 
 // One endless line must not freeze the launcher.
-for(const piece of ['a', ':', 'a:', '1.', 'a.', 'a@a.', '/Users/', '--uuid ', 'eyJa.']){
+for(const piece of ['a', ':', 'a:', '1.', 'a.', 'a@a.', '/Users/', '--uuid ', 'eyJa.', ']: ', ']: aaa[/', ']: <', 'UUID of player ']){
     const start = Date.now()
     clean(piece.repeat(200000 / piece.length))
     assert.ok(Date.now() - start < 2000, `${piece} takes ${Date.now() - start} ms`)
