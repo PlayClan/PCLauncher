@@ -83,6 +83,7 @@ async function showMainUI(data){
     await prepareSettings(true)
     updateSelectedServer(data.getServerById(ConfigManager.getSelectedServer()))
     refreshServerStatus()
+    showSavedListNotice()
     setTimeout(() => {
         $('#loadCenterText, #loadingContainer .loadingBar').animate({opacity:0})
     }, 250)

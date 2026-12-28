@@ -10,10 +10,28 @@ exports.REMOTE_DISTRO_URL = 'https://api.playclan.net/kliens/1.3.0/distribution.
 // The game files are served by the same host as the distribution,
 // so a failed fetch of it means downloading cannot work either.
 class LauncherDistributionAPI extends DistributionAPI {
+    // How long the server may take, in milliseconds. Without a saved copy there is nothing else to show, so it gets longer.
+    timeLimit = 5000
+    timeLimitUnsaved = 60000
+
     async pullRemote(){
-        const res = await super.pullRemote()
-        this.remoteUnavailable = res.data == null
-        return res
+        const saved = await this.pullLocal()
+        const answer = super.pullRemote()
+        let timer
+        const res = await Promise.race([answer, new Promise(resolve => {
+            timer = setTimeout(resolve, saved ? this.timeLimit : this.timeLimitUnsaved, null)
+        })])
+        clearTimeout(timer)
+        // A slow server is not a missing one, game files can still come from it.
+        this.remoteUnavailable = res != null && res.data == null
+        this.savedInUse = res?.data == null && saved != null
+        if(res) return res
+
+        console.warn('The distribution takes too long.')
+        // On a slow connection it would never be renewed otherwise. The next load reads it.
+        answer.then(({ data }) => data && this.writeDistributionToDisk(data))
+            .catch(err => console.warn('Could not save the late distribution', err))
+        return { data: null }
     }
 
     /** With neither the server nor a saved copy, the player's own versions still work. Nothing is saved, so the next start asks again. */

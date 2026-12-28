@@ -638,6 +638,12 @@ function setOfflineNotice(visible){
     notice.style.pointerEvents = visible ? 'auto' : 'none'
 }
 
+/** Says for a moment that the versions come from the copy on this computer. */
+function showSavedListNotice(){
+    document.getElementById('savedListNotice').hidden = !DistroAPI.savedInUse
+}
+document.getElementById('savedListNotice').onanimationend = e => e.currentTarget.hidden = true
+
 // Exit codes and signals that mean someone stopped the game, not that it crashed.
 const STOPPED_EXITS = [0, 130, 137, 143, 'SIGINT', 'SIGKILL', 'SIGTERM']
 
@@ -1042,6 +1048,8 @@ async function dlAsync(login = true) {
         onDistroRefresh(distro)
         AuthManager.isAPIUnavailable = !!DistroAPI.remoteUnavailable
         setOfflineNotice(AuthManager.isAPIUnavailable)
+        // The offline notice says it already.
+        if(!AuthManager.isAPIUnavailable) showSavedListNotice()
     } catch(err) {
         loggerLaunchSuite.error('Unable to refresh distribution index.', err)
         showLaunchFailure(Lang.queryJS('landing.fatal'), Lang.queryJS('landing.errorConsole'))

@@ -31,6 +31,7 @@ updateAvailable = "Frissítés elérhető"
 errorStartupVersionNotFound = "Az automatikus indításhoz kiválasztott verzió nem található. Az automatikus indítás ki lett kapcsolva."
 offlineTitle = "AZ API JELENLEG NEM ELÉRHETŐ - OFFLINE MÓD"
 offlineContent = "A játék a gépen már meglévő fájlokkal indul."
+savedList = "A szerver nem válaszol, ezért a mentett verziólistát használjuk."
 cancel = "Indítás megszakítása"
 
 [ejs.login]

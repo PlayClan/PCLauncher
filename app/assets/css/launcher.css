@@ -3060,6 +3060,32 @@ input:checked + .toggleSwitchSlider:before {
     margin-top: 2px;
 }
 
+/* Leaves by itself. The animation starts when the main screen is first drawn. */
+#savedListNotice {
+    position: absolute;
+    top: 30px;
+    left: 0;
+    right: 0;
+    margin: auto;
+    width: fit-content;
+    max-width: 60%;
+    padding: 8px 16px;
+    border-radius: 3px;
+    background: rgba(0, 0, 0, 0.7);
+    font-size: 12px;
+    text-align: center;
+    z-index: 100;
+    pointer-events: none;
+    animation: savedListNotice 10s ease both;
+}
+#savedListNotice[hidden] {
+    display: none;
+}
+@keyframes savedListNotice {
+    0%, 100% { opacity: 0; }
+    10%, 95% { opacity: 1; }
+}
+
 #landingContainer > #lower > #center {
     position: relative;
     transition: top var(--slide) ease;
