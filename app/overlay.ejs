@@ -34,11 +34,8 @@
             <div id="modpackSearch">
                 <div class="modToolbar">
                     <input type="search" class="modSearch" id="modpackBrowseSearch">
-                    <select class="modSearch" id="modpackMinecraft"></select>
-                    <div class="settingsSelectContainer modSort">
-                        <div class="settingsSelectSelected" id="modpackSortSelected" data-sort="downloads"></div>
-                        <div class="settingsSelectOptions" id="modpackSortOptions" hidden></div>
-                    </div>
+                    <select id="modpackMinecraft" aria-label="Minecraft"></select>
+                    <select class="modSort" id="modpackSort"></select>
                 </div>
                 <p class="modStatus" id="modpackBrowseStatus" aria-live="polite"></p>
                 <div id="modpackBrowseResults"></div>
@@ -49,11 +46,11 @@
             <div id="customFields">
                 <label id="customInstanceField" hidden>
                     <span data-lang='overlay.instanceLabel'></span>
-                    <select id="customInstance" class="modSearch"></select>
+                    <select id="customInstance"></select>
                 </label>
                 <label id="customPackVersionField" hidden>
                     <span data-lang='overlay.packVersionLabel'></span>
-                    <select id="customPackVersion" class="modSearch"></select>
+                    <select id="customPackVersion"></select>
                 </label>
                 <div id="customPack" hidden>
                     <dl class="itemList" id="customPackItems"></dl>
@@ -62,15 +59,15 @@
                 </div>
                 <label id="customMinecraftField">
                     <span>Minecraft</span>
-                    <select id="customMinecraft" class="modSearch"></select>
+                    <select id="customMinecraft"></select>
                 </label>
                 <label id="customLoaderField">
                     <span data-lang='overlay.loaderLabel'></span>
-                    <select id="customLoader" class="modSearch"></select>
+                    <select id="customLoader"></select>
                 </label>
                 <label id="customLoaderVersionField" hidden>
                     <span data-lang='overlay.loaderVersionLabel'></span>
-                    <select id="customLoaderVersion" class="modSearch"></select>
+                    <select id="customLoaderVersion"></select>
                 </label>
                 <div id="customInstallerField" hidden>
                     <p data-lang='overlay.forgeSteps'></p>
@@ -87,7 +84,7 @@
                 </label>
                 <label id="customCopyField" hidden>
                     <span data-lang='overlay.copyFromLabel'></span>
-                    <select id="customCopyFrom" class="modSearch"></select>
+                    <select id="customCopyFrom"></select>
                 </label>
             </div>
             <progress id="customProgress" max="100" hidden></progress>

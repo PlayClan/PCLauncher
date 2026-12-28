@@ -10,6 +10,7 @@ const settingsState = {
     invalid: new Set()
 }
 
+/* Only the shop still has these lists, everything else uses select elements. */
 function bindSettingsSelect(){
     for(let ele of document.getElementsByClassName('settingsSelectContainer')) {
         const selectedDiv = ele.getElementsByClassName('settingsSelectSelected')[0]
@@ -35,11 +36,10 @@ function closeSettingsSelect(el){
     }
 }
 
-/* If the user clicks anywhere outside the select box,
-then close all select boxes: */
-document.addEventListener('click', closeSettingsSelect)
-
-bindSettingsSelect()
+// In an open list these keys are for the list, not for the page or dialog behind it.
+window.addEventListener('keydown', e => {
+    if(['Escape', 'Enter'].includes(e.key) && document.querySelector('select:open')) e.stopPropagation()
+}, true)
 
 
 function bindFileSelectors(){
@@ -361,7 +361,7 @@ settingsNavDone.onclick = () => leaveSettings()
 async function leaveSettings(){
     if(!await leaveSkin()) return false
     fullSettingsSave()
-    switchView(getCurrentView(), VIEWS.landing)
+    fadeSettings(false)
     return true
 }
 
@@ -954,16 +954,17 @@ async function prepareCopySettings(){
     const dist = await DistroAPI.getDistribution()
     const target = dist.getServerById(ConfigManager.getSelectedServer())
     const sources = dist.servers.filter(serv => serv !== target && DropinModUtil.hasGameSettings(path.join(ConfigManager.getInstanceDirectory(), serv.rawServer.id)))
-    document.getElementById('settingsCopySelected').textContent = Lang.queryJS(sources.length ? 'settings.copyChoose' : 'settings.copyNone')
-    document.getElementById('settingsCopyOptions').replaceChildren(...sources.map(source => {
-        const option = document.createElement('div')
-        option.textContent = source.rawServer.name
-        option.onclick = () => {
-            closeSettingsSelect()
-            confirmCopySettings(source, target)
-        }
-        return option
-    }))
+    const select = document.getElementById('settingsCopy')
+    const prompt = new Option(Lang.queryJS(sources.length ? 'settings.copyChoose' : 'settings.copyNone'), '')
+    prompt.hidden = true
+    select.replaceChildren(prompt, ...sources.map(({ rawServer }) => new Option(rawServer.name, rawServer.id)))
+    select.disabled = sources.length === 0
+    select.onchange = () => {
+        const source = sources.find(({ rawServer }) => rawServer.id === select.value)
+        // Picking starts the copy, there is no choice to keep on show.
+        select.value = ''
+        confirmCopySettings(source, target)
+    }
 }
 
 function confirmCopySettings(source, target){
@@ -1231,37 +1232,17 @@ document.addEventListener('drop', e => {
 })
 
 function setLanguageOptions(arr, selected){
-    const cont = document.getElementById('settingsLanguageOptions')
-    cont.innerHTML = ''
-    for(let opt of arr) {
-        const d = document.createElement('DIV')
-        d.innerHTML = opt.fullName
-        d.setAttribute('value', opt.code)
-        if(opt.code === selected) {
-            d.setAttribute('selected', '')
-            document.getElementById('settingsLanguageSelected').innerHTML = opt.fullName
-        }
-        d.addEventListener('click', function(e) {
-            this.parentNode.previousElementSibling.innerHTML = this.innerHTML
-            for(let sib of this.parentNode.children){
-                sib.removeAttribute('selected')
-            }
-            this.setAttribute('selected', '')
-            closeSettingsSelect()
-            saveLanguageSettings()
-            ConfigManager.save()
-        })
-        cont.appendChild(d)
-    }
+    const select = document.getElementById('settingsLanguage')
+    select.replaceChildren(...arr.map(({ fullName, code }) => new Option(fullName, code)))
+    select.value = selected
+}
+document.getElementById('settingsLanguage').onchange = () => {
+    saveLanguageSettings()
+    ConfigManager.save()
 }
 
 function saveLanguageSettings(){
-    let sel = 'hu_HU'
-    for(let opt of document.getElementById('settingsLanguageOptions').childNodes){
-        if(opt.hasAttribute('selected')){
-            sel = opt.getAttribute('value')
-        }
-    }
+    const sel = document.getElementById('settingsLanguage').value || 'hu_HU'
 
     if (ConfigManager.getLanguage() !== sel) {
         Lang.selectLanguage(sel)
@@ -1272,67 +1253,22 @@ function saveLanguageSettings(){
 }
 
 function saveStartupVersionSettings(){
-    let sel = null
-    for(let opt of document.getElementById('settingsStartupVersionOptions').childNodes){
-        if(opt.hasAttribute('selected')){
-            sel = opt.getAttribute('value')
-        }
-    }
+    const sel = document.getElementById('settingsStartupVersion').value || null
     ConfigManager.setStartupVersion(sel)
-    if(sel === 'noversion' || !sel){
-        ConfigManager.setLaunchOnStartup(false)
-    } else {
-        ConfigManager.setLaunchOnStartup(true)
-    }
+    ConfigManager.setLaunchOnStartup(sel != null && sel !== 'noversion')
 }
 
 async function setStartupVersionOptions(selected){
-    const cont = document.getElementById('settingsStartupVersionOptions')
+    const select = document.getElementById('settingsStartupVersion')
     const dist = await DistroAPI.getDistribution()
-    cont.innerHTML = ''
-    
-    // Add "noversion" option
-    const noVerDiv = document.createElement('DIV')
-    noVerDiv.innerHTML = Lang.queryJS('settings.noVersionSelected')
-    noVerDiv.setAttribute('value', 'noversion')
-    if(selected === 'noversion' || !selected) {
-        noVerDiv.setAttribute('selected', '')
-        document.getElementById('settingsStartupVersionSelected').innerHTML = Lang.queryJS('settings.noVersionSelected')
-    }
-    noVerDiv.addEventListener('click', function(e) {
-        this.parentNode.previousElementSibling.innerHTML = this.innerHTML
-        for(let sib of this.parentNode.children){
-            sib.removeAttribute('selected')
-        }
-        this.setAttribute('selected', '')
-        closeSettingsSelect()
-        saveStartupVersionSettings()
-        ConfigManager.save()
-    })
-    cont.appendChild(noVerDiv)
-
-    if(dist && dist.servers) {
-        for(let server of dist.servers) {
-            const d = document.createElement('DIV')
-            d.innerHTML = server.rawServer.name
-            d.setAttribute('value', server.rawServer.id)
-            if(server.rawServer.id === selected) {
-                d.setAttribute('selected', '')
-                document.getElementById('settingsStartupVersionSelected').innerHTML = server.rawServer.name
-            }
-            d.addEventListener('click', function(e) {
-                this.parentNode.previousElementSibling.innerHTML = this.innerHTML
-                for(let sib of this.parentNode.children){
-                    sib.removeAttribute('selected')
-                }
-                this.setAttribute('selected', '')
-                closeSettingsSelect()
-                saveStartupVersionSettings()
-                ConfigManager.save()
-            })
-            cont.appendChild(d)
-        }
-    }
+    select.replaceChildren(
+        new Option(Lang.queryJS('settings.noVersionSelected'), 'noversion'),
+        ...(dist?.servers ?? []).map(({ rawServer }) => new Option(rawServer.name, rawServer.id)))
+    select.value = selected || 'noversion'
+}
+document.getElementById('settingsStartupVersion').onchange = () => {
+    saveStartupVersionSettings()
+    ConfigManager.save()
 }
 
 /** A game without a mod loader runs neither mods nor shaders, so their places are put away. */

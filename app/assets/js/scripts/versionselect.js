@@ -881,8 +881,6 @@ const modpackBrowser = createBrowser('modpack', {
     installed: () => new Map(),
     install: openProject
 })
-// settings.js ran before this sort list was on the page.
-bindSettingsSelect()
 
 async function browseModpacks(){
     const minecraft = versionElement('modpackMinecraft')

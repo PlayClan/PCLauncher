@@ -425,7 +425,7 @@ async function startGame() {
 document.getElementById('settingsMediaButton').onclick = async e => {
     if (!document.getElementById('settingsMediaButton').disabled) {
         await prepareSettings()
-        switchView(getCurrentView(), VIEWS.settings)
+        fadeSettings(true)
     }
 }
 
@@ -433,7 +433,7 @@ document.getElementById('settingsMediaButton').onclick = async e => {
 const landingTabShortcuts = document.querySelectorAll('.landingShortcut[data-tab]')
 landingTabShortcuts.forEach(button => button.onclick = async () => {
     await prepareSettings()
-    switchView(getCurrentView(), VIEWS.settings, 500, 500, () => {
+    fadeSettings(true, () => {
         settingsNavItemListener(document.getElementById(button.dataset.tab), false)
     })
 })
@@ -457,7 +457,7 @@ if(launch_cancel_button){
 document.getElementById('avatarOverlay').onclick = async e => {
     if (!document.getElementById('avatarOverlay').disabled) {
         await prepareSettings()
-        switchView(getCurrentView(), VIEWS.settings, 500, 500, () => {
+        fadeSettings(true, () => {
             settingsNavItemListener(document.getElementById('settingsNavAccount'), false)
         })
     }
@@ -511,7 +511,7 @@ function updateSelectedServer(serv){
         settingsNavItemListener(document.getElementById('settingsNavAccount'), false)
     }
     checkForBadge(serv)
-    server_selection_button.innerHTML = '\u2022 ' + (serv != null ? serv.rawServer.name + (serv.rawServer.mainServer || serv.rawServer.custom ? '' : ' <span class="warning">(!)</span>') : Lang.queryJS('landing.noServer'))
+    server_selection_button.innerHTML = `<span>${serv != null ? serv.rawServer.name : Lang.queryJS('landing.noServer')}</span>` + (serv == null || serv.rawServer.mainServer || serv.rawServer.custom ? '' : '<span class="warning">(!)</span>')
     if(getCurrentView() === VIEWS.settings){
         animateSettingsTabRefresh()
     }
@@ -519,7 +519,7 @@ function updateSelectedServer(serv){
     drawContinue()
 }
 // Real text is set in uibinder.js on distributionIndexDone.
-server_selection_button.innerHTML = '\u2022 ' + Lang.queryJS('landing.loading')
+server_selection_button.innerHTML = `<span>${Lang.queryJS('landing.loading')}</span>`
 server_selection_button.onclick = async e => {
     e.target.blur()
     await toggleServerSelection(true)
@@ -872,7 +872,7 @@ async function openSettingsTab(tabId){
     const show = () => settingsNavItemListener(document.querySelector(`.settingsNavItem[rSc="${tabId}"]`), false)
     if(getCurrentView() === VIEWS.settings) return show()
     await prepareSettings()
-    switchView(getCurrentView(), VIEWS.settings, 500, 500, show)
+    fadeSettings(true, show)
 }
 
 /**
@@ -1627,7 +1627,7 @@ function slide_(up){
         newsContainer.style.top = '0px'
         //date.toLocaleDateString('en-US', {month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: 'numeric'})
         //landingContainer.style.background = 'rgba(29, 29, 29, 0.55)'
-        landingContainer.style.background = 'rgba(0, 0, 0, 0.50)'
+        landingContainer.style.background = 'var(--scrim)'
         setTimeout(() => {
             if(newsGlideCount === 1){
                 lCLCenter.style.transition = 'none'
@@ -1670,7 +1670,7 @@ function slideShop(down){
         shopContainer.style.bottom = '0px'
         //date.toLocaleDateString('en-US', {month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: 'numeric'})
         //landingContainer.style.background = 'rgba(29, 29, 29, 0.55)'
-        landingContainer.style.background = 'rgba(0, 0, 0, 0.50)'
+        landingContainer.style.background = 'var(--scrim)'
         $('#shopButtonText').fadeOut(SLIDE_MS / 2, function() {
             $('#shopButtonText').text(Lang.queryJS('shop.close')).fadeIn(SLIDE_MS / 2)
         })
@@ -2413,7 +2413,7 @@ document.getElementById('image_seal').onclick = async () => {
     if (!document.getElementById('image_seal').disabled) {
         if (!document.getElementById('update_container').getAttribute('update')) {
             await prepareSettings()
-            switchView(getCurrentView(), VIEWS.settings, 500, 500, () => {
+            fadeSettings(true, () => {
                 settingsNavItemListener(document.getElementById('settingsNavAbount'), false)
             })
         }
@@ -2830,7 +2830,7 @@ function slideEvents(right){
         lCLRight.style.transition = 'left var(--slide) ease'
         eventsBtn.style.transition = 'left var(--slide) ease'
 
-        landingContainer.style.background = 'rgba(0, 0, 0, 0.50)'
+        landingContainer.style.background = 'var(--scrim)'
         eventsContainer.style.right = '0'
         lCUpper.style.left = '+100%'
         lCLLeft.style.left = '+100%'
@@ -2839,7 +2839,7 @@ function slideEvents(right){
         eventsBtn.style.left = '-35vh'
         setTimeout(() => {
             if (eventsActive) {
-                eventsContainer.style.overflowY = 'scroll'
+                eventsContainer.style.overflowY = 'auto'
             }
         }, SLIDE_MS)
     } else {

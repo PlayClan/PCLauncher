@@ -1299,7 +1299,7 @@ function createBrowser(prefix, tab){
             const { type, loader, gameVersion } = tab.query()
             const result = await modrinth.search({
                 query: part('BrowseSearch').value.trim(),
-                sort: part('SortSelected').dataset.sort,
+                sort: part('Sort').value,
                 type, loader, gameVersion, offset,
                 limit: MOD_PAGE
             })
@@ -1339,26 +1339,21 @@ function createBrowser(prefix, tab){
         part('BrowseMore').hidden = browse.hits.length >= browse.total
     }
 
+    /** Lists the sorts in the language of now, with the same one picked. */
     function renderSort(){
-        const selected = part('SortSelected')
-        selected.textContent = modText(`sort_${selected.dataset.sort}`)
-        part('SortOptions').replaceChildren(...MOD_SORTS.map(sort => el('div', {
-            textContent: modText(`sort_${sort}`),
-            onclick: () => {
-                selected.dataset.sort = sort
-                renderSort()
-                search()
-            }
-        })))
+        const sort = part('Sort').value || 'downloads'
+        part('Sort').ariaLabel = modText('sort')
+        part('Sort').replaceChildren(...MOD_SORTS.map(name => new Option(modText(`sort_${name}`), name)))
+        part('Sort').value = sort
     }
+    part('Sort').onchange = () => search()
 
     let timer
     part('BrowseSearch').oninput = () => {
         clearTimeout(timer)
         // One request per pause in typing, not one per letter.
         timer = setTimeout(() => {
-            part('SortSelected').dataset.sort = part('BrowseSearch').value.trim() ? 'relevance' : 'downloads'
-            renderSort()
+            part('Sort').value = part('BrowseSearch').value.trim() ? 'relevance' : 'downloads'
             search()
         }, 400)
     }

@@ -53,6 +53,25 @@ function switchView(current, next, currentFadeTime = 500, nextFadeTime = 500, on
 }
 
 /**
+ * Open the settings over the current view, or close them to the main screen. Both views fade
+ * together, as fast as the dialogs.
+ *
+ * @param {boolean} open True to open, false to close.
+ * @param {function} prepare Optional. Runs before the settings are seen, to pick their page.
+ */
+function fadeSettings(open, prepare = () => {}){
+    const current = currentView
+    const next = open ? VIEWS.settings : VIEWS.landing
+    prepare()
+    // A second click during the fade has nothing left to do.
+    if(current === next) return
+    currentView = next
+    $(current).fadeOut(250)
+    $(next).fadeIn(250)
+    if(open) scrollSettingsToTop()
+}
+
+/**
  * Get the currently shown view container.
  * 
  * @returns {string} The currently shown view container.

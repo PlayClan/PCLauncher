@@ -137,7 +137,7 @@ function showUpdateUI(info){
 
         updateOverlay.onclick = async () => {
             await prepareSettings()
-            switchView(getCurrentView(), VIEWS.settings, 500, 500, () => {
+            fadeSettings(true, () => {
                 settingsNavItemListener(document.getElementById('settingsNavUpdate'), false)
             })
         }
@@ -194,21 +194,6 @@ document.addEventListener('readystatechange', function () {
             })
         })
 
-    } else if(document.readyState === 'complete'){
-
-        //266.01
-        //170.8
-        //53.21
-        // Bind progress bar length to length of bot wrapper
-        //const targetWidth = document.getElementById("launch_content").getBoundingClientRect().width
-        //const targetWidth2 = document.getElementById("server_selection").getBoundingClientRect().width
-        //const targetWidth3 = document.getElementById("launch_button").getBoundingClientRect().width
-
-        document.getElementById('launch_details').style.maxWidth = 266.01
-        document.getElementById('launch_progress').style.width = 170.8
-        document.getElementById('launch_details_right').style.maxWidth = 170.8
-        document.getElementById('launch_progress_label').style.width = 53.21
-        
     }
 
 }, false)

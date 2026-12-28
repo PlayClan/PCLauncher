@@ -3,6 +3,24 @@
 
 /* How long the shop, news and events panels take to slide. SLIDE_MS in landing.js matches it. */
 :root {
+    /* Text: normal, and quieter. Both stay readable on --panel over the brightest background. */
+    --ink: #fff;
+    --ink-2: #c3ced4;
+    /* What text sits on, over the pictures. Not blurred, they fade under it all the time. */
+    --panel: rgba(12, 17, 18, 0.89);
+    --scrim: rgba(6, 10, 11, 0.70);
+    /* Boxes and controls on a panel, at rest and pointed at. */
+    --raised: rgba(255, 255, 255, 0.06);
+    --raised-2: rgba(255, 255, 255, 0.12);
+    --line: rgba(255, 255, 255, 0.14);
+    --line-strong: rgba(255, 255, 255, 0.34);
+    /* The green of the logo: under white text, and as text. */
+    --accent: #1b7a0a;
+    --accent-2: #20850d;
+    --accent-ink: #7be065;
+    --danger-ink: #ff9a9a;
+    --round: 6px;
+    --round-panel: 14px;
     --slide: 1s;
     /* Side margin shared by all four corners of the landing view. */
     --edge: clamp(32px, 5vw, 72px);
@@ -22,6 +40,19 @@
 @font-face {
     font-family: 'Avenir Medium';
     src: url('../fonts/Avenir-Medium.ttf');
+}
+
+/* Real bold faces. Without them the browser smears the thin ones. */
+@font-face {
+    font-family: 'Avenir Book';
+    font-weight: 600 900;
+    src: url('../fonts/Avenir-Heavy.ttf');
+}
+
+@font-face {
+    font-family: 'Avenir Medium';
+    font-weight: 600 900;
+    src: url('../fonts/Avenir-Heavy.ttf');
 }
 
 @font-face {
@@ -60,7 +91,123 @@ p {
 /* Set default font and color. */
 body, button {
     font-family: 'Avenir Book';
-    color: white;
+    color: var(--ink);
+}
+button {
+    font-size: 14px;
+}
+::selection {
+    background: var(--accent);
+    color: var(--ink);
+}
+::placeholder {
+    color: var(--ink-2);
+    opacity: 1;
+}
+/* One ring for everything the keyboard can reach. It covers the border, so there is never a second line. */
+:focus-visible {
+    outline: 2px solid #fff;
+    outline-offset: -1px;
+}
+/* A text field shows it after a click too, so there it only brightens the border. */
+input:focus-visible,
+textarea:focus-visible {
+    outline-width: 1px;
+}
+/* The round picture frame would cut it off. */
+#avatarOverlay:focus-visible {
+    outline: none;
+}
+#avatarContainer:has(> #avatarOverlay:focus-visible) {
+    outline: 3px solid #fff;
+    outline-offset: -2px;
+}
+
+/* Dropdowns, one look for the button and the list it opens. */
+select,
+::picker(select) {
+    appearance: base-select;
+}
+select {
+    box-sizing: border-box;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+    min-height: 32px;
+    padding: 6px 12px;
+    background: var(--raised);
+    border: 1px solid var(--line);
+    border-radius: var(--round);
+    color: var(--ink);
+    font-family: 'Avenir Book';
+    font-size: 13px;
+    font-weight: normal;
+    white-space: nowrap;
+    overflow: hidden;
+    cursor: pointer;
+    transition: background 0.2s ease;
+}
+select:hover:enabled,
+select:open {
+    background: var(--raised-2);
+}
+select:disabled {
+    color: var(--ink-2);
+    cursor: default;
+}
+select::picker-icon {
+    content: '';
+    flex-shrink: 0;
+    width: 6px;
+    height: 6px;
+    margin: -4px 2px 0px auto;
+    border: solid var(--ink-2);
+    border-width: 0px 2px 2px 0px;
+    transform: rotate(45deg);
+    transition: transform 0.15s ease, margin 0.15s ease;
+}
+select:open::picker-icon {
+    margin-top: 4px;
+    transform: rotate(225deg);
+}
+::picker(select) {
+    box-sizing: border-box;
+    max-width: 90vw;
+    max-height: min(260px, 40vh);
+    margin: 4px 0px;
+    padding: 4px;
+    background: #1b2224;
+    border: 1px solid var(--line-strong);
+    border-radius: 8px;
+    box-shadow: 0px 8px 24px rgba(0, 0, 0, 0.5);
+    color: var(--ink);
+}
+::picker(select)::-webkit-scrollbar {
+    width: 6px;
+}
+::picker(select)::-webkit-scrollbar-thumb {
+    border-radius: 10px;
+    background: rgba(255, 255, 255, 0.35);
+}
+option {
+    min-height: 0;
+    padding: 6px 8px;
+    border-radius: 4px;
+}
+option:hover:enabled,
+option:focus {
+    background: #3a4649;
+    outline: none;
+}
+option:checked {
+    font-family: 'Avenir Medium';
+    color: var(--accent-ink);
+}
+option:disabled {
+    color: #8d989d;
+}
+option::checkmark {
+    display: none;
 }
 
 /*body {
@@ -166,9 +313,6 @@ body, button {
 .frameButton:active {
     background: rgba(156, 156, 156, 0.43);
 }
-.frameButton:focus {
-    outline: 0px;
-}
 
 /* Close button is red. */
 #frameButton_close:hover,
@@ -188,9 +332,6 @@ body, button {
     margin-left: 5px;
     -webkit-app-region: no-drag !important;
     cursor: pointer;
-}
-.frameButtonDarwin:focus {
-    outline: 0px;
 }
 
 #frameButtonDarwin_close {
@@ -242,7 +383,7 @@ body, button {
     width: 100%;
     height: 100%;
     padding: 0px 24px;
-    background: rgba(0, 0, 0, 0.50);
+    background: var(--scrim);
 }
 .introColumn {
     display: flex;
@@ -270,7 +411,7 @@ body, button {
     text-shadow: 0px 0px 12px black;
 }
 .introTextDim {
-    color: #cad7e1;
+    color: var(--ink-2);
 }
 .introColumn .introButton {
     margin-top: 10px;
@@ -283,28 +424,23 @@ body, button {
 .languageChoice {
     width: 180px;
     padding: 18px 10px;
-    background: rgba(0, 0, 0, 0.25);
-    border: 1px solid rgba(126, 126, 126, 0.57);
-    border-radius: 3px;
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: var(--round);
     color: #fff;
     font-family: 'Avenir Medium';
     font-size: 14px;
     font-weight: bold;
     letter-spacing: 1px;
     cursor: pointer;
-    outline: none;
     transition: 0.25s ease;
 }
 .languageChoice:hover {
-    background: rgba(54, 54, 54, 0.45);
-}
-.languageChoice:focus-visible {
-    outline: 2px solid #fff;
-    outline-offset: 2px;
+    background: #2a3335;
 }
 .languageChoice[aria-pressed="true"] {
     border-color: #fff;
-    background: rgba(255, 255, 255, 0.12);
+    background: #2a3335;
 }
 .languageChoice[aria-pressed="true"]::after {
     content: '\2713';
@@ -318,8 +454,8 @@ body, button {
 }
 #versionNumber {
     padding: 2px 10px;
-    border-radius: 3px;
-    background: rgb(31, 140, 11);
+    border-radius: var(--round);
+    background: var(--accent);
     font-size: 12px;
     font-weight: bold;
 }
@@ -330,9 +466,9 @@ body, button {
     max-height: calc(100% - 48px);
     overflow-y: auto;
     padding: 20px 24px;
-    background: rgba(0, 0, 0, 0.55);
-    border: 1px solid rgba(126, 126, 126, 0.57);
-    border-radius: 6px;
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: var(--round-panel);
     font-size: 13px;
     overflow-wrap: anywhere;
 }
@@ -349,14 +485,14 @@ body, button {
 }
 
 #versionReleaseNotes::-webkit-scrollbar {
-    width: 2px;
+    width: 6px;
 }
 #versionReleaseNotes::-webkit-scrollbar-track {
     display: none;
 }
 #versionReleaseNotes::-webkit-scrollbar-thumb {
     border-radius: 10px;
-    box-shadow: inset 0 0 10px rgba(255, 255, 255, 0.50);
+    background: rgba(255, 255, 255, 0.35);
 }
 
 /* Styles for the changelog elements. */
@@ -375,21 +511,19 @@ body, button {
     font-size: 85%;
     background-color: rgba(255, 255, 255, 0.25);
     color: white;
-    border-radius: 3px;
+    border-radius: var(--round);
     font-family: 'Avenir Book';
 }
 #versionReleaseNotes li+li {
     margin-top: .25em;
 }
 #versionReleaseNotes a {
-    color: rgba(202, 202, 202, 0.75);
+    color: var(--ink-2);
     transition: 0.25s ease;
-    outline: none;
 }
 #versionReleaseNotes a:hover,
 #versionReleaseNotes a:focus {
     color: #a2a2a2;
-    outline: none;
 }
 #versionReleaseNotes a:active {
     color: #8b8b8b;
@@ -399,7 +533,7 @@ body, button {
     padding: 0.1em 0.4em;
     font-size: 86%;
     background-color: white;
-    border-radius: 3px;
+    border-radius: var(--round);
     color: black;
     font-weight: bold;
 }
@@ -448,15 +582,8 @@ body, button {
 #loginCancelButton {
     background: none;
     border: none;
-    outline: none;
     cursor: pointer;
     transition: 0.25s ease;
-}
-#loginCancelButton:hover #loginCancelIcon,
-#loginCancelButton:hover #loginCancelText,
-#loginCancelButton:focus #loginCancelIcon,
-#loginCancelButton:focus #loginCancelText {
-    text-shadow: 0px 0px 20px white;
 }
 #loginCancelButton:hover #loginCancelIcon,
 #loginCancelButton:focus #loginCancelIcon {
@@ -464,8 +591,7 @@ body, button {
 }
 #loginCancelButton:active #loginCancelIcon,
 #loginCancelButton:active #loginCancelText {
-    text-shadow: 0px 0px 20px rgba(255, 255, 255, 0.75);
-    color: rgba(255, 255, 255, 0.75);
+    color: var(--ink-2);
     border-color: rgba(255, 255, 255, 0.75);
 }
 #loginCancelButton:active #loginCancelIcon {
@@ -476,7 +602,7 @@ body, button {
 }
 #loginCancelButton:disabled #loginCancelIcon,
 #loginCancelButton:disabled #loginCancelText {
-    color: rgba(255, 255, 255, 0.75);
+    color: var(--ink-2);
     border-color: rgba(255, 255, 255, 0.75);
 }
 
@@ -527,7 +653,6 @@ body, button {
 #loginForm a:hover,
 #loginForm a:focus {
     color: #a2a2a2;
-    outline: none;
 }
 #loginForm a:active {
     color: #8b8b8b;
@@ -572,7 +697,7 @@ body, button {
 .loginErrorSpan {
     font-family: 'Avenir Medium';
     font-weight: bold;
-    font-size: 11px;
+    font-size: 12px;
     color: #ff1b0c;
     width: 100%;
     text-align: right;
@@ -613,23 +738,20 @@ body, button {
     width: 250px;
     margin-bottom: 20px;
     border-color: #fff;
-    color: rgba(255, 255, 255, 0.75);
+    color: var(--ink-2);
     font-weight: bold;
     text-align: center;
     box-sizing: border-box;
     padding: 7.5px;
-    font-size: 10px;
+    font-size: 12px;
     letter-spacing: 1px;
-}
-.loginField:focus {
-    outline: none;
 }
 .loginField:disabled {
     color: rgba(255, 255, 255, 0.50);
 }
 .loginField::-webkit-input-placeholder {
-    color: rgba(255, 255, 255, 0.75);
-    font-size: 10px;
+    color: var(--ink-2);
+    font-size: 12px;
     letter-spacing: 1px;
     text-align: center;
     font-weight: bold;
@@ -670,16 +792,11 @@ body, button {
     transition: 0.5s ease;
 }
 #loginButton:disabled {
-    color: rgba(255, 255, 255, 0.75);
+    color: var(--ink-2);
     pointer-events: none;
 }
 #loginButton[loading] {
     color: #fff;
-}
-#loginButton:hover,
-#loginButton:focus {
-    text-shadow: 0px 0px 20px #fff;
-    outline: none;
 }
 #loginButton:active {
     color: #c7c7c7;
@@ -834,7 +951,7 @@ body, button {
 
 /* Disclaimer text styles. */
 .loginDisclaimerText {
-    font-size: 10px;
+    font-size: 12px;
     color: #848484;
     font-weight: bold;
     text-align: center;
@@ -935,7 +1052,7 @@ body, button {
     height: 100%;
     width: 100%;
     transition: filter 0.25s ease;
-    background: rgba(0, 0, 0, 0.50);
+    background: var(--scrim);
 }
 
 #waitingContent {
@@ -991,11 +1108,11 @@ body, button {
     height: 100%;
     width: 100%;
     transition: filter 0.25s ease;
-    background: rgba(0, 0, 0, 0.50);
+    background: var(--scrim);
 }
 
 #loginOptionsContent {
-    border-radius: 3px;
+    border-radius: var(--round);
     position: relative;
     top: -5%;
 }
@@ -1017,24 +1134,22 @@ body, button {
 }
 
 .loginOptionButton {
-    background: rgba(0, 0, 0, 0.25);
-    border: 1px solid rgba(126, 126, 126, 0.57);
-    border-radius: 3px;
+    background: var(--panel);
+    border: 1px solid var(--line-strong);
+    border-radius: var(--round);
     height: 50px;
     width: 100%;
     text-align: left;
-    padding: 0px 25px;
+    padding: 0px 20px;
     cursor: pointer;
-    outline: none;
     transition: 0.25s ease;
     display: flex;
     align-items: center;
-    column-gap: 5px;
+    column-gap: 10px;
 }
 .loginOptionButton:hover,
 .loginOptionButton:focus {
-    background: rgba(54, 54, 54, 0.25);
-    text-shadow: 0px 0px 20px white;
+    background: #2a3335;
 }
 
 #loginOptionCancelContainer {
@@ -1053,20 +1168,12 @@ body, button {
     padding: 2px 0px;
     font-size: 16px;
     font-weight: bold;
-    color: lightgrey;
+    color: var(--ink-2);
     cursor: pointer;
-    outline: none;
     transition: 0.25s ease;
-}
-#loginOptionCancelButton:hover,
-#loginOptionCancelButton:focus,
-#loginOptionCancelButton2:hover,
-#loginOptionCancelButton2:focus {
-    text-shadow: 0px 0px 20px lightgrey;
 }
 #loginOptionCancelButton:active,
 #loginOptionCancelButton2:active {
-    text-shadow: 0px 0px 20px rgba(211, 211, 211, 0.75);
     color: rgba(211, 211, 211, 0.75);
 }
 #loginOptionCancelButton:disabled,
@@ -1082,24 +1189,32 @@ body, button {
  *                                                                             *
  ******************************************************************************/
 
-/* Main settings container. */
+/* Main settings container. Lies over the main screen while the two fade. */
 #settingsContainer {
-    position: relative;
-    height: 100%;
+    position: absolute;
+    z-index: 1;
+    inset: 0px;
     display: flex;
-    background-color: rgba(0, 0, 0, 0.50);
+    background-color: rgba(0, 0, 0, 0.35);
     transition: background-color 0.25s cubic-bezier(.02, .01, .47, 1);
+    box-sizing: border-box;
+    padding: 8px 18px 18px;
 }
 
 /* Drop shadow displayed when content is scrolled out of view. */
 #settingsContainer:before {
     content: '';
-    background: linear-gradient(rgba(0, 0, 0, 0.25), transparent);
-    width: 100%;
-    height: 5px;
+    background: linear-gradient(rgba(0, 0, 0, 0.5), transparent);
+    height: 10px;
     position: absolute;
     opacity: 0;
     transition: opacity 0.25s ease;
+    top: 8px;
+    left: 214px;
+    right: 18px;
+    z-index: 1;
+    pointer-events: none;
+    border-radius: 0px var(--round-panel) 0px 0px;
 }
 #settingsContainer[scrolled]:before {
     opacity: 1;
@@ -1107,10 +1222,12 @@ body, button {
 
 /* Left hand side of the settings UI, for navigation. */
 #settingsContainerLeft {
-    padding-top: 4%;
     height: 100%;
-    width: 25%;
+    width: 196px;
     box-sizing: border-box;
+    flex-shrink: 0;
+    background: rgba(6, 10, 11, 0.92);
+    border-radius: var(--round-panel) 0px 0px var(--round-panel);
 }
 
 /* Settings navigation container. */
@@ -1122,20 +1239,20 @@ body, button {
 
 /* Navigation header styles. */
 #settingsNavHeader {
-    height: 15%;
-    display: flex;
-    justify-content: center;
+    padding: 20px 24px 12px;
 }
 #settingsNavHeaderText {
     font-size: 20px;
+    font-family: 'Avenir Medium';
 }
 
 /* Navigation items outer container. */
 #settingsNavItemsContainer {
-    height: 85%;
     display: flex;
-    justify-content: center;
     box-sizing: border-box;
+    flex: 1;
+    min-height: 0;
+    padding: 0px 12px 12px;
 }
 
 /* Navigation items content container. */
@@ -1144,6 +1261,9 @@ body, button {
     display: flex;
     flex-direction: column;
     position: relative;
+    flex: 1;
+    overflow-y: auto;
+    padding: 3px;
 }
 
 /* Navigation item shared styles. */
@@ -1151,72 +1271,73 @@ body, button {
     background: none;
     border: none;
     text-align: left;
-    margin: 5px 0px;
-    padding: 0px 20px;
-    color: #b0b0b0;
+    margin: 1px 0px;
+    padding: 5px 12px;
+    color: var(--ink-2);
     cursor: pointer;
-    outline: none;
     transition: 0.25s ease;
+    border-radius: var(--round);
+    flex-shrink: 0;
 }
 .settingsNavItem:hover,
 .settingsNavItem:focus {
-    color: #c1c1c1;
-    text-shadow: 0px 0px 20px #c1c1c1;
+    color: var(--ink);
+    background: var(--raised);
 }
 .settingsNavItem[selected] {
     cursor: default;
     color: white;
-    text-shadow: none;
+    background: var(--raised-2);
+    font-family: 'Avenir Medium';
 }
 
 /* Div to add some space between nav items. */
 .settingsNavSpacer {
-    height: 25px;
+    height: 10px;
+    flex-shrink: 0;
 }
 
 /* Content container for the done button. */
 #settingsNavContentBottom {
-    margin-top: 20px;
+    margin-top: auto;
+    padding-top: 10px;
 }
 
-/* Settings navigational divider. */
-.settingsNavDivider {
-    width: 50px;
-    height: 1px;
-    background: rgba(126, 126, 126, 0.57);
-    margin: 0 0 25px 18px;
-}
 
 /* Settings done button styles. */
 #settingsNavDone {
-    background: none;
-    border: none;
-    text-align: left;
-    margin: 5px 0px;
-    padding: 0px 20px;
+    background: var(--raised-2);
+    border: 1px solid var(--line-strong);
+    text-align: center;
+    margin: 0px;
+    padding: 6px 12px;
     color: white;
     cursor: pointer;
-    outline: none;
     transition: 0.25s ease;
+    width: 100%;
+    border-radius: var(--round);
+    font-family: 'Avenir Medium';
 }
-#settingsNavDone:hover,
-#settingsNavDone:focus {
-    text-shadow: 0px 0px 20px white, 0px 0px 20px white, 0px 0px 20px white;
+#settingsNavDone:hover {
+    background: rgba(255, 255, 255, 0.2);
 }
 #settingsNavDone:active {
-    text-shadow: 0px 0px 20px rgba(255, 255, 255, 0.75), 0px 0px 20px rgba(255, 255, 255, 0.75), 0px 0px 20px rgba(255, 255, 255, 0.75);
-    color: rgba(255, 255, 255, 0.75);
+    color: var(--ink-2);
 }
 #settingsNavDone:disabled {
-    color: rgba(255, 255, 255, 0.75);
+    color: var(--ink-2);
     pointer-events: none;
 }
 
 /* Right hand side of the settings container, for tabs. */
 #settingsContainerRight {
     height: 100%;
-    width: 75%;
     box-sizing: border-box;
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    background: var(--panel);
+    border-radius: 0px var(--round-panel) var(--round-panel) 0px;
 }
 
 /* Settings tab shared styles. */
@@ -1224,26 +1345,33 @@ body, button {
     width: 100%;
     height: 100%;
     overflow-y: auto;
+    box-sizing: border-box;
+    padding: 0px 28px;
+    scroll-padding: 12px;
 }
 .settingsTab::-webkit-scrollbar {
-    width: 2px;
+    width: 6px;
 }
 .settingsTab::-webkit-scrollbar-track {
     display: none;
 }
 .settingsTab::-webkit-scrollbar-thumb {
     border-radius: 10px;
-    box-shadow: inset 0 0 10px rgba(255, 255, 255, 0.50);
+    background: rgba(255, 255, 255, 0.35);
 }
 
 /* Add spacing to the top of each settings tab. */
 .settingsTab > *:first-child {
-    margin-top: 5%;
+    margin-top: 20px;
 }
 
 /* Add spacing to the bottom of each settings tab. */
 .settingsTab > *:last-child {
-    margin-bottom: 20%;
+    margin-bottom: 28px;
+}
+/* Lines stay short enough to read in a large window. */
+.settingsTab > * {
+    max-width: 860px;
 }
 
 /* Tab header shared styles. */
@@ -1257,14 +1385,16 @@ body, button {
     font-family: 'Avenir Medium';
 }
 .settingsTabHeaderDesc {
-    font-size: 12px;
+    font-size: 13px;
+    color: var(--ink-2);
+    margin-top: 2px;
 }
 
 /* Selected server content container */
 .settingsSelServContainer {
-    background: rgba(0, 0, 0, 0.25);
-    width: 75%;
-    border-radius: 3px;
+    background: var(--raised);
+    width: 100%;
+    border-radius: var(--round);
     display: flex;
     justify-content: space-between;
     margin: 15px 0px;
@@ -1287,30 +1417,24 @@ body, button {
 
 /* Button to switch server configurations on the mods tab. */
 .settingsSwitchServerButton {
-    opacity: 0;
-    border: 1px solid rgb(255, 255, 255);
+    border: 1px solid var(--line-strong);
     color: rgb(255, 255, 255);
-    background: none;
+    background: var(--raised-2);
     font-size: 12px;
-    border-radius: 3px;
+    border-radius: var(--round);
     font-family: 'Avenir Medium';
     transition: 0.25s ease;
     cursor: pointer;
-    outline: none;
+    padding: 6px 12px;
 }
 .settingsSwitchServerButton:hover,
 .settingsSwitchServerButton:focus {
-    box-shadow: 0px 0px 20px rgb(255, 255, 255);
-    background: rgba(255, 255, 255, 0.25);
+    background: rgba(255, 255, 255, 0.2);
 }
 .settingsSwitchServerButton:active {
-    box-shadow: 0px 0px 20px rgb(187, 187, 187);
     background: rgba(187, 187, 187, 0.25);
     border: 1px solid rgb(187, 187, 187);
     color: rgb(187, 187, 187);
-}
-.settingsSelServContainer:hover .settingsSwitchServerButton {
-    opacity: 1;
 }
 
 /* Remove spin button from number inputs. */
@@ -1322,21 +1446,16 @@ body, button {
 #settingsContainer input[type=number],
 #settingsContainer input[type=text] {
     color: white;
-    background: rgba(0, 0, 0, 0.25);
-    border-radius: 3px;
-    border: 1px solid rgba(126, 126, 126, 0.57);
+    background: var(--raised);
+    border-radius: var(--round);
+    border: 1px solid var(--line);
     font-family: 'Avenir Book';
     transition: 0.25s ease;
 }
-#settingsContainer input[type=number]:focus,
-#settingsContainer input[type=text]:focus {
-    outline: none;
-    border-color: rgba(126, 126, 126, 0.87);
-}
 #settingsContainer input[type=number][error] {
-    border-color: rgb(255, 27, 12);
+    border-color: var(--danger-ink);
     background: rgba(236, 0, 0, 0.25);
-    color: rgb(255, 27, 12);
+    color: var(--danger-ink);
 }
 
 /* Styles for a generic settings entry. */
@@ -1344,9 +1463,10 @@ body, button {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    padding: 20px 0px;
-    width: 75%;
-    border-bottom: 1px solid rgba(255, 255, 255, 0.50);
+    padding: 14px 0px;
+    width: 100%;
+    border-bottom: 1px solid var(--line);
+    gap: 20px;
 }
 .settingsFieldLeft {
     display: flex;
@@ -1358,13 +1478,14 @@ body, button {
     color: rgba(255, 255, 255, 0.95);
 }
 .settingsFieldDesc {
-    font-size: 12px;
-    color: rgba(255, 255, 255, .95);
-    margin-top: 5px;
+    font-size: 13px;
+    color: var(--ink-2);
+    margin-top: 3px;
+    line-height: 1.4;
 }
 .settingsDivider {
     height: 1px;
-    width: 75%;
+    width: 100%;
     background: rgba(255, 255, 255, 0.25);
 }
 
@@ -1391,30 +1512,30 @@ body, button {
     left: 0;
     right: 0;
     bottom: 0;
-    background-color: rgba(255, 255, 255, 0.35);
-    transition: .4s;
+    background-color: rgba(255, 255, 255, 0.22);
+    transition: 0.2s ease;
     border-radius: 50px;
-    border: 1px solid rgba(126, 126, 126, 0.57);
+    border: 1px solid var(--line-strong);
 }
 .toggleSwitchSlider:before {
     position: absolute;
     content: "";
-    height: 13px;
-    width: 16px;
-    left: 3px;
-    bottom: 3px;
+    height: 14px;
+    width: 14px;
+    left: 2px;
+    bottom: 2px;
     background-color: white;
     box-shadow: 0px 1px 2px 0px rgba(0, 0, 0, 0.75);
     border-radius: 50px;
-    transition: .4s;
+    transition: 0.2s ease;
 }
 input:checked + .toggleSwitchSlider {
-    background-color: rgb(31, 140, 11);
+    background-color: var(--accent-2);
     /* box-shadow: inset 2px 1px 20px black; */
-    border: 1px solid rgb(31, 140, 11);
+    border: 1px solid var(--accent-ink);
 }
 input:checked + .toggleSwitchSlider:before {
-    transform: translateX(15px);
+    transform: translateX(20px);
 }
 
 /* Range Slider styles. */
@@ -1423,7 +1544,7 @@ input:checked + .toggleSwitchSlider:before {
     height: 5px;
     margin: 15px 0px;
     background: grey;
-    border-radius: 3px;
+    border-radius: var(--round);
     position: relative;
 }
 .rangeSliderBar {
@@ -1431,7 +1552,7 @@ input:checked + .toggleSwitchSlider:before {
     background: #8be88b;
     width: 50%;
     height: 5px;
-    border-radius: 3px 0px 0px 3px;
+    border-radius: var(--round) 0px 0px var(--round);
     transition: background 0.25s ease;
 }
 .rangeSliderTrack {
@@ -1440,7 +1561,7 @@ input:checked + .toggleSwitchSlider:before {
     width: 7px;
     height: 20px;
     background: white;
-    border-radius: 3px;
+    border-radius: var(--round);
     left: 50%;
     cursor: ew-resize;
 }
@@ -1451,10 +1572,10 @@ input:checked + .toggleSwitchSlider:before {
 .settingsFileSelContainer {
     display: flex;
     flex-direction: column;
-    border-bottom: 1px solid rgba(255, 255, 255, 0.50);
+    border-bottom: 1px solid var(--line);
     margin-bottom: 20px;
     margin-top: 20px;
-    width: 75%;
+    width: 100%;
 }
 
 /* File selector title. */
@@ -1465,15 +1586,15 @@ input:checked + .toggleSwitchSlider:before {
 /* Wrapper container for the actionable elements. */
 .settingsFileSelActions {
     display: flex;
-    width: 90%;
+    width: 100%;
 }
 
 /* File selector icon settings. */
 .settingsFileSelIcon {
     display: flex;
     align-items: center;
-    background: rgba(126, 126, 126, 0.57);
-    border-radius: 3px 0px 0px 3px;
+    background: var(--line);
+    border-radius: var(--round) 0px 0px var(--round);
     padding: 5px;
     transition: 0.25s ease;
 }
@@ -1495,30 +1616,28 @@ input:checked + .toggleSwitchSlider:before {
 /* File selection button. */
 .settingsFileSelButton {
     border: 0px;
-    border-radius: 0px 3px 3px 0px;
+    border-radius: 0px var(--round) var(--round) 0px;
     font-size: 12px;
-    padding: 0px 5px;
+    padding: 0px 12px;
     cursor: pointer;
-    background: rgba(126, 126, 126, 0.57);
+    background: var(--line);
     transition: 0.25s ease;
     white-space: nowrap;
-    outline: none;
 }
 .settingsFileSelButton:hover,
 .settingsFileSelButton:focus {
-    text-shadow: 0px 0px 20px white;
-}
+    background: rgba(255, 255, 255, 0.24);}
 .settingsFileSelButton:active {
-    text-shadow: 0px 0px 20px rgba(255, 255, 255, 0.75);
-    color: rgba(255, 255, 255, 0.75);
+    color: var(--ink-2);
 }
 
 /* Description for the file selector. */
 .settingsFileSelDesc {
-    font-size: 12px;
-    margin: 20px 0px;
-    color: rgba(255, 255, 255, .95);
+    font-size: 13px;
+    margin: 12px 0px 18px;
+    color: var(--ink-2);
     width: 89%;
+    line-height: 1.4;
 }
 .settingsFileSelDesc strong {
     font-family: 'Avenir Medium';
@@ -1530,7 +1649,7 @@ input:checked + .toggleSwitchSlider:before {
 
 .settingsAuthAccountTypeContainer {
     display: flex;
-    width: 75%;
+    width: 100%;
     flex-direction: column;
 }
 
@@ -1540,36 +1659,36 @@ input:checked + .toggleSwitchSlider:before {
     width: 100%;
     justify-content: space-between;
     padding: 10px 0px;
-    border-bottom: 1px solid #ffffff85;
-    margin-bottom: 30px;
+    border-bottom: 1px solid var(--line);
+    margin-bottom: 14px;
 }
 
 .settingsAuthAccountTypeHeaderLeft {
     display: flex;
-    column-gap: 5px;
+    column-gap: 8px;
 }
 
 /* Settings add account button styles. */
 .settingsAddAuthAccount {
-    background: none;
-    border: none;
+    background: var(--raised-2);
+    border: 1px solid var(--line-strong);
     text-align: left;
-    padding: 2px 0px;
+    padding: 5px 12px;
     color: white;
     cursor: pointer;
-    outline: none;
     transition: 0.25s ease;
+    border-radius: var(--round);
+    font-size: 12px;
+    font-family: 'Avenir Medium';
 }
-.settingsAddAuthAccount:hover,
-.settingsAddAuthAccount:focus {
-    text-shadow: 0px 0px 20px white, 0px 0px 20px white, 0px 0px 20px white;
+.settingsAddAuthAccount:hover {
+    background: rgba(255, 255, 255, 0.2);
 }
 .settingsAddAuthAccount:active {
-    text-shadow: 0px 0px 20px rgba(255, 255, 255, 0.75), 0px 0px 20px rgba(255, 255, 255, 0.75), 0px 0px 20px rgba(255, 255, 255, 0.75);
-    color: rgba(255, 255, 255, 0.75);
+    color: var(--ink-2);
 }
 .settingsAddAuthAccount:disabled {
-    color: rgba(255, 255, 255, 0.75);
+    color: var(--ink-2);
     pointer-events: none;
 }
 
@@ -1587,9 +1706,9 @@ input:checked + .toggleSwitchSlider:before {
 /* Auth account shared styles. */
 .settingsAuthAccount {
     display: flex;
-    background: rgba(0, 0, 0, 0.25);
-    border-radius: 3px;
-    border: 1px solid rgba(126, 126, 126, 0.57);
+    background: var(--raised);
+    border-radius: var(--round);
+    border: 1px solid var(--line);
 }
 
 /* Left hand side of an auth account element, for the skin image. */
@@ -1646,7 +1765,7 @@ input:checked + .toggleSwitchSlider:before {
 }
 .settingsAuthAccountDetailTitle {
     font-size: 12px;
-    color: grey;
+    color: var(--ink-2);
     font-weight: bold;
     font-family: 'Avenir Medium';
 }
@@ -1666,22 +1785,17 @@ input:checked + .toggleSwitchSlider:before {
 
 /* Account select button shared styles. */
 .settingsAuthAccountSelect {
-    opacity: 0;
     border: none;
     white-space: nowrap;
     background: none;
     font-family: 'Avenir Medium';
-    outline: none;
     transition: 0.25s ease;
+    font-size: 13px;
 }
 .settingsAuthAccountSelect:hover:not([selected]),
 .settingsAuthAccountSelect:focus:not([selected]) {
-    text-shadow: 0px 0px 20px white, 0px 0px 20px white;
     cursor: pointer;
-}
-.settingsAuthAccount:hover .settingsAuthAccountSelect:not([selected]),
-.settingsAuthAccountSelect[selected] {
-    opacity: 1;
+    text-decoration: underline;
 }
 .settingsAuthAccountSelect[selected] {
     pointer-events: none;
@@ -1689,30 +1803,24 @@ input:checked + .toggleSwitchSlider:before {
 
 /* Account logout button shared styles. */
 .settingsAuthAccountLogOut {
-    opacity: 0;
-    border: 1px solid rgb(241, 55, 55);
-    color: rgb(241, 55, 55);
+    border: 1px solid var(--danger-ink);
+    color: var(--danger-ink);
     background: none;
     font-size: 12px;
-    border-radius: 3px;
+    border-radius: var(--round);
     font-family: 'Avenir Medium';
     transition: 0.25s ease;
     cursor: pointer;
-    outline: none;
+    padding: 5px 12px;
 }
 .settingsAuthAccountLogOut:hover,
 .settingsAuthAccountLogOut:focus {
-    box-shadow: 0px 0px 20px rgb(241, 55, 55);
     background: rgba(241, 55, 55, 0.25);
 }
 .settingsAuthAccountLogOut:active {
-    box-shadow: 0px 0px 20px rgb(185, 47, 47);
     background: rgba(185, 47, 47, 0.25);
     border: 1px solid rgb(185, 47, 47);
     color: rgb(185, 47, 47);
-}
-.settingsAuthAccount:hover .settingsAuthAccountLogOut {
-    opacity: 1;
 }
 
 /* The skin and cape of the selected account. */
@@ -1738,17 +1846,13 @@ input:checked + .toggleSwitchSlider:before {
 #skinModel {
     width: 200px;
     height: 300px;
-    border-radius: 3px;
-    background: rgba(0, 0, 0, 0.25);
-    outline: none;
+    border-radius: var(--round);
+    background: var(--raised);
     cursor: grab;
     touch-action: none;
 }
 #skinModel:active {
     cursor: grabbing;
-}
-#skinModel:focus-visible {
-    box-shadow: 0px 0px 0px 1px white;
 }
 /* The flat one, for computers without 3D graphics. */
 #skinModel[width="16"] {
@@ -1763,13 +1867,13 @@ input:checked + .toggleSwitchSlider:before {
     width: 100%;
     padding: 10px;
     border: 1px solid #e0a030;
-    border-radius: 3px;
-    background: rgba(0, 0, 0, 0.25);
+    border-radius: var(--round);
+    background: var(--raised);
 }
 #skinUnsavedText {
     width: 100%;
     margin: 0;
-    font-size: 11px;
+    font-size: 12px;
     text-align: center;
 }
 #skinControls {
@@ -1798,12 +1902,12 @@ input:checked + .toggleSwitchSlider:before {
     width: 50px;
     height: 76px;
     padding: 5px;
-    background: rgba(0, 0, 0, 0.25);
-    border: 1px solid rgba(126, 126, 126, 0.57);
-    border-radius: 3px;
+    background: var(--raised);
+    border: 1px solid var(--line);
+    border-radius: var(--round);
     color: white;
     font-family: 'Avenir Medium';
-    font-size: 11px;
+    font-size: 12px;
     cursor: pointer;
     transition: 0.25s ease;
 }
@@ -1834,13 +1938,8 @@ input:checked + .toggleSwitchSlider:before {
     border-radius: 50%;
     color: white;
     line-height: 14px;
-    opacity: 0;
     cursor: pointer;
     transition: 0.25s ease;
-}
-.skinKept:hover .skinForget,
-.skinForget:focus-visible {
-    opacity: 1;
 }
 
 /* * *
@@ -1852,8 +1951,8 @@ input:checked + .toggleSwitchSlider:before {
     display: flex;
     flex-direction: column;
     padding-bottom: 20px;
-    border-bottom: 1px solid rgba(255, 255, 255, 0.50);
-    width: 75%;
+    border-bottom: 1px solid var(--line);
+    width: 100%;
 }
 #settingsGameResolutionContent {
     display: flex;
@@ -1861,8 +1960,9 @@ input:checked + .toggleSwitchSlider:before {
     padding-top: 10px;
 }
 #settingsGameResolutionCross {
-    color: grey;
+    color: var(--ink-2);
     padding: 0px 15px;
+    font-size: 12px;
 }
 #settingsGameWidth,
 #settingsGameHeight {
@@ -1877,14 +1977,15 @@ input:checked + .toggleSwitchSlider:before {
 /* Main content container for the mod elements. */
 #settingsModsContainer,
 #settingsPacksContainer {
-    width: 75%;
+    width: 100%;
 }
 
 /* Mod sub-container header text. */
 .settingsModsHeader {
     padding-bottom: 10px;
-    border-bottom: 1px solid rgba(255, 255, 255, 0.5);
+    border-bottom: 1px solid var(--line);
     margin-bottom: 10px;
+    font-family: 'Avenir Medium';
 }
 
 /* Mod elements sub-containers. */
@@ -1916,7 +2017,7 @@ input:checked + .toggleSwitchSlider:before {
     background: none;
     border: none;
     border-bottom: 2px solid transparent;
-    color: #b4b4b4;
+    color: var(--ink-2);
     font-family: 'Avenir Medium';
     font-size: 14px;
     padding: 0px 0px 8px;
@@ -1929,17 +2030,17 @@ input:checked + .toggleSwitchSlider:before {
     color: white;
 }
 .modTab[aria-selected="true"] {
-    border-bottom-color: white;
+    border-bottom-color: var(--accent-ink);
 }
 .modNotice {
-    font-size: 11px;
-    color: #cad7e1;
+    font-size: 12px;
+    color: var(--ink-2);
     margin: 0px 0px 10px;
 }
 .modWarning {
     border: 1px solid rgba(255, 184, 77, 0.6);
     background: rgba(255, 184, 77, 0.08);
-    border-radius: 3px;
+    border-radius: var(--round);
     padding: 8px 12px;
     font-size: 12px;
     line-height: 17px;
@@ -1971,7 +2072,7 @@ input:checked + .toggleSwitchSlider:before {
 }
 .modWarning a,
 .modSub a {
-    color: #cad7e1;
+    color: var(--ink-2);
 }
 .modToolbar {
     display: flex;
@@ -1982,47 +2083,37 @@ input:checked + .toggleSwitchSlider:before {
 .modSearch {
     flex: 1;
     min-width: 0px;
-    background: rgba(0, 0, 0, 0.25);
-    border: 1px solid rgba(126, 126, 126, 0.57);
-    border-radius: 3px;
+    background: var(--raised);
+    border: 1px solid var(--line);
+    border-radius: var(--round);
     color: white;
     font-family: 'Avenir Book';
     font-size: 13px;
-    padding: 6px 10px;
-    outline: none;
+    padding: 6px 12px;
 }
-.modSearch:focus {
-    border-color: rgba(255, 255, 255, 0.87);
-}
-/* All five sorts show at once. */
-.modSort .settingsSelectOptions {
-    max-height: none;
-}
-/* The select sits beside the search box, and its list opens over the results. */
 .modToolbar > .modSort {
     width: 180px;
     flex-shrink: 0;
 }
 .modBtn {
-    background: none;
-    border: 1px solid rgba(255, 255, 255, 0.8);
-    border-radius: 3px;
+    background: var(--raised-2);
+    border: 1px solid var(--line-strong);
+    border-radius: var(--round);
     color: white;
     font-family: 'Avenir Medium';
-    font-size: 11px;
-    padding: 5px 12px;
+    font-size: 12px;
+    padding: 6px 12px;
     white-space: nowrap;
     cursor: pointer;
     transition: 0.25s ease;
 }
 .modBtn:hover,
 .modBtn:focus-visible {
-    background-color: rgba(255, 255, 255, 0.15);
-    box-shadow: 0px 0px 12px rgba(255, 255, 255, 0.5);
+    background-color: rgba(255, 255, 255, 0.2);
 }
 .modStatus {
-    font-size: 11px;
-    color: lightgrey;
+    font-size: 12px;
+    color: var(--ink-2);
     min-height: 16px;
     margin: 0px 0px 8px;
 }
@@ -2062,7 +2153,7 @@ input:checked + .toggleSwitchSlider:before {
     top: 0px;
     z-index: 2;
     background: rgba(20, 20, 20, 0.95);
-    border-radius: 3px;
+    border-radius: var(--round);
     padding: 6px 10px;
 }
 #modProgress {
@@ -2074,17 +2165,17 @@ input:checked + .toggleSwitchSlider:before {
     display: flex;
     align-items: center;
     gap: 12px;
-    background: rgba(0, 0, 0, 0.25);
-    border: 1px solid rgba(126, 126, 126, 0.57);
-    border-radius: 3px;
-    padding: 8px 12px;
+    background: var(--raised);
+    border: 1px solid var(--line);
+    border-radius: var(--round);
+    padding: 10px 12px;
     margin-bottom: 6px;
 }
 .modIcon {
     width: 34px;
     height: 34px;
     flex-shrink: 0;
-    border-radius: 4px;
+    border-radius: var(--round);
     object-fit: cover;
     background: rgba(255, 255, 255, 0.1);
     display: flex;
@@ -2101,14 +2192,14 @@ input:checked + .toggleSwitchSlider:before {
 }
 .modName {
     font-family: 'Avenir Medium';
-    font-size: 13px;
+    font-size: 14px;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
 }
 .modSub {
-    color: #a0a0a0;
-    font-size: 11px;
+    color: var(--ink-2);
+    font-size: 12px;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -2117,8 +2208,8 @@ input:checked + .toggleSwitchSlider:before {
     color: rgb(165, 215, 90);
 }
 .modDone {
-    color: #a0a0a0;
-    font-size: 11px;
+    color: var(--ink-2);
+    font-size: 12px;
     white-space: nowrap;
 }
 .modRow:not([enabled]) > .modIcon {
@@ -2139,7 +2230,7 @@ input:checked + .toggleSwitchSlider:before {
 }
 .modLine {
     height: 10px;
-    border-radius: 3px;
+    border-radius: var(--round);
     margin: 3px 0px;
 }
 .modLine:nth-child(1) { width: 35%; }
@@ -2160,15 +2251,14 @@ input:checked + .toggleSwitchSlider:before {
 /* Button to open the mods folder for drop-in mods. */
 #settingsDropinFileSystemButton,
 .packAdd {
-    background: rgba(0, 0, 0, 0.25);
-    border: 1px solid rgba(126, 126, 126, 0.57);
-    border-radius: 3px;
+    background: var(--raised);
+    border: 1px solid var(--line);
+    border-radius: var(--round);
     height: 50px;
     width: 100%;
-    text-align: left;
-    padding: 0px 50px;
+    text-align: center;
+    padding: 0px 16px;
     cursor: pointer;
-    outline: none;
     transition: 0.25s ease;
     margin-bottom: 10px;
 }
@@ -2178,24 +2268,23 @@ input:checked + .toggleSwitchSlider:before {
 .packAdd:hover,
 .packAdd:focus,
 .packAdd[drag] {
-    background: rgba(54, 54, 54, 0.25);
-    text-shadow: 0px 0px 20px white;
+    background: var(--raised-2);
 }
 /* Refresh instructions on the file system button. */
 #settingsDropinRefreshNote,
 .packRefreshNote {
-    font-size: 10px;
+    font-size: 12px;
     pointer-events: none;
 }
 
 /* Shaderpack settings description. */
 #settingsShaderpackDesc,
 #settingsResourcepackDesc {
-    font-size: 10px;
+    font-size: 13px;
     margin: 10px 0px;
-    color: lightgrey;
-    font-weight: bold;
-    width: 89%;
+    color: var(--ink-2);
+    font-weight: normal;
+    width: auto;
 }
 
 /* The add button is also where files are dropped. */
@@ -2208,7 +2297,7 @@ input:checked + .toggleSwitchSlider:before {
 
 .settingsResourcepackEmpty {
     font-size: 12px;
-    color: lightgrey;
+    color: var(--ink-2);
     text-align: center;
 }
 
@@ -2226,7 +2315,7 @@ input:checked + .toggleSwitchSlider:before {
 #worldStatus,
 #worldList,
 #worldBackups {
-    width: 75%;
+    width: 100%;
 }
 #worldBackups {
     margin-top: 30px;
@@ -2249,7 +2338,9 @@ input:checked + .toggleSwitchSlider:before {
 .worldActions > .modBtn {
     padding: 2px 0;
     border-color: transparent;
-    color: lightgrey;
+    color: var(--ink-2);
+    background: none;
+    text-decoration: underline transparent;
 }
 .worldActions > .modBtn:hover:enabled,
 .worldActions > .modBtn:focus-visible {
@@ -2268,7 +2359,7 @@ input:checked + .toggleSwitchSlider:before {
 /* Screenshots. */
 #galleryTools {
     flex-wrap: wrap;
-    width: 75%;
+    width: 100%;
 }
 #galleryTools > [data-folder] {
     margin-left: auto;
@@ -2282,7 +2373,7 @@ input:checked + .toggleSwitchSlider:before {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(165px, 1fr));
     gap: 12px;
-    width: 75%;
+    width: 100%;
     padding-bottom: 20px;
 }
 .galleryCard {
@@ -2291,12 +2382,12 @@ input:checked + .toggleSwitchSlider:before {
     gap: 3px;
     min-width: 0;
     padding: 0 0 7px;
-    background: rgba(0, 0, 0, 0.25);
-    border: 1px solid rgba(126, 126, 126, 0.57);
-    border-radius: 3px;
+    background: var(--raised);
+    border: 1px solid var(--line);
+    border-radius: var(--round);
     color: white;
     font-family: 'Avenir Medium';
-    font-size: 11px;
+    font-size: 12px;
     text-align: left;
     cursor: pointer;
     transition: border-color 0.25s ease;
@@ -2323,8 +2414,8 @@ input:checked + .toggleSwitchSlider:before {
     white-space: nowrap;
 }
 .galleryCard small {
-    color: lightgrey;
-    font-size: 10px;
+    color: var(--ink-2);
+    font-size: 12px;
 }
 #screenshotViewer {
     position: fixed;
@@ -2359,10 +2450,6 @@ input:checked + .toggleSwitchSlider:before {
     font-size: 34px;
     cursor: pointer;
     transition: 0.25s ease;
-}
-.viewerStep:hover:not(:disabled),
-.viewerStep:focus-visible {
-    text-shadow: 0px 0px 20px white, 0px 0px 20px white;
 }
 .viewerStep:disabled {
     cursor: default;
@@ -2400,6 +2487,21 @@ input:checked + .toggleSwitchSlider:before {
 .modBtn[aria-pressed="true"] {
     background: white;
     color: black;
+    border-color: #fff;
+}
+/* What the player most likely came for. */
+#modUpdateAll,
+#packUpdateAll,
+#customSubmit,
+#skinSave {
+    background: var(--accent);
+    border-color: var(--accent-ink);
+}
+#modUpdateAll:hover,
+#packUpdateAll:hover,
+#customSubmit:hover,
+#skinSave:hover {
+    background: var(--accent-2);
 }
 #packUpdateAll {
     margin-bottom: 10px;
@@ -2433,7 +2535,7 @@ input:checked + .toggleSwitchSlider:before {
 #overlayChoices input:focus-visible,
 .packPick input:focus-visible {
     outline: 2px solid white;
-    outline-offset: 2px;
+    outline-offset: 1px;
 }
 .modRow[selected] {
     border-color: rgba(255, 255, 255, 0.87);
@@ -2445,25 +2547,33 @@ input:checked + .toggleSwitchSlider:before {
 
 /* A file on its way: what it says in place of its buttons. */
 .modStep {
-    font-size: 11px;
-    color: #cad7e1;
+    font-size: 12px;
+    color: var(--ink-2);
     white-space: nowrap;
     padding: 4px 10px;
-    border-radius: 3px;
+    border-radius: var(--round);
 }
 
 /* Wrapper container. */
+/* The width is the same whatever is picked. */
+.settingsFieldSelect > select {
+    width: 190px;
+}
+/* These sit at the right edge, so a wide list grows to the left. */
+.settingsFieldSelect > select::picker(select) {
+    position-area: block-end span-inline-start;
+    position-try-fallbacks: flip-block;
+}
 .settingsFieldSelect {
     display: flex;
     flex-shrink: 0;
 }
 
 .settingsFolderButton {
-    background: rgba(0, 0, 0, 0.25);
-    border: 1px solid rgba(126, 126, 126, 0.57);
-    border-radius: 3px;
+    background: var(--raised-2);
+    border: 1px solid var(--line-strong);
+    border-radius: var(--round);
     cursor: pointer;
-    outline: none;
     transition: 0.25s ease;
     font-size: 14px;
     padding: 6px 11px;
@@ -2471,8 +2581,7 @@ input:checked + .toggleSwitchSlider:before {
 }
 .settingsFolderButton:hover,
 .settingsFolderButton:focus {
-    background: rgba(54, 54, 54, 0.25);
-    text-shadow: 0px 0px 20px white;
+    background: rgba(255, 255, 255, 0.2);
 }
 
 /* Main select container. */
@@ -2483,7 +2592,7 @@ input:checked + .toggleSwitchSlider:before {
 
 /* Div which displays the selected option. */
 .settingsSelectSelected {
-    border-radius: 3px;
+    border-radius: var(--round);
     border-width: 1px;
     font-size: 14px;
     padding: 6px 24px;
@@ -2493,17 +2602,18 @@ input:checked + .toggleSwitchSlider:before {
 .settingsSelectSelected:after {
     position: absolute;
     content: "";
-    top: calc(50% - 3px);
+    top: calc(50% - 2px);
     right: 10px;
     width: 0;
     height: 0;
     border: 6px solid transparent;
-    border-color: rgba(126, 126, 126, 0.57) transparent transparent transparent;
+    border-color: var(--ink-2) transparent transparent transparent;
+    border-width: 5px;
 }
 
 /* Point the arrow upwards when the select box is open (active). */
 .settingsSelectSelected.select-arrow-active:after {
-    border-color: transparent transparent rgba(126, 126, 126, 0.57) transparent;
+    border-color: transparent transparent var(--ink-2) transparent;
     top: 7px;
 }
 .settingsSelectSelected.select-arrow-active {
@@ -2520,38 +2630,38 @@ input:checked + .toggleSwitchSlider:before {
     z-index: 99;
     max-height: 300%;
     overflow-y: scroll;
-    border: 1px solid rgba(126, 126, 126, 0.57);
+    border: 1px solid var(--line);
     border-top: none;
-    border-radius: 0px 0px 3px 3px;
+    border-radius: 0px 0px var(--round) var(--round);
 }
 /* Hide the items when the select box is closed. */
 .settingsSelectOptions[hidden] {
     display: none;
 }
 .settingsSelectOptions::-webkit-scrollbar {
-    width: 2px;
+    width: 6px;
 }
 .settingsSelectOptions::-webkit-scrollbar-track {
     display: none;
 }
 .settingsSelectOptions::-webkit-scrollbar-thumb {
     border-radius: 10px;
-    box-shadow: inset 0 0 10px rgba(255, 255, 255, 0.50);
+    background: rgba(255, 255, 255, 0.35);
 }
 
 /* Shared styles between options and selection div. */
 .settingsSelectOptions div,
 .settingsSelectSelected {
-    background: rgba(0, 0, 0, 0.25);
+    background: var(--raised);
     border-style: solid;
-    border-color: rgba(126, 126, 126, 0.57);
+    border-color: var(--line);
     color: #ffffff;
     cursor: pointer;
 }
 .settingsSelectOptions div {
     border-width: 0px 0px 1px 0px;
     font-size: 12px;
-    padding: 4px 16px;
+    padding: 6px 16px;
     white-space: nowrap;
 }
 .settingsSelectOptions div:last-child {
@@ -2574,15 +2684,14 @@ input:checked + .toggleSwitchSlider:before {
 /* Style links on the Java tab. */
 #settingsTabJava a,
 .settingsChangelogText a {
-    color: rgba(202, 202, 202, 0.75);
+    color: var(--ink-2);
     transition: 0.25s ease;
-    outline: none;
 }
 #settingsTabJava a:hover,
 #settingsTabJava a:focus,
 .settingsChangelogText a:hover,
 .settingsChangelogText a:focus {
-    color: rgba(255, 255, 255, 0.75);
+    color: var(--ink-2);
 }
 #settingsTabJava a:active,
 .settingsChangelogText a:active {
@@ -2591,10 +2700,10 @@ input:checked + .toggleSwitchSlider:before {
 
 /* Main container for memory management. */
 #settingsMemoryContainer {
-    width: 75%;
+    width: 100%;
     display: flex;
     flex-direction: column;
-    border-bottom: 1px solid rgba(255, 255, 255, 0.50);
+    border-bottom: 1px solid var(--line);
     margin-bottom: 20px;
 }
 
@@ -2602,7 +2711,7 @@ input:checked + .toggleSwitchSlider:before {
 #settingsMemoryTitle {
     margin-bottom: 10px;
     padding-bottom: 5px;
-    border-bottom: 1px solid rgba(255, 255, 255, 0.5);
+    border-bottom: 1px solid var(--line);
 }
 
 /* Memory management content. */
@@ -2659,17 +2768,17 @@ input:checked + .toggleSwitchSlider:before {
 }
 .settingsMemoryStatusTitle {
     font-size: 12px;
-    color: grey;
+    color: var(--ink-2);
     font-weight: bold;
 }
 .settingsMemoryStatusValue {
-    color: lightgrey;
+    color: var(--ink-2);
     font-size: 16px;
 }
 
 /* Description for memory management. */
 #settingsMemoryDesc {
-    font-size: 12px;
+    font-size: 13px;
     margin: 20px 0px;
     color: rgba(255, 255, 255, .95);
 }
@@ -2682,7 +2791,7 @@ input:checked + .toggleSwitchSlider:before {
 
 /* Main container for the JVM options setting. */
 #settingsJVMOptsContainer {
-    width: 75%;
+    width: 100%;
 }
 
 /* JVM options title. */
@@ -2693,12 +2802,12 @@ input:checked + .toggleSwitchSlider:before {
 /* Wrapper container for the actionable elements. */
 #settingsJVMOptsContent {
     display: flex;
-    width: 90%;
+    width: 100%;
 }
 
 /* Text field to input the JVM options. */
 #settingsJVMOptsVal {
-    border-radius: 0px 3px 3px 0px !important;
+    border-radius: 0px var(--round) var(--round) 0px !important;
     width: 100%;
     padding: 5px 10px;
     font-size: 12px;
@@ -2709,10 +2818,10 @@ input:checked + .toggleSwitchSlider:before {
 
 /* Description for the JVM options setting. */
 #settingsJVMOptsDesc {
-    font-size: 12px;
+    font-size: 13px;
     margin: 20px 0px;
     color: rgba(255, 255, 255, .95);
-    width: 89%;
+    width: auto;
 }
 
 /* * *
@@ -2732,11 +2841,12 @@ input:checked + .toggleSwitchSlider:before {
 #settingsAboutCurrentContainer {
     display: flex;
     flex-direction: column;
-    background: rgba(0, 0, 0, 0.25);
-    border: 1px solid rgba(126, 126, 126, 0.57);
-    border-radius: 3px;
-    width: 75%;
+    background: var(--raised);
+    border: 1px solid var(--line);
+    border-radius: var(--round);
+    width: 100%;
     margin-bottom: 20px;
+    box-sizing: border-box;
 }
 
 /* About content. */
@@ -2751,7 +2861,7 @@ input:checked + .toggleSwitchSlider:before {
     display: flex;
     align-items: center;
     padding-bottom: 5px;
-    border-bottom: 1px solid rgba(126, 126, 126, 0.57);
+    border-bottom: 1px solid var(--line);
 }
 #settingsAboutLogo {
     width: 30px;
@@ -2773,11 +2883,11 @@ input:checked + .toggleSwitchSlider:before {
 /* Checkmark next to the version information. */
 #settingsAboutCurrentVersionCheck {
     border-radius: 50%;
-    background: #23aa23;
+    background: var(--accent-ink);
     text-align: center;
     font-weight: bold;
     margin: 11px 12px;
-    color: white;
+    color: #0c1112;
     height: 15px;
     width: 15px;
     font-size: 12px;
@@ -2793,14 +2903,14 @@ input:checked + .toggleSwitchSlider:before {
 #settingsAboutCurrentVersionTitle {
     font-size: 12px;
     font-family: 'Avenir Medium';
-    color: #23aa23;
+    color: var(--accent-ink);
     font-weight: bold;
 }
 
 /* Current version text. */
 #settingsAboutCurrentVersionLine {
-    font-size: 10px;
-    color: grey;
+    font-size: 12px;
+    color: var(--ink-2);
     font-weight: bold;
 }
 
@@ -2813,16 +2923,16 @@ input:checked + .toggleSwitchSlider:before {
 .settingsAboutButton {
     background: none;
     border: none;
-    font-size: 10px;
-    color: grey;
-    padding: 0px 5px;
+    font-size: 12px;
+    color: var(--ink-2);
+    padding: 4px 6px;
     transition: 0.25s ease;
-    outline: none;
-    text-decoration: none;
+    text-decoration: underline;
+    cursor: pointer;
 }
 .settingsAboutButton:hover,
 .settingsAboutButton:focus {
-    color: rgb(165, 165, 165);
+    color: var(--ink);
 }
 .settingsAboutButton:active {
     color: rgba(124, 124, 124, 0.75);
@@ -2832,11 +2942,12 @@ input:checked + .toggleSwitchSlider:before {
 .settingsChangelogContainer {
     display: flex;
     flex-direction: column;
-    background: rgba(0, 0, 0, 0.25);
-    border: 1px solid rgba(126, 126, 126, 0.57);
-    border-radius: 3px;
-    width: 75%;
+    background: var(--raised);
+    border: 1px solid var(--line);
+    border-radius: var(--round);
+    width: 100%;
     margin-bottom: 20px;
+    box-sizing: border-box;
 }
 
 /* Changelog content container. */
@@ -2850,12 +2961,12 @@ input:checked + .toggleSwitchSlider:before {
 .settingsChangelogHeadline {
     padding-bottom: 10px;
     margin-bottom: 10px;
-    border-bottom: 1px solid rgba(126, 126, 126, 0.57);
+    border-bottom: 1px solid var(--line);
 }
 /* Changelog header label. */
 .settingsChangelogLabel {
     font-size: 12px;
-    color: grey;
+    color: var(--ink-2);
     font-weight: bold;
 }
 
@@ -2880,7 +2991,7 @@ input:checked + .toggleSwitchSlider:before {
     font-size: 85%;
     background-color: rgba(255, 255, 255, 0.25);
     color: white;
-    border-radius: 3px;
+    border-radius: var(--round);
     font-family: 'Avenir Book';
 }
 .settingsChangelogText li+li {
@@ -2899,7 +3010,7 @@ input:checked + .toggleSwitchSlider:before {
     padding: 0.1em 0.4em;
     font-size: 86%;
     background-color: white;
-    border-radius: 3px;
+    border-radius: var(--round);
     color: black;
     font-weight: bold;
 }
@@ -2934,11 +3045,12 @@ input:checked + .toggleSwitchSlider:before {
 #settingsUpdateStatusContainer {
     display: flex;
     flex-direction: column;
-    background: rgba(0, 0, 0, 0.25);
-    border: 1px solid rgba(126, 126, 126, 0.57);
-    border-radius: 3px;
-    width: 75%;
+    background: var(--raised);
+    border: 1px solid var(--line);
+    border-radius: var(--round);
+    width: 100%;
     margin-bottom: 20px;
+    box-sizing: border-box;
 }
 
 /* Update content. */
@@ -2953,7 +3065,7 @@ input:checked + .toggleSwitchSlider:before {
     display: flex;
     align-items: center;
     padding-bottom: 5px;
-    border-bottom: 1px solid rgba(126, 126, 126, 0.57);
+    border-bottom: 1px solid var(--line);
 }
 #settingsUpdateTitle {
     font-size: 16px;
@@ -2966,17 +3078,17 @@ input:checked + .toggleSwitchSlider:before {
     display: flex;
     align-items: center;
     padding: 10px 0px;
-    border-bottom: 1px solid rgba(126, 126, 126, 0.57);
+    border-bottom: 1px solid var(--line);
 }
 
 /* Checkmark next to the version information. */
 #settingsUpdateVersionCheck {
     border-radius: 50%;
-    background: #23aa23;
+    background: var(--accent-ink);
     text-align: center;
     font-weight: bold;
     margin: 11px 12px;
-    color: white;
+    color: #0c1112;
     height: 15px;
     width: 15px;
     font-size: 12px;
@@ -2992,14 +3104,14 @@ input:checked + .toggleSwitchSlider:before {
 #settingsUpdateVersionTitle {
     font-size: 12px;
     font-family: 'Avenir Medium';
-    color: #23aa23;
+    color: var(--accent-ink);
     font-weight: bold;
 }
 
 /* Current version text. */
 #settingsUpdateVersionLine {
-    font-size: 10px;
-    color: grey;
+    font-size: 12px;
+    color: var(--ink-2);
     font-weight: bold;
 }
 
@@ -3015,25 +3127,27 @@ input:checked + .toggleSwitchSlider:before {
     display: flex;
     flex-direction: column;
     padding-left: 10px;
-    background: none;
-    border: none;
+    background: var(--accent);
+    border: 1px solid var(--accent-ink);
     font-size: 14px;
     font-weight: bold;
     cursor: pointer;
-    outline: none;
     text-align: left;
     transition: 0.25s ease;
+    padding: 8px 16px;
+    border-radius: var(--round);
 }
-#settingsUpdateActionButton:hover,
-#settingsUpdateActionButton:focus {
-    text-shadow: 0px 0px 20px white, 0px 0px 20px white, 0px 0px 20px white;
+#settingsUpdateActionButton:hover {
+    background: var(--accent-2);
 }
 #settingsUpdateActionButton:active {
-    text-shadow: 0px 0px 20px #c7c7c7, 0px 0px 20px #c7c7c7, 0px 0px 20px #c7c7c7;
     color: #c7c7c7;
 }
 #settingsUpdateActionButton:disabled {
     pointer-events: none;
+    background: var(--raised);
+    border-color: var(--line);
+    cursor: default;
 }
 
 /*******************************************************************************
@@ -3083,7 +3197,7 @@ input:checked + .toggleSwitchSlider:before {
 #landingContainer > #lower {
     height: 23%;
     display: flex;
-    background: linear-gradient(to top, rgba(0, 0, 0, 0.75), rgba(0, 0, 0, 0));
+    background: linear-gradient(to top, rgba(0, 0, 0, 0.80), rgba(0, 0, 0, 0));
 }
 #landingContainer > #lower > #left {
     position: relative;
@@ -3096,7 +3210,7 @@ input:checked + .toggleSwitchSlider:before {
 }
 #landingContainer > #lower > #left #content {
     position: relative;
-    top: 25px;
+    top: 26px;
     display: inline-flex;
     line-height: 24px;
     left: 50px;
@@ -3117,12 +3231,12 @@ input:checked + .toggleSwitchSlider:before {
     pointer-events: none;
 }
 #apiOfflineOverlay .playclan-status-link {
-    background: rgba(0, 0, 0, 0.7);
+    background: var(--panel);
     padding: 8px 0;
     backdrop-filter: blur(2px);
 }
 #apiOfflineOverlay .offline-title {
-    color: #ff4d4d;
+    color: var(--danger-ink);
     font-weight: bold;
     text-shadow: 1px 1px 2px #000;
     font-size: 14px;
@@ -3131,7 +3245,7 @@ input:checked + .toggleSwitchSlider:before {
 #apiOfflineOverlay .offline-content {
     color: #ddd;
     text-shadow: 1px 1px 2px #000;
-    font-size: 11px;
+    font-size: 12px;
     display: block;
     margin-top: 2px;
 }
@@ -3148,9 +3262,9 @@ input:checked + .toggleSwitchSlider:before {
     width: fit-content;
     max-width: 60%;
     padding: 8px 8px 8px 16px;
-    border-radius: 3px;
-    background: rgba(0, 0, 0, 0.7);
-    font-size: 12px;
+    border-radius: var(--round);
+    background: var(--panel);
+    font-size: 13px;
     z-index: 100;
     animation: savedListNotice 0.5s ease;
 }
@@ -3283,22 +3397,22 @@ input:checked + .toggleSwitchSlider:before {
     display: flex;
     flex-direction: column;
     justify-content: center;
-    background: rgba(0, 0, 0, 0.25);
+    background: var(--raised);
     border-radius: 5px;
-    border: 1px solid rgba(126, 126, 126, 0.57);
+    border: 1px solid var(--line);
     padding: 10px;
     margin: 10px;
 }
 
 .shopDiv::-webkit-scrollbar {
-    width: 2px;
+    width: 6px;
 }
 .shopDiv::-webkit-scrollbar-track {
     display: none;
 }
 .shopDiv::-webkit-scrollbar-thumb {
     border-radius: 10px;
-    box-shadow: inset 0 0 10px rgba(255, 255, 255, 0.50);
+    background: rgba(255, 255, 255, 0.35);
 }
 
 .shopDiv hr {
@@ -3334,14 +3448,13 @@ input:checked + .toggleSwitchSlider:before {
     padding: 5px;
     margin: 5px 0;
     border-radius: 5px;
-    border: 1px solid rgba(126, 126, 126, 0.57);
+    border: 1px solid var(--line);
     cursor: pointer;
     transition: 0.25s ease;
 }
 
 .shopMenu:hover, .shopMenu:active {
     border: 1.5px solid rgba(239, 239, 239, 0.57);
-    text-shadow: 0px 0px 20px #fff, 0px 0px 20px #fff;
 }
 
 .shopMenu.active {
@@ -3353,9 +3466,6 @@ input:checked + .toggleSwitchSlider:before {
     transition: 0.25s ease;
 }
 
-.shopFooter:hover, .shopFooter:active {
-    text-shadow: 0px 0px 20px #fff, 0px 0px 20px #fff;
-}
 
 #shopRefresh {
     transition: 0.25s ease;
@@ -3396,40 +3506,36 @@ input:checked + .toggleSwitchSlider:before {
 }
 
 #skinSelector {
-    background: rgba(0, 0, 0, 0.25);
-    border: 1px solid rgba(126, 126, 126, 0.57);
-    border-radius: 3px;
+    background: var(--raised);
+    border: 1px solid var(--line);
+    border-radius: var(--round);
     height: 50px;
     width: 100%;
     text-align: center;
     cursor: pointer;
-    outline: none;
     transition: 0.25s ease;
     margin: 10px 0;
 }
 #skinSelector:hover,
 #skinSelector:focus,
 #skinSelector[drag] {
-    background: rgba(54, 54, 54, 0.25);
-    text-shadow: 0px 0px 20px white;
+    background: var(--raised-2);
 }
 
 #skinUpload {
-    background: rgba(0, 0, 0, 0.25);
-    border: 1px solid rgba(126, 126, 126, 0.57);
-    border-radius: 3px;
+    background: var(--raised);
+    border: 1px solid var(--line);
+    border-radius: var(--round);
     width: min-content;
     text-align: center;
     cursor: pointer;
-    outline: none;
     transition: 0.25s ease;
     margin: 10px 0;
     padding: 10px;
 }
 #skinUpload:hover,
 #skinUpload:focus {
-    background: rgba(54, 54, 54, 0.25);
-    text-shadow: 0px 0px 20px white;
+    background: var(--raised-2);
 }
 
 .shopUploadRow {
@@ -3475,26 +3581,24 @@ input:checked + .toggleSwitchSlider:before {
 }
 
 .shopButton {
-    background: rgba(0, 0, 0, 0.25);
-    border: 1px solid rgba(126, 126, 126, 0.57);
-    border-radius: 3px;
+    background: var(--raised);
+    border: 1px solid var(--line);
+    border-radius: var(--round);
     text-align: center;
     cursor: pointer;
-    outline: none;
     transition: 0.25s ease;
     margin: 10px 0;
     padding: 10px;
 }
 .shopButton:hover,
 .shopButton:focus {
-    background: rgba(54, 54, 54, 0.25);
-    text-shadow: 0px 0px 20px white;
+    background: var(--raised-2);
 }
 
 .shopButton:disabled,
 .shopButton:hover:disabled,
 .shopButton:focus:disabled {
-    background: rgba(0, 0, 0, 0.25);
+    background: var(--raised);
     text-shadow: revert;
     cursor: not-allowed;
     color: gray;
@@ -3502,18 +3606,15 @@ input:checked + .toggleSwitchSlider:before {
 
 .shopInput {
     color: white;
-    background: rgba(0, 0, 0, 0.25);
-    border-radius: 3px;
-    border: 1px solid rgba(126, 126, 126, 0.57);
+    background: var(--raised);
+    border-radius: var(--round);
+    border: 1px solid var(--line);
     font-family: 'Avenir Book';
     transition: 0.25s ease;
     padding: 10px;
     flex-grow: 1;
 }
 
-.shopInput:focus {
-    outline: none;
-}
 
 .shopInput.error {
     border: 1px solid rgba(114, 0, 0, 0.57);
@@ -3537,15 +3638,14 @@ input:checked + .toggleSwitchSlider:before {
 
 .shopUrl {
     font-weight: 400;
-    color: #a0a0a0;
+    color: var(--ink-2);
     text-decoration: none;
     transition: 0.25s ease;
 }
 
 .shopUrl:hover,
 .shopUrl:focus {
-    background: rgba(54, 54, 54, 0.25);
-    text-shadow: 0px 0px 20px white;
+    background: var(--raised-2);
 }
 
 .ui.container {
@@ -3554,7 +3654,7 @@ input:checked + .toggleSwitchSlider:before {
 
 #preview {
     background-color: rgba(10, 10, 10, 0.6);
-    border-radius: 3px;
+    border-radius: var(--round);
 }
 
 #preview {
@@ -3678,9 +3778,9 @@ input:checked + .toggleSwitchSlider:before {
     display: flex;
     flex-direction: column;
     align-items: flex-end;
-    background: rgba(0, 0, 0, 0.25);
-    border-radius: 5px;
-    border: 1px solid rgba(126, 126, 126, 0.57);
+    background: var(--panel);
+    border-radius: 10px;
+    border: 1px solid var(--line);
     padding: 10px;
 }
 
@@ -3698,16 +3798,10 @@ input:checked + .toggleSwitchSlider:before {
     color: white;
     text-decoration: none;
     transition: 0.25s ease;
-    outline: none;
     text-align: right;
-}
-#newsArticleTitle:hover,
-#newsArticleTitle:focus {
-    text-shadow: 0px 0px 20px white;
 }
 #newsArticleTitle:active {
     color: #c7c7c7;
-    text-shadow: 0px 0px 20px #c7c7c7;
 }
 
 /* News meta container. */
@@ -3753,7 +3847,6 @@ input:checked + .toggleSwitchSlider:before {
     color: #ffffff;
     text-decoration: none;
     transition: 0.25s ease;
-    outline: none;
     text-align: right;
 }
 #newsArticleComments:focus,
@@ -3774,9 +3867,11 @@ input:checked + .toggleSwitchSlider:before {
 /* Article content styles. */
 #newsArticleContentScrollable {
     font-size: 14px;
-    overflow-y: scroll;
+    overflow-y: auto;
+    scrollbar-gutter: stable;
     height: 100%;
     padding: 0px 15px 0px 15px;
+    line-height: 1.5;
 }
 #newsArticleContentScrollable img,
 #newsArticleContentScrollable iframe {
@@ -3785,31 +3880,29 @@ input:checked + .toggleSwitchSlider:before {
     margin: 0 auto;
 }
 #newsArticleContentScrollable a {
-    color: rgba(202, 202, 202, 0.75);
+    color: var(--ink-2);
     transition: 0.25s ease;
-    outline: none;
 }
 #newsArticleContentScrollable a:hover,
 #newsArticleContentScrollable a:focus {
-    color: rgba(255, 255, 255, 0.75);
+    color: var(--ink-2);
 }
 #newsArticleContentScrollable a:active {
     color: rgba(165, 165, 165, 0.75);
 }
 #newsArticleContentScrollable::-webkit-scrollbar {
-    width: 2px;
+    width: 6px;
 }
 #newsArticleContentScrollable::-webkit-scrollbar-track {
     display: none;
 }
 #newsArticleContentScrollable::-webkit-scrollbar-thumb {
     border-radius: 10px;
-    box-shadow: inset 0 0 10px rgba(255, 255, 255, 0.50);
+    background: rgba(255, 255, 255, 0.35);
 }
 .bbCodeSpoilerButton {
     background: none;
     border: none;
-    outline: none;
     cursor: pointer;
     font-size: 16px;
     transition: 0.25s ease;
@@ -3817,13 +3910,8 @@ input:checked + .toggleSwitchSlider:before {
     border-bottom: 1px solid white;
     padding-bottom: 15px;
 }
-.bbCodeSpoilerButton:hover,
-.bbCodeSpoilerButton:focus {
-    text-shadow: 0px 0px 20px #ffffff, 0px 0px 20px #ffffff, 0px 0px 20px #ffffff;
-}
 .bbCodeSpoilerButton:active {
     color: #c7c7c7;
-    text-shadow: 0px 0px 20px #c7c7c7, 0px 0px 20px #c7c7c7, 0px 0px 20px #c7c7c7;
 }
 .bbCodeSpoilerText {
     display: none;
@@ -3834,9 +3922,9 @@ input:checked + .toggleSwitchSlider:before {
 
 #newsArticleContentWrapper {
     width: 80%;
-    background: rgba(0, 0, 0, 0.25);
-    border-radius: 5px;
-    border: 1px solid rgba(126, 126, 126, 0.57);
+    background: var(--panel);
+    border-radius: 10px;
+    border: 1px solid var(--line);
     padding: 10px;
     margin: 10px;
 }
@@ -3860,9 +3948,9 @@ input:checked + .toggleSwitchSlider:before {
     position: absolute;
     bottom: 15px;
     right: 0px;
-    background: rgba(0, 0, 0, 0.25);
-    border-radius: 5px;
-    border: 1px solid rgba(126, 126, 126, 0.57);
+    background: var(--panel);
+    border-radius: 10px;
+    border: 1px solid var(--line);
     padding: 10px;
     margin: 10px;
 }
@@ -3878,7 +3966,6 @@ input:checked + .toggleSwitchSlider:before {
 #newsNavigateRight {
     background: none;
     border: none;
-    outline: none;
     height: 20px;
     cursor: pointer;
 }
@@ -3939,18 +4026,14 @@ input:checked + .toggleSwitchSlider:before {
     font-size: 12px;
     font-weight: bold;
     cursor: pointer;
-    background: none;
-    border: none;
-    outline: none;
+    background: var(--raised-2);
+    border: 1px solid var(--line-strong);
     transition: 0.25s ease;
-}
-#newsErrorRetry:focus,
-#newsErrorRetry:hover {
-    text-shadow: 0px 0px 20px white;
+    padding: 6px 14px;
+    border-radius: var(--round);
 }
 #newsErrorRetry:active {
     color: #c7c7c7;
-    text-shadow: 0px 0px 20px #c7c7c7;
 }
 
 /*******************************************************************************
@@ -4101,47 +4184,59 @@ input:checked + .toggleSwitchSlider:before {
     z-index: 1;
     display: flex;
     justify-content: center;
-    align-items: center;
-    transition: 0.25s ease;
-    font-weight: bold;
-    letter-spacing: 2px;
-    background-color: rgba(0, 0, 0, 0.35);
-    -webkit-user-select: none;
+    align-items: flex-end;
+    box-sizing: border-box;
+    padding: 0px 0px 6px;
+    transition: opacity 0.2s ease;
+    /* Dark only behind the pencil, so the skin stays in sight. */
+    background: linear-gradient(to top, rgba(12, 17, 18, 0.89) 22px, transparent 38px);
     border: none;
     cursor: pointer;
     width: 100%;
     height: 100%;
     border-radius: 50%;
 }
-#avatarOverlay:hover,
-#avatarOverlay:focus {
+#avatarOverlay:hover:enabled,
+#avatarOverlay:focus-visible {
     opacity: 1;
 }
-#avatarOverlay:active {
-    background-color: rgba(0, 0, 0, 0.45);
+#avatarOverlay:disabled {
+    cursor: default;
+}
+#avatarOverlay > svg {
+    width: 16px;
+    height: 16px;
+    fill: none;
+    stroke: #fff;
+    stroke-width: 2px;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+#avatarOverlay:active > svg {
+    stroke: #c7c7c7;
 }
 
 /* User profile name text. */
 #user_text {
-    min-width: 135px;
-    font-weight: 900;
-    letter-spacing: 1px;
-    text-shadow: 0px 0px 20px black;
+    font-weight: normal;
     transition: 0.25s ease;
     position: absolute;
-    right: 95px;
+    right: 90px;
     text-align: right;
     -webkit-user-select: initial;
     cursor: pointer;
+    padding: 5px 12px;
+    background: var(--panel);
+    border-radius: 16px;
+    font-family: 'Avenir Medium';
+    font-size: 14px;
 }
 
 #user_text:hover,
 #user_text:focus {
-    text-shadow: 0px 0px 20px #fff, 0px 0px 20px #fff;
-}
+    background: #38443f;}
 #user_text:active {
     color: #c7c7c7;
-    text-shadow: 0px 0px 20px #c7c7c7, 0px 0px 20px #c7c7c7;
 }
 
 /* Social media icon content container. */
@@ -4167,7 +4262,7 @@ input:checked + .toggleSwitchSlider:before {
     display: flex;
     justify-content: center;
     align-items: center;
-    height: 27px;
+    height: 36px;
 }
 
 /* Divider bar between the external and internal icons. */
@@ -4181,33 +4276,25 @@ input:checked + .toggleSwitchSlider:before {
 /* Social media icon shared styles. */
 .mediaSVG {
     fill: #ffffff;
-    height: 18px;
+    height: 16px;
     transition: 0.25s ease;
     cursor: pointer;
-    height: 18px;
-    width: 31px;
-}
-.mediaSVG:hover,
-.mediaURL:focus .mediaSVG,
-.mediaSVG:active {
-    height: 26px;
+    width: 16px;
 }
 
 /* Social media URL shared styles. */
 .mediaURL {
     position: relative;
     display: flex;
-    outline: none;
+    align-items: center;
+    justify-content: center;
+    width: 34px;
+    height: 34px;
+    background: var(--panel);
+    border-radius: 50%;
+    transition: background 0.2s ease;
 }
 
-/* The links under the gear are its size, at rest and on hover. */
-#internalMedia .mediaURL .mediaSVG {
-    height: 15px;
-}
-#internalMedia .mediaURL:hover .mediaSVG,
-#internalMedia .mediaURL:focus-visible .mediaSVG {
-    height: 23px;
-}
 
 /* The code symbol is drawn with lines, not filled. */
 #playdevURL .mediaSVG {
@@ -4220,12 +4307,21 @@ input:checked + .toggleSwitchSlider:before {
 
 /* Internal media button shared styles. */
 .mediaButton {
-    background: none;
+    background: var(--panel);
     border: none;
     padding: 0px;
     display: flex;
     align-items: center;
-    outline: none;
+    justify-content: center;
+    width: 34px;
+    height: 34px;
+    border-radius: 50%;
+    transition: background 0.2s ease;
+    cursor: pointer;
+}
+.mediaButton:hover,
+.mediaURL:hover {
+    background: #38443f;
 }
 
 #settingsMediaContainer {
@@ -4237,11 +4333,6 @@ input:checked + .toggleSwitchSlider:before {
     stroke: #ffffff;
     height: 15px;
 }
-.mediaButton:hover #settingsSVG,
-.mediaButton:focus #settingsSVG,
-.mediaButton:active #settingsSVG {
-    height: 23px;
-}
 
 /* Tooltip to the left of an icon button. */
 .mediaTooltip {
@@ -4251,8 +4342,8 @@ input:checked + .toggleSwitchSlider:before {
     opacity: 0;
     width: max-content;
     min-width: 59px;
-    padding: 0 8px;
-    background-color: rgba(0, 0, 0, 0.75);
+    padding: 3px 10px;
+    background-color: var(--panel);
     text-align: center;
     border-radius: 4px;
     position: absolute;
@@ -4270,7 +4361,7 @@ input:checked + .toggleSwitchSlider:before {
     margin-top: -5px;
     border-width: 5px;
     border-style: solid;
-    border-color: transparent transparent transparent rgba(0, 0, 0, 0.75);
+    border-color: transparent transparent transparent var(--panel);
 }
 .mediaButton:hover .mediaTooltip,
 .mediaButton:focus .mediaTooltip,
@@ -4298,8 +4389,8 @@ input:checked + .toggleSwitchSlider:before {
     border-radius: 50%;
     background: red;
     /* Just outside the gear's top right corner, also while hovering makes it grow. */
-    left: calc(50% + 6px);
-    top: calc(50% - 11px);
+    left: calc(50% + 9px);
+    top: calc(50% - 15px);
 }
 #settingsNavMods[data-update]::after {
     content: '';
@@ -4357,10 +4448,9 @@ input:checked + .toggleSwitchSlider:before {
 
 /* Style for a general label on the bottom of the landing view. */
 .bot_label {
-    font-size: 10px;
-    letter-spacing: 1px;
+    font-size: 12px;
+    letter-spacing: 0px;
     font-weight: bold;
-    text-shadow: 0px 0px 0px #bebcbb;
 }
 
 /* Divider used on the bottom of the landing view. */
@@ -4383,11 +4473,12 @@ input:checked + .toggleSwitchSlider:before {
 
 /* Shortcuts in the bottom left corner, shown while the server status is off. */
 #landingShortcuts .bot_label {
-    font-size: 11px;
+    font-size: 13px;
 }
 #landingShortcuts #player_total {
-    font-size: 12px;
-    color: #c4c4c4;
+    font-size: 13px;
+    color: var(--ink-2);
+    margin-left: 6px;
 }
 #landingShortcuts {
     display: none;
@@ -4395,35 +4486,34 @@ input:checked + .toggleSwitchSlider:before {
 [data-off~="serverStatus"] #landingShortcuts {
     display: flex;
     align-items: center;
+    height: 44px;
+    padding: 0px 6px;
+    background: var(--panel);
+    border-radius: 10px;
 }
 /* The row is wider than its column at the smallest window: start near the edge and stay above the middle column. */
 [data-off~="serverStatus"] #landingContainer > #lower > #left {
     justify-content: flex-start;
 }
 [data-off~="serverStatus"] #landingContainer > #lower > #left #content {
-    left: calc(var(--edge) - 6px); /* minus the button padding */
+    left: var(--edge);
     z-index: 1;
 }
 .landingShortcut {
     background: none;
     border: none;
-    height: 25px;
-    padding: 0px 6px;
-    letter-spacing: 0.5px;
+    height: 32px;
+    padding: 0px 10px;
+    letter-spacing: 0px;
     color: inherit;
     white-space: nowrap;
-    text-transform: uppercase;
     cursor: pointer;
-    outline: none;
     transition: 0.25s ease;
-}
-.landingShortcut + .landingShortcut {
-    border-left: 2px solid rgba(107, 105, 105, 0.7);
+    border-radius: var(--round);
 }
 .landingShortcut:hover,
 .landingShortcut:focus-visible {
-    text-shadow: 0px 0px 20px #fff, 0px 0px 20px #fff;
-}
+    background: var(--raised-2);}
 .landingShortcut:disabled {
     opacity: 0.4;
     cursor: default;
@@ -4439,19 +4529,18 @@ input:checked + .toggleSwitchSlider:before {
 }
 /* The bottom bar's divider, with more room around it to set the total apart from the links. */
 .landingDivider {
-    width: 2px;
-    height: 25px;
-    margin: 0px 16px;
-    background: rgba(107, 105, 105, 0.7);
+    width: 1px;
+    height: 22px;
+    margin: 0px 4px 0px 12px;
+    background: var(--line-strong);
 }
 
 /* Span which displays the player count of the selected server, or of all of them. */
 #player_count,
 #player_total {
-    color: #949494;
-    font-size: 11px;
+    color: var(--ink-2);
+    font-size: 12px;
     font-weight: 900;
-    text-shadow: 0px 0px 20px #949494;
     margin-left: 10px;
 }
 
@@ -4531,7 +4620,7 @@ input:checked + .toggleSwitchSlider:before {
 
 /* Non essential service title text. */
 #mojangStatusNETitle {
-    font-size: 10px;
+    font-size: 12px;
     padding: 0px 3px;
     text-align: center;
     letter-spacing: 1px;
@@ -4546,7 +4635,7 @@ input:checked + .toggleSwitchSlider:before {
 /* Displays the name of the mojang service. */
 .mojangStatusName {
     width: 100%;
-    font-size: 11px;
+    font-size: 12px;
     letter-spacing: 1px;
     line-height: 12px;
     padding: 6px 0px;
@@ -4562,7 +4651,7 @@ input:checked + .toggleSwitchSlider:before {
 /* Displays the name of the mojang service. */
 .mojangStatusPlayers {
     width: 100%;
-    font-size: 11px;
+    font-size: 12px;
     letter-spacing: 1px;
     line-height: 12px;
     padding: 6px 3px;
@@ -4578,26 +4667,21 @@ input:checked + .toggleSwitchSlider:before {
     background: none;
     border: none;
     cursor: pointer;
-    outline: none;
+    /* Balanced by eye against the Servers button. The arrow's empty corners already look like space. */
+    padding: 10px 16px 3px;
+    margin-top: -6px;
+    border-radius: 10px;
+    transition: background 0.2s ease;
 }
-#newsButton:hover #newsButtonText,
-#newsButton:focus #newsButtonText {
-    text-shadow: 0px 0px 20px #fff, 0px 0px 20px #fff;
+#newsButton:hover {
+    background: var(--panel);
 }
 #newsButton:active {
     color: #c7c7c7;
-    text-shadow: 0px 0px 20px #c7c7c7, 0px 0px 20px #c7c7c7;
 }
 
-#newsButton:hover #newsButtonSVG,
-#newsButton:focus #newsButtonSVG {
-    -webkit-filter: drop-shadow(0px 0px 2px #fff);
-}
 #newsButton:active #newsButtonSVG .arrowLine {
     stroke: #c7c7c7;
-}
-#newsButton:active #newsButtonSVG {
-    -webkit-filter: drop-shadow(0px 0px 2px #c7c7c7);
 }
 #newsButton:disabled #newsButtonSVG .arrowLine {
     stroke: rgba(255, 255, 255, 0.75);
@@ -4605,32 +4689,34 @@ input:checked + .toggleSwitchSlider:before {
 
 /* Icon which indicates there is new news. */
 #newsButtonAlert {
-    width: 5px;
-    height: 5px;
+    width: 6px;
+    height: 6px;
     position: absolute;
     border-radius: 50%;
-    background: red;
-    right: -1px;
+    background: #ff5a5a;
+    right: 8px;
     top: 50%;
 }
 
 /* Arrow image which floats above the news button. */
 #newsButtonSVG {
+    filter: drop-shadow(0px 1px 3px rgba(0, 0, 0, 0.7));
     height: 11px;
-    margin-left: -2px;
+    margin-bottom: 2px;
     transition: 0.25s ease;
 }
 
 /* Span which contains the news button text. */
 #newsButtonText {
     color: white;
-    font-weight: 900;
-    letter-spacing: 2px;
-    text-shadow: 0px 0px 0px #bebcbb;
-    font-size: 11px;
-    line-height: 30px;
+    font-weight: normal;
+    letter-spacing: 0px;
+    text-shadow: 0px 1px 6px black;
+    font-size: 13px;
+    line-height: 24px;
     display: flex;
     transition: 0.25s ease;
+    font-family: 'Avenir Medium';
 }
 
 /* shop button */
@@ -4654,17 +4740,11 @@ input:checked + .toggleSwitchSlider:before {
     background: none;
     border: none;
     cursor: pointer;
-    outline: none;
     position: relative;
     display: inline-block;
 }
-#shopButton:hover #shopButtonText,
-#shopButton:focus #shopButtonText {
-    text-shadow: 0px 0px 20px #fff, 0px 0px 20px #fff;
-}
 #shopButton:active {
     color: #c7c7c7;
-    text-shadow: 0px 0px 20px #c7c7c7, 0px 0px 20px #c7c7c7;
 }
 
 #shopButton:hover #shopButtonSVG,
@@ -4705,7 +4785,7 @@ input:checked + .toggleSwitchSlider:before {
     font-weight: 900;
     letter-spacing: 2px;
     text-shadow: 0px 0px 20px black;
-    font-size: 11px;
+    font-size: 12px;
     line-height: 30px;
     display: flex;
     transition: 0.25s ease;
@@ -4721,40 +4801,41 @@ input:checked + .toggleSwitchSlider:before {
     top: 25px;
     display: inline-flex;
 }
+#launch_content > .bot_divider {
+    display: none;
+}
 
 /* The launch button. */
 #launch_button {
-    background: none;
+    background: var(--accent);
     border: none;
     cursor: pointer;
     font-weight: 900;
-    letter-spacing: 2px;
-    text-shadow: 0px 0px 0px #bebcbb;
-    font-size: 20px;
-    padding: 0px;
+    letter-spacing: 1px;
+    font-size: 17px;
+    padding: 0px 20px;
     transition: 0.25s ease;
-    outline: none;
+    height: 44px;
+    min-width: 104px;
+    border-radius: 10px 0px 0px 10px;
 }
-#launch_button:hover,
-#launch_button:focus {
-    text-shadow: 0px 0px 20px #fff, 0px 0px 20px #fff;
+#launch_button:hover {
+    background: var(--accent-2);
 }
 #launch_button:active {
-    color: #c7c7c7;
-    text-shadow: 0px 0px 20px #c7c7c7, 0px 0px 20px #c7c7c7;
+    color: var(--ink);
+    background: #166508;
 }
 #launch_button:disabled {
-    color: #c7c7c7;
+    color: var(--ink-2);
     cursor: default;
     pointer-events: none;
+    background: #38443f;
 }
 /* Style for when the game is running */
 #launch_button.running {
-    color: #4CAF50; /* Green color to indicate running */
-    text-shadow: 0px 0px 10px #4CAF50;
-}
-#launch_button.running:hover {
-    text-shadow: 0px 0px 20px #4CAF50;
+    color: var(--accent-ink); /* Green color to indicate running */
+    background: #38443f;
 }
 
 /* Keep the Start row and progress at their natural width, growing leftwards from the margin. */
@@ -4762,62 +4843,70 @@ input:checked + .toggleSwitchSlider:before {
     flex-shrink: 0;
 }
 
-/* Launch details main container, hidden until launch processing begins. */
+/* Launch details main container, hidden until launch processing begins. As tall as the Start row it replaces. */
 #launch_details {
     position: relative;
     top: 25px;
     display: none;
-    /* Room for the cancel button, which overflows the fixed width set in uicore.js. */
-    margin-right: 42px;
-    /* The cancel button's height, so nothing moves when it hides. */
-    min-height: 32px;
-}
- 
-/* Left side of launch details container, displays percentage and a divider. */
-#launch_details_left {
-    display: flex;
+    align-items: center;
+    gap: 12px;
+    box-sizing: border-box;
+    width: 290px;
+    height: 44px;
+    padding: 0px 14px;
+    background: var(--panel);
+    border-radius: 10px;
 }
 
-/* Span which displays percentage complete. */
+/* Wide enough for 100%, so the bar stays put while it counts. */
 #launch_progress_label {
+    flex-shrink: 0;
+    width: 46px;
+    font-family: 'Avenir Medium';
     font-weight: 900;
-    letter-spacing: 1px;
-    text-shadow: 0px 0px 0px #bebcbb;
-    font-size: 20px;
-    min-width: 53.21px;
-    max-width: 53.21px;
-    text-align: right;
+    font-size: 17px;
 }
 
 .cancel-hover-effect {
     background: none;
     border: none;
     cursor: pointer;
-    margin-left: 10px;
-    padding: 4px;
+    margin-right: -8px;
+    padding: 6px;
     display: flex;
     align-items: center;
     justify-content: center;
     -webkit-app-region: no-drag;
     transition: 0.2s;
+    border-radius: var(--round);
 }
 
 .cancel-hover-effect svg {
-    color: #ff4d4d;
-    filter: drop-shadow(1px 1px 2px rgba(0,0,0,0.5));
+    display: block;
+    width: 18px;
+    height: 18px;
+    color: #ff7b7b;
     transition: 0.2s;
 }
 
+.cancel-hover-effect:hover {
+    background: var(--raised-2);
+}
 .cancel-hover-effect:hover svg {
-    filter: drop-shadow(0 0 5px #ff4d4d) drop-shadow(0 0 10px #ff0000) !important;
-    transform: scale(1.1);
+    color: #fff;
 }
 
-/* Right side of launch details container, displays progress bar and details. */
+/* Right side of launch details container, displays details and progress bar. Takes the cancel button's room once that hides. */
 #launch_details_right {
     display: flex;
     flex-direction: column;
     justify-content: center;
+    gap: 7px;
+    flex: 1;
+    min-width: 0;
+}
+#launch_details_right > #launch_progress {
+    width: 100%;
 }
 
 /* Button which opens the server selection view. */
@@ -4825,46 +4914,69 @@ input:checked + .toggleSwitchSlider:before {
 #launch_shortcuts {
     position: absolute;
     left: 0;
-    bottom: 100%;
+    bottom: calc(100% + 8px);
     display: flex;
     flex-direction: column;
     align-items: flex-start;
+    gap: 6px;
 }
 #launch_shortcuts > button {
-    background-color: transparent;
     border: none;
     cursor: pointer;
-    padding: 0;
+    padding: 5px 12px;
     color: white;
-    text-transform: uppercase;
     transition: 0.25s ease;
     white-space: nowrap;
+    background: var(--panel);
+    border-radius: var(--round);
+    font-family: 'Avenir Medium';
+    font-size: 13px;
+    font-weight: normal;
 }
-#launch_shortcuts > button:hover,
-#launch_shortcuts > button:focus-visible {
-    text-shadow: 0px 0px 20px #fff, 0px 0px 20px #fff;
+#launch_shortcuts > button:hover {
+    background: #38443f;
 }
 #launch_shortcuts > button[hidden] {
     display: none;
 }
 
 #server_selection_button {
-    background: none;
+    background: var(--panel);
     border: none;
-    outline: none;
     cursor: pointer;
-    line-height: 24px;
-    padding: 0px;
+    padding: 0px 14px;
     transition: 0.25s ease;
-    font-size: 11px;
+    font-size: 13px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    max-width: 200px;
+    height: 44px;
+    border-radius: 0px 10px 10px 0px;
+    font-family: 'Avenir Medium';
+    font-weight: normal;
 }
-#server_selection_button:hover,
-#server_selection_button:focus {
-    text-shadow: 0px 0px 20px #fff, 0px 0px 20px #fff, 0px 0px 20px #fff;
+#server_selection_button:hover {
+    background: #38443f;
+}
+#server_selection_button > span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+/* It opens a list. */
+#server_selection_button::after {
+    content: '';
+    flex-shrink: 0;
+    width: 6px;
+    height: 6px;
+    margin-top: 4px;
+    border: solid var(--ink-2);
+    border-width: 2px 0px 0px 2px;
+    transform: rotate(45deg);
 }
 #server_selection_button:active {
     color: #c7c7c7;
-    text-shadow: 0px 0px 20px #c7c7c7, 0px 0px 20px #c7c7c7, 0px 0px 20px #c7c7c7;
 }
 
 .warning {
@@ -4900,7 +5012,9 @@ input:checked + .toggleSwitchSlider:before {
 
 /* Span which displays information about the status of the launch process. */
 #launch_details_text {
-    font-size: 12px;
+    font-size: 13px;
+    font-weight: normal;
+    line-height: 16px;
     text-overflow: ellipsis;
     white-space: nowrap;
     overflow: hidden;
@@ -4926,7 +5040,7 @@ input:checked + .toggleSwitchSlider:before {
     justify-content: center;
     width: 100%;
     height: calc(100% - 22px);
-    background: rgba(0, 0, 0, 0.50);
+    background: rgba(0, 0, 0, 0.45);
 }
 
 /* Shown while files are dragged over the window. The drop goes to what is below. */
@@ -4955,11 +5069,16 @@ input:checked + .toggleSwitchSlider:before {
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: 30px;
-    width: 400px;
+    gap: 20px;
+    width: 460px;
     max-width: calc(100% - 48px);
     max-height: calc(100% - 32px);
     text-align: center;
+    box-sizing: border-box;
+    padding: 26px 28px 20px;
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: var(--round-panel);
 }
 #overlayContent[data-tone="success"] { --tone: #5fd14a; }
 #overlayContent[data-tone="warning"] { --tone: #ffb84d; }
@@ -4968,7 +5087,7 @@ input:checked + .toggleSwitchSlider:before {
     display: none !important;
 }
 #overlayContent a {
-    color: rgba(202, 202, 202, 0.75);
+    color: var(--ink-2);
     transition: 0.25s ease;
 }
 #overlayContent a:hover,
@@ -4992,8 +5111,7 @@ input:checked + .toggleSwitchSlider:before {
     height: 46px;
     border-radius: 50%;
     border: 2px solid var(--tone);
-    background: rgba(1, 2, 1, 0.5);
-    box-shadow: 0px 0px 10px 0px rgb(0, 0, 0);
+    background: none;
     color: var(--tone);
     font-family: 'Avenir Medium';
     font-size: 20px;
@@ -5007,8 +5125,7 @@ input:checked + .toggleSwitchSlider:before {
     font-family: 'Avenir Medium';
     font-size: 20px;
     font-weight: bold;
-    letter-spacing: 1px;
-    text-shadow: 0px 0px 20px black;
+    letter-spacing: 0px;
     overflow-wrap: anywhere;
     -webkit-user-select: initial;
 }
@@ -5038,9 +5155,9 @@ input:checked + .toggleSwitchSlider:before {
     padding-right: 4px;
 }
 #overlayDesc {
-    font-size: 13px;
-    font-weight: bold;
-    line-height: 1.6;
+    font-size: 14px;
+    font-weight: normal;
+    line-height: 1.5;
     overflow-wrap: anywhere;
     -webkit-user-select: initial;
 }
@@ -5056,21 +5173,22 @@ input:checked + .toggleSwitchSlider:before {
     margin: 0;
     font-size: 13px;
     text-align: left;
-    border-bottom: 1px solid rgba(126, 126, 126, 0.57);
+    border-bottom: 1px solid var(--line);
 }
 .itemList > * {
     margin: 0;
     padding: 7px 2px;
-    border-top: 1px solid rgba(126, 126, 126, 0.57);
+    border-top: 1px solid var(--line);
 }
 .itemList dt {
     padding-right: 16px;
-    color: #cad7e1;
+    color: var(--ink-2);
 }
 .itemList dd {
     text-align: right;
-    font-weight: bold;
+    font-weight: normal;
     overflow-wrap: anywhere;
+    font-family: 'Avenir Medium';
 }
 
 /* The same box as the settings buttons. */
@@ -5078,14 +5196,14 @@ input:checked + .toggleSwitchSlider:before {
 #overlayOption {
     flex-shrink: 0;
     margin: 0;
-    background: rgba(0, 0, 0, 0.25);
-    border: 1px solid rgba(126, 126, 126, 0.57);
-    border-radius: 3px;
+    background: var(--raised);
+    border: 1px solid var(--line);
+    border-radius: var(--round);
     text-align: left;
 }
 #overlayDetail {
     padding: 8px 10px;
-    font-size: 11px;
+    font-size: 12px;
     white-space: pre-wrap;
     overflow-wrap: anywhere;
     -webkit-user-select: text;
@@ -5096,22 +5214,22 @@ input:checked + .toggleSwitchSlider:before {
     justify-content: space-between;
     gap: 14px;
     padding: 10px 12px;
-    font-size: 12px;
-    font-weight: bold;
+    font-size: 13px;
+    font-weight: normal;
     line-height: 1.5;
     cursor: pointer;
     transition: 0.25s ease;
 }
 #overlayOption:hover,
 #overlayOption:focus-within {
-    background: rgba(54, 54, 54, 0.25);
+    background: var(--raised-2);
 }
 #overlayOption .toggleSwitch {
     flex-shrink: 0;
 }
 #overlayOption input:focus-visible + .toggleSwitchSlider {
     outline: 2px solid #fff;
-    outline-offset: 2px;
+    outline-offset: -1px;
 }
 
 #overlayProgress {
@@ -5170,21 +5288,22 @@ input:checked + .toggleSwitchSlider:before {
 #overlayDismiss {
     background: none;
     font-family: 'Avenir Medium';
-    font-weight: bold;
+    font-weight: normal;
     cursor: pointer;
-    outline: none;
     transition: 0.25s ease;
 }
 .introButton,
 #overlayAcknowledge,
 #overlayOther {
-    min-width: 170px;
-    padding: 0px 8px;
-    border: 1px solid #fff;
-    border-radius: 2px;
+    min-width: 200px;
+    padding: 0px 16px;
+    border: 1px solid var(--accent-ink);
+    border-radius: var(--round);
     color: #fff;
     font-size: 14px;
-    letter-spacing: 0.5px;
+    letter-spacing: 0px;
+    min-height: 36px;
+    background: var(--accent);
 }
 .introButton:hover,
 .introButton:focus,
@@ -5192,29 +5311,34 @@ input:checked + .toggleSwitchSlider:before {
 #overlayAcknowledge:focus,
 #overlayOther:hover,
 #overlayOther:focus {
-    box-shadow: 0px 0px 10px 0px #fff;
-}
+    background: var(--accent-2);}
 .introButton:active,
 #overlayAcknowledge:active {
     border-color: rgba(255, 255, 255, 0.75);
-    color: rgba(255, 255, 255, 0.75);
+    color: var(--ink-2);
 }
 #overlayOther {
-    margin-top: 8px;
+    margin-top: 0px;
+    background: var(--raised-2);
+    border-color: var(--line-strong);
+}
+#overlayOther:hover {
+    background: rgba(255, 255, 255, 0.2);
 }
 #overlayOther[hidden] {
     display: none;
 }
 #overlayDismiss {
     border: none;
-    padding: 10px 12px 4px;
-    color: rgba(202, 202, 202, 0.75);
-    font-size: 12px;
+    padding: 6px 16px;
+    color: var(--ink-2);
+    font-size: 13px;
+    border-radius: var(--round);
 }
 #overlayDismiss:hover,
 #overlayDismiss:focus {
     color: #fff;
-    text-shadow: 0px 0px 20px #fff;
+    background: var(--raised-2);
 }
 #overlayDismiss:active {
     color: rgba(165, 165, 165, 0.75);
@@ -5229,14 +5353,24 @@ input:checked + .toggleSwitchSlider:before {
 #accountSelectContent {
     display: flex;
     flex-direction: column;
-    justify-content: center;
+    justify-content: flex-start;
     align-items: center;
-    height: 75%;
+    box-sizing: border-box;
+    padding: 22px 20px 14px;
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: var(--round-panel);
 }
 
-/* The width of the tabs and of the list or form under them. */
+/* One size for every tab, so nothing jumps. It fits the largest, the modpack search. */
 #serverSelectContent {
-    --versionWidth: 470px;
+    /* The tabs and the list or form under them. */
+    --versionWidth: 620px;
+    width: calc(var(--versionWidth) + 58px);
+    height: 94%;
+}
+#accountSelectContent {
+    max-height: 84%;
 }
 
 /* Server selection header. */
@@ -5246,7 +5380,7 @@ input:checked + .toggleSwitchSlider:before {
     font-size: 20px;
     font-weight: bold;
     color: #fff;
-    margin-bottom: 25px;
+    margin-bottom: 14px;
 }
 
 /* Wrapper div for the list of available servers. */
@@ -5255,20 +5389,28 @@ input:checked + .toggleSwitchSlider:before {
     display: flex;
     flex-direction: column;
     align-items: center;
-    justify-content: center;
-    max-height: 65%;
-    min-height: 40%;
+    justify-content: flex-start;
+    min-height: 0;
+}
+/* The buttons keep their place whichever tab is open. */
+#serverSelectList,
+#customSelectList {
+    flex: 1;
+}
+#accountSelectList {
+    margin-bottom: 14px;
 }
 
 /* Scrollable div which lists the available servers. */
 #serverSelectListScrollable,
 #accountSelectListScrollable {
     padding: 0px 5px;
-    overflow-y: scroll;
+    overflow-y: auto;
+    scrollbar-gutter: stable;
 }
 #serverSelectListScrollable::-webkit-scrollbar,
 #accountSelectListScrollable::-webkit-scrollbar {
-    width: 2px;
+    width: 6px;
 }
 #serverSelectListScrollable::-webkit-scrollbar-track,
 #accountSelectListScrollable::-webkit-scrollbar-track {
@@ -5277,7 +5419,7 @@ input:checked + .toggleSwitchSlider:before {
 #serverSelectListScrollable::-webkit-scrollbar-thumb,
 #accountSelectListScrollable::-webkit-scrollbar-thumb {
     border-radius: 10px;
-    box-shadow: inset 0 0 10px rgba(255, 255, 255, 0.50);
+    background: rgba(255, 255, 255, 0.35);
 }
 
 /* The scrollbar sits outside the rows, so they line up with the tabs. */
@@ -5285,53 +5427,54 @@ input:checked + .toggleSwitchSlider:before {
 #customSelectListScrollable {
     box-sizing: border-box;
     width: calc(var(--versionWidth) + 14px);
-    padding: 0px 5px 0px 7px;
-    overflow-y: scroll;
+    padding: 2px 1px 2px 7px;
+    overflow-y: auto;
+    scrollbar-gutter: stable;
 }
 
 /* Content container for a server listing. */
 .serverListing {
-    border: none;
+    border: 1px solid transparent;
     padding: 0px;
     width: 100%;
-    min-height: 60px;
+    min-height: 66px;
     display: flex;
     justify-content: flex-start;
     align-items: center;
-    opacity: 0.6;
     transition: 0.25s ease;
     cursor: pointer;
     position: relative;
-    background: rgba(131, 131, 131, 0.25);
+    background: var(--raised);
+    border-radius: var(--round);
 }
 .serverListing[selected] {
     cursor: default;
-    opacity: 1.0;
+    background: var(--raised-2);
+    border-color: var(--accent-ink);
 }
 .serverListing:hover,
 .serverListing:focus {
-    outline: none;
-    opacity: 1.0;
+    background: var(--raised-2);
 }
 
 .accountListing {
     color: white;
-    border: 1px solid rgba(126, 126, 126, 0.57);
-    border-radius: 3px;
-    padding: 5px 45px;
-    width: 250px;
+    border: 1px solid var(--line);
+    border-radius: var(--round);
+    padding: 9px 16px;
+    width: 280px;
     display: flex;
     justify-content: flex-start;
     align-items: center;
-    opacity: 0.6;
     transition: 0.25s ease;
     cursor: pointer;
     position: relative;
-    background: rgba(0, 0, 0, 0.25);
+    background: var(--raised);
 }
 .accountListing[selected] {
     cursor: default;
-    opacity: 1.0;
+    border-color: var(--accent-ink);
+    background: var(--raised-2);
 }
 .accountListing[selected]::after {
     content: '\2714';
@@ -5340,8 +5483,7 @@ input:checked + .toggleSwitchSlider:before {
 }
 .accountListing:hover,
 .accountListing:focus {
-    outline: none;
-    opacity: 1.0;
+    background: var(--raised-2);
 }
 
 .accountListingName {
@@ -5378,7 +5520,7 @@ input:checked + .toggleSwitchSlider:before {
     flex-direction: column;
     align-items: flex-start;
     justify-content: space-between;
-    height: 50px;
+    height: 56px;
     flex: 1;
     padding-right: 10px;
 }
@@ -5391,10 +5533,11 @@ input:checked + .toggleSwitchSlider:before {
 
 /* Description for the server listing. */
 .serverListingDescription {
-    font-size: 10px;
-    line-height: 10px;
-    font-weight: bold;
+    font-size: 12px;
+    line-height: 14px;
+    font-weight: normal;
     text-align: left;
+    color: var(--ink-2);
 }
 
 /* Content container for the server listing's information. */
@@ -5406,23 +5549,23 @@ input:checked + .toggleSwitchSlider:before {
 
 /* The minecraft version of the server listing. */
 .serverListingVersion {
-    font-size: 10px;
+    font-size: 12px;
     text-align: center;
     display: flex;
     justify-content: center;
     align-items: center;
-    line-height: 12px;
-    height: 12px;
-    border-radius: 2px;
-    background: rgba(31, 140, 11, 0.8);
-    padding: 0px 2px;
+    line-height: 16px;
+    height: 16px;
+    border-radius: 4px;
+    background: var(--accent);
+    padding: 0px 5px;
 }
 
 /* How long the version was played. */
 .serverListingPlayed {
-    font-size: 10px;
-    line-height: 12px;
-    color: lightgrey;
+    font-size: 12px;
+    line-height: 16px;
+    color: var(--ink-2);
     white-space: nowrap;
     /* At the right, also after the star that follows it. */
     order: 1;
@@ -5431,9 +5574,9 @@ input:checked + .toggleSwitchSlider:before {
 
 /* The revision version of the server's manifest. */
 .serverListingRevision {
-    color: #969696;
-    font-size: 10px;
-    line-height: 12px;
+    color: var(--ink-2);
+    font-size: 12px;
+    line-height: 16px;
     padding: 0px 5px;
 }
 
@@ -5456,7 +5599,7 @@ input:checked + .toggleSwitchSlider:before {
     padding: 5px;
     z-index: 1;
     left: 130%;
-    font-size: 11px;
+    font-size: 12px;
     transition: visibility 0s linear 0.25s, opacity 0.25s ease;
 }
 .serverListingStarTooltip::after {
@@ -5491,49 +5634,48 @@ input:checked + .toggleSwitchSlider:before {
 /* Server selection confirm button styles. */
 #serverSelectConfirm,
 #accountSelectConfirm {
-    background: none;
-    border: 1px solid #ffffff;
+    background: var(--accent);
+    border: 1px solid var(--accent-ink);
     color: white;
     font-family: 'Avenir Medium';
-    font-weight: bold;
-    border-radius: 2px;
-    padding: 0px 8.1px;
+    font-weight: normal;
+    border-radius: var(--round);
+    padding: 0px 16px;
     cursor: pointer;
     transition: 0.25s ease;
-    min-height: 20.67px;
+    min-height: 36px;
+    font-size: 14px;
+    min-width: 200px;
 }
 #serverSelectConfirm:hover,
-#serverSelectConfirm:focus,
-#accountSelectConfirm:hover,
-#accountSelectConfirm:focus {
-    box-shadow: 0px 0px 10px 0px #fff;
-    outline: none;
+#accountSelectConfirm:hover {
+    background: var(--accent-2);
 }
 #serverSelectConfirm:active,
 #accountSelectConfirm:active {
     border-color: rgba(255, 255, 255, 0.75);
-    color: rgba(255, 255, 255, 0.75);
+    color: var(--ink-2);
 }
 
 /* Server selection cancel button styles. */
 #serverSelectCancel,
 #accountSelectCancel {
-    font-weight: bold;
+    font-weight: normal;
     font-size: 13px;
     text-decoration: none;
-    padding-top: 2.5px;
-    color: rgba(202, 202, 202, 0.75);
+    color: var(--ink-2);
     transition: 0.25s ease;
     background: none;
     border: none;
-    outline: none;
     cursor: pointer;
+    padding: 6px 16px;
+    margin-top: 4px;
 }
 #serverSelectCancel:hover,
 #serverSelectCancel:focus,
 #accountSelectCancel:hover,
 #accountSelectCancel:focus {
-    color: rgba(255, 255, 255, 0.75);
+    color: var(--ink-2);
 }
 #serverSelectCancel:active,
 #accountSelectCancel:active {
@@ -5555,15 +5697,14 @@ input:checked + .toggleSwitchSlider:before {
     display: flex;
     flex-direction: column;
     align-items: center;
-    max-height: 60%;
-    min-height: 40%;
+    min-height: 0;
 }
 #customSelectListScrollable::-webkit-scrollbar {
-    width: 2px;
+    width: 6px;
 }
 #customSelectListScrollable::-webkit-scrollbar-thumb {
     border-radius: 10px;
-    box-shadow: inset 0 0 10px rgba(255, 255, 255, 0.50);
+    background: rgba(255, 255, 255, 0.35);
 }
 .customRow {
     display: flex;
@@ -5578,21 +5719,21 @@ input:checked + .toggleSwitchSlider:before {
     color: #fff;
 }
 .customAction {
-    width: 34px;
+    width: 36px;
     border: none;
-    background: rgba(131, 131, 131, 0.25);
+    background: var(--raised);
     color: #fff;
     cursor: pointer;
-    opacity: 0.6;
     transition: 0.25s ease;
+    border-radius: var(--round);
 }
 .customAction.packUpdate {
     width: auto;
     flex-shrink: 0;
     padding: 0px 10px;
     font-family: 'Avenir Medium';
-    font-size: 11px;
-    opacity: 1;
+    font-size: 12px;
+    background: var(--accent);
 }
 .customRow .serverListingDetails {
     min-width: 0;
@@ -5609,7 +5750,7 @@ input:checked + .toggleSwitchSlider:before {
 }
 .customAction:hover,
 .customAction:focus-visible {
-    opacity: 1;
+    background: rgba(255, 255, 255, 0.2);
 }
 /* Set by updateSelectedServer. */
 [data-no-version] .needsVersion {
@@ -5618,7 +5759,7 @@ input:checked + .toggleSwitchSlider:before {
 .customEmpty {
     width: 300px;
     margin: 13px auto;
-    color: rgba(255, 255, 255, 0.75);
+    color: var(--ink-2);
     font-size: 13px;
     text-align: center;
 }
@@ -5630,6 +5771,7 @@ input:checked + .toggleSwitchSlider:before {
     flex-shrink: 0;
 }
 #customForm {
+    flex: 1;
     display: flex;
     flex-direction: column;
     gap: 12px;
@@ -5639,15 +5781,16 @@ input:checked + .toggleSwitchSlider:before {
 /* Modpacks on Modrinth. */
 #modpackBrowsePane {
     flex: 1;
-    width: var(--versionWidth);
+    /* Plus the scrollbar. */
+    width: calc(var(--versionWidth) + 6px);
     min-height: 0;
     overflow-y: auto;
-    padding: 0px 8px;
+    scrollbar-gutter: stable;
+    padding: 0px 2px 0px 8px;
     text-align: left;
 }
 #modpackMinecraft {
     flex: 0 0 150px;
-    color-scheme: dark;
 }
 #modpackHeader {
     display: flex;
@@ -5665,11 +5808,6 @@ input:checked + .toggleSwitchSlider:before {
 }
 #modpackHeader:has(> #modpackSearchTitle[hidden]) > .modBtn {
     flex: 1 1 auto;
-}
-/* The form and the search are taller than a list, and in a small window only their middle scrolls. */
-#serverSelectContent:has(> #customForm:not([hidden]), > #modpackBrowsePane:not([hidden]) > #modpackSearch:not([hidden])) {
-    --versionWidth: min(620px, 80vw);
-    height: 92%;
 }
 #customFields {
     display: flex;
@@ -5692,7 +5830,7 @@ input:checked + .toggleSwitchSlider:before {
 }
 #customFields::-webkit-scrollbar,
 #modpackBrowsePane::-webkit-scrollbar {
-    width: 2px;
+    width: 6px;
 }
 #customFields::-webkit-scrollbar-thumb,
 #modpackBrowsePane::-webkit-scrollbar-thumb {
@@ -5702,19 +5840,16 @@ input:checked + .toggleSwitchSlider:before {
     display: flex;
     flex-direction: column;
     gap: 4px;
-    color: rgba(255, 255, 255, 0.75);
+    color: var(--ink-2);
     font-size: 12px;
     font-weight: bold;
-}
-#customForm select {
-    color-scheme: dark;
 }
 #customInstallerField {
     display: flex;
     flex-direction: column;
     align-items: flex-start;
     gap: 8px;
-    color: rgba(255, 255, 255, 0.75);
+    color: var(--ink-2);
     font-size: 12px;
 }
 #customInstallerField[hidden] {
@@ -5822,40 +5957,33 @@ input:checked + .toggleSwitchSlider:before {
     top: 50%;
 }
 
+/* Like the News button, a panel only while pointed at. */
 #eventsButton {
     background: none;
     border: none;
     cursor: pointer;
-    outline: none;
     position: relative;
     display: flex;
     flex-direction: column-reverse;
-    gap: 10px;
+    gap: 2px;
     align-items: center;
-    flex-wrap: wrap;
+    /* 12px around what is seen. The turned arrow is taller than its box. */
+    padding: 16px 12px 5px;
+    /* The words line up with the logo, not the hidden panel. */
+    margin: -6px 0px 0px -12px;
+    border-radius: 10px;
+    transition: background 0.2s ease;
 }
-
-#eventsButton:hover #eventsButtonText,
-#eventsButton:focus #eventsButtonText {
-    text-shadow: 0px 0px 20px #fff, 0px 0px 20px #fff;
+#eventsButton:hover {
+    background: var(--panel);
 }
 
 #eventsButton:active {
     color: #c7c7c7;
-    text-shadow: 0px 0px 20px #c7c7c7, 0px 0px 20px #c7c7c7;
-}
-
-#eventsButton:hover #eventsButtonSVG,
-#eventsButton:focus #eventsButtonSVG {
-    -webkit-filter: drop-shadow(0px 0px 2px #fff);
 }
 
 #eventsButton:active #eventsButtonSVG .arrowLine {
     stroke: #c7c7c7;
-}
-
-#eventsButton:active #eventsButtonSVG {
-    -webkit-filter: drop-shadow(0px 0px 2px #c7c7c7);
 }
 
 #eventsButton:disabled #eventsButtonSVG .arrowLine {
@@ -5863,20 +5991,21 @@ input:checked + .toggleSwitchSlider:before {
 }
 
 #eventsButtonSVG {
+    filter: drop-shadow(0px 1px 3px rgba(0, 0, 0, 0.7));
     height: 11px;
-    margin-left: -2px;
     transition: 0.25s ease;
 }
 
 #eventsButtonText {
     color: white;
-    font-weight: 900;
-    letter-spacing: 2px;
-    text-shadow: 0px 0px 20px black;
-    font-size: 11px;
-    line-height: 30px;
+    font-weight: normal;
+    letter-spacing: 0px;
+    font-size: 13px;
+    line-height: 24px;
+    text-shadow: 0px 1px 6px black;
     display: flex;
     transition: 0.25s ease;
+    font-family: 'Avenir Medium';
 }
 
 #eventsContainer {
@@ -5885,18 +6014,20 @@ input:checked + .toggleSwitchSlider:before {
     right: 100%;
     width: 100%;
     height: 100%;
-    overflow-y: scroll;
+    overflow-y: auto;
+    scrollbar-gutter: stable;
+    scroll-padding: 12px;
 }
 
 #eventsContainer::-webkit-scrollbar {
-    width: 2px;
+    width: 6px;
 }
 #eventsContainer::-webkit-scrollbar-track {
     display: none;
 }
 #eventsContainer::-webkit-scrollbar-thumb {
     border-radius: 10px;
-    box-shadow: inset 0 0 10px rgba(255, 255, 255, 0.50);
+    background: rgba(255, 255, 255, 0.35);
 }
 
 #eventsContent {
@@ -5913,9 +6044,9 @@ input:checked + .toggleSwitchSlider:before {
 .event {
     display: flex;
     flex-direction: column;
-    background: rgba(0, 0, 0, 0.25);
+    background: var(--raised);
     border-radius: 5px;
-    border: 1px solid rgba(126, 126, 126, 0.57);
+    border: 1px solid var(--line);
     padding: 10px;
     margin: 10px;
     width: 50vh;
@@ -5951,33 +6082,30 @@ input:checked + .toggleSwitchSlider:before {
 .event a:hover,
 .event a:focus {
     color: #a2a2a2;
-    outline: none;
 }
 .event a:active {
     color: #8b8b8b;
 }
 
 .eventButton {
-    background: rgba(0, 0, 0, 0.25);
-    border: 1px solid rgba(126, 126, 126, 0.57);
-    border-radius: 3px;
+    background: var(--raised);
+    border: 1px solid var(--line);
+    border-radius: var(--round);
     text-align: center;
     cursor: pointer;
-    outline: none;
     transition: 0.25s ease;
     margin: 10px 0;
     padding: 10px;
 }
 .eventButton:hover,
 .eventButton:focus {
-    background: rgba(54, 54, 54, 0.25);
-    text-shadow: 0px 0px 20px white;
+    background: var(--raised-2);
 }
 
 .eventButton:disabled,
 .eventButton:hover:disabled,
 .eventButton:focus:disabled {
-    background: rgba(0, 0, 0, 0.25);
+    background: var(--raised);
     text-shadow: revert;
     cursor: not-allowed;
     color: gray;
@@ -6009,13 +6137,16 @@ input:checked + .toggleSwitchSlider:before {
     box-sizing: border-box;
     width: 100%;
     margin-top: 10px;
+    background: var(--panel);
+    border: 1px solid var(--line-strong);
+    padding: 8px 12px;
 }
 .serverStar {
     background: none;
     border: none;
     padding: 4px 6px;
     cursor: pointer;
-    color: #c4c4c4;
+    color: var(--ink-2);
     font-size: 18px;
     line-height: 1;
 }
@@ -6027,8 +6158,8 @@ input:checked + .toggleSwitchSlider:before {
 }
 #serversSource {
     margin: 4px 0 0;
-    font-size: 12px;
-    color: #c4c4c4;
+    font-size: 13px;
+    color: var(--ink-2);
 }
 #serversSource a {
     color: white;
@@ -6048,13 +6179,12 @@ input:checked + .toggleSwitchSlider:before {
     text-align: center;
 }
 .serversHeading {
-    font-size: 11px;
-    font-weight: 900;
-    letter-spacing: 2px;
-    text-transform: uppercase;
-    color: #d8d8d8;
+    font-size: 16px;
+    font-weight: normal;
+    letter-spacing: 0px;
+    color: var(--ink);
     margin: 26px 0 10px;
-    text-shadow: 0px 0px 20px black;
+    font-family: 'Avenir Medium';
 }
 .serverEvents,
 .serverHighlights {
@@ -6065,9 +6195,9 @@ input:checked + .toggleSwitchSlider:before {
 .serverEvent,
 .serverHighlight,
 .serverRow {
-    background: rgba(0, 0, 0, 0.45);
-    border: 1px solid rgba(255, 255, 255, 0.12);
-    border-radius: 6px;
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 10px;
     min-width: 0;
 }
 .serverEvent {
@@ -6101,8 +6231,8 @@ input:checked + .toggleSwitchSlider:before {
 }
 .serverRow:hover,
 .serverRow.open {
-    background: rgba(0, 0, 0, 0.6);
-    border-color: rgba(255, 255, 255, 0.3);
+    background: rgba(6, 10, 11, 0.94);
+    border-color: var(--line-strong);
 }
 .serverRow[offline] .modIcon {
     filter: grayscale(100%);
@@ -6118,7 +6248,7 @@ input:checked + .toggleSwitchSlider:before {
     width: 20px;
     flex-shrink: 0;
     text-align: center;
-    color: #8c8c8c;
+    color: var(--ink-2);
     font-size: 12px;
     font-weight: 900;
 }
@@ -6134,17 +6264,17 @@ input:checked + .toggleSwitchSlider:before {
 }
 .serverBadge {
     flex-shrink: 0;
-    font-size: 9px;
-    text-transform: uppercase;
-    letter-spacing: 1px;
+    font-size: 12px;
+    text-transform: none;
+    letter-spacing: 0px;
     padding: 0 6px;
-    border-radius: 3px;
+    border-radius: var(--round);
     background: rgba(240, 185, 90, 0.2);
     color: #f0c46a;
 }
 .serverMeta {
-    font-size: 11px;
-    color: #b0b0b0;
+    font-size: 12px;
+    color: var(--ink-2);
     white-space: pre;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -6193,9 +6323,9 @@ input:checked + .toggleSwitchSlider:before {
     height: 26px;
     background: none;
     border: none;
-    color: #c4c4c4;
+    color: var(--ink-2);
     cursor: pointer;
-    border-radius: 3px;
+    border-radius: var(--round);
 }
 .serverChevron::before {
     content: '';
@@ -6222,7 +6352,7 @@ input:checked + .toggleSwitchSlider:before {
     height: auto;
     aspect-ratio: 468 / 60;
     object-fit: cover;
-    border-radius: 3px;
+    border-radius: var(--round);
 }
 .serversMore {
     display: block;
@@ -6246,7 +6376,7 @@ input:checked + .toggleSwitchSlider:before {
 }
 .serverFacts {
     gap: 4px 16px;
-    color: #b5b5b5;
+    color: var(--ink-2);
 }
 .serverFacts a {
     color: white;
@@ -6260,11 +6390,11 @@ input:checked + .toggleSwitchSlider:before {
     margin: 8px 0;
 }
 .serverTags span {
-    font-size: 10px;
-    text-transform: uppercase;
-    letter-spacing: 0.5px;
+    font-size: 12px;
+    text-transform: none;
+    letter-spacing: 0px;
     padding: 1px 7px;
-    border-radius: 3px;
+    border-radius: var(--round);
     background: rgba(255, 255, 255, 0.1);
 }
 .serverCardEvent {
@@ -6293,7 +6423,7 @@ input:checked + .toggleSwitchSlider:before {
     user-select: text;
 }
 .serverDescription::-webkit-scrollbar {
-    width: 2px;
+    width: 6px;
 }
 .serverDescription::-webkit-scrollbar-thumb {
     background: rgba(255, 255, 255, 0.4);
@@ -6338,15 +6468,10 @@ input:checked + .toggleSwitchSlider:before {
  *                                                                             *
  ******************************************************************************/
 
-/* A ring for keyboard users on controls that had no visible focus. */
-#eventsButton:focus-visible,
-.mediaURL:focus-visible,
-#newsArticleComments:focus-visible,
-.settingsNavItem:focus-visible,
-.shopMenu:focus-visible,
+/* The switch itself is hidden, so the ring goes on its picture. */
 .toggleSwitch input:focus-visible + .toggleSwitchSlider {
-    outline: 2px solid rgba(255, 255, 255, 0.75);
-    outline-offset: 3px;
+    outline: 2px solid #fff;
+    outline-offset: -1px;
 }
 
 /* Keep the bottom bar labels on one line at the smallest window size. */
@@ -6437,9 +6562,9 @@ input:checked + .toggleSwitchSlider:before {
     align-items: center;
     gap: 12px;
     padding: 8px 12px;
-    background: rgba(0, 0, 0, 0.25);
-    border: 1px solid rgba(126, 126, 126, 0.57);
-    border-radius: 3px;
+    background: var(--raised);
+    border: 1px solid var(--line);
+    border-radius: var(--round);
     cursor: pointer;
 }
 #overlayChoices label:hover,
@@ -6451,16 +6576,16 @@ input:checked + .toggleSwitchSlider:before {
     flex-direction: column;
     min-width: 0;
     overflow-wrap: anywhere;
-    font-size: 13px;
+    font-size: 14px;
 }
 #overlayChoices small {
-    color: #a0a0a0;
-    font-size: 11px;
+    color: var(--ink-2);
+    font-size: 12px;
 }
 .modVersion {
     background: none;
-    border: 1px solid rgba(126, 126, 126, 0.57);
-    border-radius: 3px;
+    border: 1px solid var(--line);
+    border-radius: var(--round);
     color: inherit;
     font: inherit;
     padding: 0px 5px;
@@ -6470,4 +6595,52 @@ input:checked + .toggleSwitchSlider:before {
 .modVersion:focus-visible {
     border-color: white;
     color: white;
+}
+
+/* A quick fade for what a click brings in. It plays by itself each time an element stops being hidden. */
+@media (prefers-reduced-motion: no-preference) {
+    ::picker(select),
+    #serverSelectList,
+    #customSelectList,
+    #modpackBrowsePane,
+    #customForm,
+    #customFields > *,
+    #customPack,
+    #modInstalledPane,
+    #modBrowsePane,
+    #packInstalledPane,
+    #packBrowsePane,
+    #skinUnsaved,
+    #screenshotViewer,
+    #mapDropHint,
+    #launch_content,
+    #launch_details,
+    #launch_shortcuts > button,
+    .serverDetails,
+    #newsArticleContentWrapper {
+        animation: appear 0.15s ease-out;
+    }
+    /* These already fade with what is behind them, so they only rise. */
+    #overlayContent,
+    #serverSelectContent,
+    #accountSelectContent,
+    #settingsContainerLeft,
+    #settingsContainerRight {
+        animation: rise 0.2s ease-out;
+    }
+}
+@keyframes appear {
+    from { opacity: 0; }
+}
+@keyframes rise {
+    from { transform: translateY(8px); }
+}
+
+/* The slides and fades jump straight to their end for whoever asked the system for that. */
+@media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+        transition-duration: 1ms !important;
+    }
 }
