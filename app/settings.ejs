@@ -8,6 +8,7 @@
                 <div id="settingsNavItemsContent">
                     <button class="settingsNavItem" rSc="settingsTabAccount" id="settingsNavAccount" selected><span data-lang='settings.navbar.account'></span></button>
                     <button class="settingsNavItem" rSc="settingsTabMinecraft"><span data-lang='settings.navbar.minecraft'></span></button>
+                    <button class="settingsNavItem needsVersion" id="settingsNavWorlds" rSc="settingsTabWorlds"><span data-lang='settings.navbar.worlds'></span></button>
                     <button class="settingsNavItem needsVersion" id="settingsNavMods" rSc="settingsTabMods"><span data-lang='settings.navbar.mods'></span></button>
                     <button class="settingsNavItem needsVersion" id="settingsNavPacks" rSc="settingsTabPacks"><span data-lang='settings.navbar.packs'></span></button>
                     <button class="settingsNavItem needsVersion" id="settingsNavScreenshots" rSc="settingsTabScreenshots"><span data-lang='settings.navbar.screenshots'></span></button>
@@ -218,49 +219,6 @@
                     </div>
                 </div>
             </div>
-            <div class="settingsFieldContainer needsVersion">
-                <div class="settingsFieldLeft">
-                    <span class="settingsFieldTitle"><span data-lang='settings.minecraft.map'></span></span>
-                    <span class="settingsFieldDesc"><span data-lang='settings.minecraft.mapDesc'></span></span>
-                </div>
-                <div class="settingsFolderButtons">
-                    <button class="settingsFolderButton" id="settingsMapButton"><span data-lang='settings.minecraft.mapButton'></span></button>
-                </div>
-            </div>
-            <div class="settingsFieldContainer needsVersion">
-                <div class="settingsFieldLeft">
-                    <span class="settingsFieldTitle"><span data-lang='settings.minecraft.backup'></span></span>
-                    <span class="settingsFieldDesc"><span data-lang='settings.minecraft.backupDesc'></span></span>
-                </div>
-                <div class="settingsFolderButtons">
-                    <button class="settingsFolderButton" id="settingsBackupButton"><span data-lang='settings.minecraft.backupButton'></span></button>
-                </div>
-            </div>
-            <div id="settingsBackupList" class="needsVersion"></div>
-            <div class="settingsFieldContainer">
-                <div class="settingsFieldLeft">
-                    <span class="settingsFieldTitle" id="title-AutoBackup"><span data-lang='settings.minecraft.autoBackup'></span></span>
-                    <span class="settingsFieldDesc"><span data-lang='settings.minecraft.autoBackupDesc'></span></span>
-                </div>
-                <div class="settingsFieldRight">
-                    <label class="toggleSwitch">
-                        <input type="checkbox" cValue="AutoBackup" aria-labelledby="title-AutoBackup">
-                        <span class="toggleSwitchSlider"></span>
-                    </label>
-                </div>
-            </div>
-            <div class="settingsFieldContainer">
-                <div class="settingsFieldLeft">
-                    <span class="settingsFieldTitle" id="title-PruneBackups"><span data-lang='settings.minecraft.prune'></span></span>
-                    <span class="settingsFieldDesc"><span data-lang='settings.minecraft.pruneDesc'></span></span>
-                </div>
-                <div class="settingsFieldRight">
-                    <label class="toggleSwitch">
-                        <input type="checkbox" cValue="PruneBackups" aria-labelledby="title-PruneBackups">
-                        <span class="toggleSwitchSlider"></span>
-                    </label>
-                </div>
-            </div>
             <div class="settingsFieldContainer needsVersion" id="settingsImportContainer" hidden>
                 <div class="settingsFieldLeft">
                     <span class="settingsFieldTitle"><span data-lang='settings.minecraft.import'></span></span>
@@ -286,6 +244,68 @@
                 </div>
                 <div class="settingsFolderButtons">
                     <button class="settingsFolderButton" id="settingsImportFolderButton"><span data-lang='settings.minecraft.importFolderButton'></span></button>
+                </div>
+            </div>
+        </div>
+        <div id="settingsTabWorlds" class="settingsTab" style="display: none;">
+            <div class="settingsTabHeader">
+                <span class="settingsTabHeaderText"><span data-lang='settings.worlds.header'></span></span>
+                <span class="settingsTabHeaderDesc"><span data-lang='settings.worlds.desc'></span></span>
+            </div>
+            <div class="settingsSelServContainer">
+                <div class="settingsSelServContent">
+
+                </div>
+                <div class="settingsSwitchServerContainer">
+                    <div class="settingsSwitchServerContent">
+                        <button class="settingsSwitchServerButton"><span data-lang='settings.mods.change'></span></button>
+                    </div>
+                </div>
+            </div>
+            <p class="modStatus" id="worldStatus" role="status"></p>
+            <div id="worldList"></div>
+            <div class="settingsFieldContainer">
+                <div class="settingsFieldLeft">
+                    <span class="settingsFieldTitle"><span data-lang='settings.minecraft.map'></span></span>
+                    <span class="settingsFieldDesc"><span data-lang='settings.minecraft.mapDesc'></span></span>
+                </div>
+                <div class="settingsFolderButtons">
+                    <button class="settingsFolderButton" id="settingsMapButton"><span data-lang='settings.minecraft.mapButton'></span></button>
+                </div>
+            </div>
+            <div class="settingsModsHeader" id="worldBackups"><span data-lang='settings.worlds.backups'></span></div>
+            <div class="settingsFieldContainer">
+                <div class="settingsFieldLeft">
+                    <span class="settingsFieldTitle"><span data-lang='settings.minecraft.backup'></span></span>
+                    <span class="settingsFieldDesc"><span data-lang='settings.minecraft.backupDesc'></span></span>
+                </div>
+                <div class="settingsFolderButtons">
+                    <button class="settingsFolderButton" id="settingsBackupButton"><span data-lang='settings.minecraft.backupButton'></span></button>
+                </div>
+            </div>
+            <div id="settingsBackupList"></div>
+            <div class="settingsFieldContainer">
+                <div class="settingsFieldLeft">
+                    <span class="settingsFieldTitle" id="title-AutoBackup"><span data-lang='settings.minecraft.autoBackup'></span></span>
+                    <span class="settingsFieldDesc"><span data-lang='settings.minecraft.autoBackupDesc'></span></span>
+                </div>
+                <div class="settingsFieldRight">
+                    <label class="toggleSwitch">
+                        <input type="checkbox" cValue="AutoBackup" aria-labelledby="title-AutoBackup">
+                        <span class="toggleSwitchSlider"></span>
+                    </label>
+                </div>
+            </div>
+            <div class="settingsFieldContainer">
+                <div class="settingsFieldLeft">
+                    <span class="settingsFieldTitle" id="title-PruneBackups"><span data-lang='settings.minecraft.prune'></span></span>
+                    <span class="settingsFieldDesc"><span data-lang='settings.minecraft.pruneDesc'></span></span>
+                </div>
+                <div class="settingsFieldRight">
+                    <label class="toggleSwitch">
+                        <input type="checkbox" cValue="PruneBackups" aria-labelledby="title-PruneBackups">
+                        <span class="toggleSwitchSlider"></span>
+                    </label>
                 </div>
             </div>
         </div>
@@ -700,4 +720,5 @@
     <script src="./assets/js/scripts/packs.js"></script>
     <script src="./assets/js/scripts/skin.js"></script>
     <script src="./assets/js/scripts/gallery.js"></script>
+    <script src="./assets/js/scripts/worlds.js"></script>
 </div>

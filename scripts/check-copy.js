@@ -171,6 +171,33 @@ const checks = {
         assert.deepStrictEqual(await util.lastWorld(at('played')), { folder: 'New World (1)', name: '\u00daj vil\u00e1g \u0151' })
         world('Nameless', 1900000000000)
         assert.deepStrictEqual(await util.lastWorld(at('played')), { folder: 'Nameless', name: 'Nameless' })
+        fs.writeFileSync(at('played', 'saves', 'Old', 'icon.png'), 'png')
+        const listed = await util.listWorlds(at('played'))
+        assert.deepStrictEqual(listed.map(({ folder, played, icon }) => [folder, played, icon]), [
+            ['Nameless', 1900000000000, null], ['New World (1)', 1800000000000, null], ['Old', 1700000000000, 'data:image/png;base64,cG5n'],
+            ['Broken', 0, null], ['Empty', 0, null]
+        ])
+        assert.deepStrictEqual(await util.listWorlds(at('nowhere')), [])
+    },
+
+    async 'one world is backed up without the others'(){
+        const dir = at('single')
+        for(const world of ['One', 'Two']) fs.outputFileSync(path.join(dir, 'saves', world, 'region', 'r.mca'), world)
+        for(const world of ['One', 'Two']) fs.outputFileSync(path.join(dir, 'saves', world, 'level.dat'), world)
+        fs.outputFileSync(path.join(dir, 'backups', '2020-01-01_10-00-00', 'Two', 'level.dat'), 'old')
+        const made = path.basename(await util.backupWorlds(dir, { world: 'Two' }))
+        const [newest] = await util.listBackups(dir)
+        assert.deepStrictEqual([newest.name, newest.worlds, newest.size], [made, ['Two'], 6])
+        assert.deepStrictEqual((await util.listWorlds(dir)).map(({ folder, backups }) => [folder, backups]), [['One', []], ['Two', [made, '2020-01-01_10-00-00']]])
+        // One is in no backup, so a start with other mods still makes one.
+        assert.strictEqual(await util.needsBackup(dir, ['a']), true)
+    },
+
+    async 'backups of one world do not push out those of another'(){
+        const backup = (name, worlds, auto = false) => ({ name, worlds, auto })
+        const cleared = (...backups) => util.backupsToClear(backups, 2).map(({ name }) => name)
+        assert.deepStrictEqual(cleared(backup('5', ['A']), backup('4', ['A']), backup('3', ['A']), backup('2', ['A', 'B']), backup('1', ['A', 'B']), backup('0', ['A', 'B'])), ['3', '0'])
+        assert.deepStrictEqual(cleared(backup('3', ['A'], true), backup('2', ['A']), backup('1', ['A']), backup('0', ['A'], true)), [], 'automatic ones do not count')
     },
 
     async 'a downloaded map lands beside the worlds'(){

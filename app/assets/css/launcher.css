@@ -2222,6 +2222,49 @@ input:checked + .toggleSwitchSlider:before {
     white-space: nowrap;
 }
 
+/* Worlds. */
+#worldStatus,
+#worldList,
+#worldBackups {
+    width: 75%;
+}
+#worldBackups {
+    margin-top: 30px;
+}
+.worldRow {
+    flex-wrap: wrap;
+    row-gap: 6px;
+}
+.worldRow > .modIcon {
+    filter: none !important;
+}
+/* On a line of their own, under the name. */
+.worldActions {
+    display: flex;
+    flex-basis: 100%;
+    flex-wrap: wrap;
+    gap: 4px 14px;
+    margin-left: 46px;
+}
+.worldActions > .modBtn {
+    padding: 2px 0;
+    border-color: transparent;
+    color: lightgrey;
+}
+.worldActions > .modBtn:hover:enabled,
+.worldActions > .modBtn:focus-visible {
+    background: none;
+    box-shadow: none;
+    color: white;
+    text-decoration: underline;
+}
+.worldActions > .modBtn:disabled {
+    background: none;
+    box-shadow: none;
+    cursor: default;
+    opacity: 0.45;
+}
+
 /* Screenshots. */
 #galleryTools {
     flex-wrap: wrap;

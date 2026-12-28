@@ -590,20 +590,20 @@ async function readyBackupDir(instanceDir){
 }
 
 /**
- * Copy the saves folder into a folder in backups named after the local time. It only gets
- * that name once the copy is complete.
+ * Copy the saves folder, or one world of it, into a folder in backups named after the local time.
+ * It only gets that name once the copy is complete.
  *
  * @param {string} instanceDir The version's game folder.
- * @param {string} suffix Added to the name.
+ * @param {{suffix?: string, world?: string}} options Added to the name, and the folder of the only world to copy.
  * @returns {Promise<string>} The folder holding the backup.
  */
-exports.backupWorlds = async function(instanceDir, suffix = '') {
+exports.backupWorlds = async function(instanceDir, { suffix = '', world = '' } = {}) {
     const backups = await readyBackupDir(instanceDir)
     // Such as 2026-12-26_11-15-30.
     const target = path.join(backups, new Date().toLocaleString('sv-SE').replace(' ', '_').replace(/:/g, '-') + suffix)
     const partial = `${target}.partial`
     try {
-        await copyTree(path.join(instanceDir, SAVES_DIR), partial)
+        await copyTree(path.join(instanceDir, SAVES_DIR, world), path.join(partial, world))
         await fs.rename(partial, target)
     } catch(err) {
         await fs.remove(partial)
@@ -641,7 +641,7 @@ async function checkSpace(instanceDir){
  */
 exports.autoBackupWorlds = async function(instanceDir) {
     await checkSpace(instanceDir)
-    await exports.backupWorlds(instanceDir, AUTO_BACKUP)
+    await exports.backupWorlds(instanceDir, { suffix: AUTO_BACKUP })
     const old = (await backupNames(instanceDir)).filter(name => name.endsWith(AUTO_BACKUP)).slice(AUTO_BACKUPS_KEPT)
     for(const name of old){
         await fs.remove(path.join(instanceDir, BACKUP_DIR, name)).catch(err => console.warn('Could not clear an old backup', err))
@@ -711,26 +711,49 @@ async function readLevel(packed){
     }
 }
 
+/** The worlds of a version, the last played first. played is 0 for one that cannot be read or was never opened. */
+async function readWorlds(instanceDir){
+    const saves = path.join(instanceDir, SAVES_DIR)
+    const worlds = await Promise.all((await worldsIn(saves)).map(async folder => {
+        const dir = path.join(saves, folder)
+        const level = await fs.readFile(path.join(dir, LEVEL)).then(readLevel).catch(() => null)
+        return { folder, dir, name: level?.name ?? folder, minecraft: level?.minecraft ?? null, played: Number(level?.played ?? 0) }
+    }))
+    return worlds.sort((a, b) => b.played - a.played)
+}
+
 /**
  * @param {string} instanceDir The version's game folder.
  * @returns {Promise<{folder: string, name: string}|null>} The world that was played last. One that cannot be read is left out.
  */
 exports.lastWorld = async function(instanceDir) {
-    const saves = path.join(instanceDir, SAVES_DIR)
-    let last = null
-    for(const folder of await worldsIn(saves)){
-        try {
-            const { played, name } = await readLevel(await fs.readFile(path.join(saves, folder, LEVEL)))
-            if(played === null || (last && played <= last.played)) continue
-            last = { folder, played, name: name ?? folder }
-        } catch(_) {
-            continue
-        }
-    }
-    return last && { folder: last.folder, name: last.name }
+    const [last] = await readWorlds(instanceDir)
+    return last?.played ? { folder: last.folder, name: last.name } : null
 }
 
-async function folderSize(dir){
+/**
+ * The worlds of a version as readWorlds gives them, each with its picture as a data URL and
+ * the names of the backups that hold it, newest first.
+ *
+ * @param {string} instanceDir The version's game folder.
+ * @returns {Promise<{folder: string, dir: string, name: string, minecraft: string|null, played: number, icon: string|null, backups: string[]}[]>}
+ */
+exports.listWorlds = async function(instanceDir) {
+    const saved = await Promise.all((await backupNames(instanceDir)).map(async name => ({ name, worlds: await worldsIn(path.join(instanceDir, BACKUP_DIR, name)) })))
+    return Promise.all((await readWorlds(instanceDir)).map(async world => ({
+        ...world,
+        icon: await readWorldIcon(path.join(world.dir, 'icon.png')).catch(() => null),
+        backups: saved.filter(({ worlds }) => worlds.includes(world.folder)).map(({ name }) => name)
+    })))
+}
+
+async function readWorldIcon(file){
+    if((await fs.stat(file)).size > PACK_FILE_LIMIT) return null
+    return `data:image/png;base64,${await fs.readFile(file, 'base64')}`
+}
+
+/** The bytes in a folder. */
+const folderSize = exports.folderSize = async function(dir) {
     let total = 0
     for(const entry of await fs.readdir(dir, { withFileTypes: true, recursive: true })){
         if(entry.isFile()) total += (await fs.stat(path.join(entry.parentPath, entry.name))).size
@@ -760,6 +783,19 @@ exports.listBackups = async function(instanceDir) {
         const dir = path.join(instanceDir, BACKUP_DIR, name)
         return { name, dir, auto: name.endsWith(AUTO_BACKUP), worlds: await worldsIn(dir), size: await folderSize(dir) }
     }))
+}
+
+/**
+ * The backups the player made that no world needs to keep its newest few. A backup of one world
+ * must not push out the backups of another.
+ *
+ * @param {Object[]} backups What listBackups returned.
+ * @param {number} keep How many each world keeps.
+ */
+exports.backupsToClear = function(backups, keep) {
+    const made = backups.filter(backup => !backup.auto)
+    const newest = world => made.filter(({ worlds }) => worlds.includes(world)).slice(0, keep)
+    return made.filter(backup => !backup.worlds.some(world => newest(world).includes(backup)))
 }
 
 /**

@@ -924,6 +924,8 @@ document.addEventListener('keydown', async (e) => {
             await refreshModsTab()
         } else if(selectedSettingsTab === 'settingsTabPacks'){
             await refreshPacksTab()
+        } else if(selectedSettingsTab === 'settingsTabWorlds'){
+            await prepareWorldsTab()
         } else if(selectedSettingsTab === 'settingsTabScreenshots'){
             await prepareGallery()
         }
@@ -1069,6 +1071,7 @@ async function importFrom(dir, title){
     bringOverAnswered.add(target.rawServer.id)
     // The game folder exists now, and there may be worlds in it.
     await refreshPacksTab()
+    await prepareWorldsTab()
     tellSettings(title, Lang.queryJS('settings.imported', { target: target.rawServer.name }), { tone: 'success' })
 }
 
@@ -1104,10 +1107,7 @@ document.getElementById('settingsImportFolderButton').onclick = async () => {
     await importFrom(dir, title)
 }
 
-// World backup.
-
-// Kept when the player has asked for old ones to be cleared.
-const BACKUPS_KEPT = 5
+// The worlds and other files of the selected version.
 
 const selectedInstanceDir = () => path.join(ConfigManager.getInstanceDirectory(), ConfigManager.getSelectedServer())
 
@@ -1121,7 +1121,8 @@ function tellSettings(title, message, extras){
 /** Why saves cannot be touched right now, if they cannot. */
 function savesBusy(instanceDir){
     // An open world would be copied half-written.
-    if(isGameRunning || DropinModUtil.isGameAlive(instanceDir)) return 'settings.backupGameRunning'
+    if(isGameRunning || DropinModUtil.isGameAlive(instanceDir)) return 'mods.gameRunning'
+    if(launchBusy()) return 'settings.mapLaunching'
     return pendingChanges ? 'settings.waitForDownloads' : null
 }
 
@@ -1134,105 +1135,6 @@ function backupDate(name){
     const [day, time] = name.split('_')
     const date = new Date(`${day}T${time.replaceAll('-', ':')}`)
     return date.toLocaleString(ConfigManager.getLanguage().replace('_', '-'), { dateStyle: 'medium', timeStyle: 'short' })
-}
-
-let backupListDrawn = 0
-
-async function prepareBackupList(){
-    const list = document.getElementById('settingsBackupList')
-    const generation = ++backupListDrawn
-    const backups = await DropinModUtil.listBackups(selectedInstanceDir())
-    if(generation !== backupListDrawn) return
-    list.replaceChildren(...backups.map(backup => {
-        const date = backupDate(backup.name)
-        const restore = modButton(Lang.queryJS('settings.restore'), () => askRestore(backup))
-        restore.disabled = backup.worlds.length === 0
-        const remove = modButton(Lang.queryJS('settings.deleteBackup'), () => askDeleteBackup(backup))
-        return el('div', { className: 'settingsBackupRow' },
-            el('div', { className: 'modMain' },
-                el('span', { className: 'modName', textContent: backup.auto ? `${date} \u00b7 ${Lang.queryJS('settings.backupAuto')}` : date }),
-                el('span', { className: 'modSub', textContent: `${backup.worlds.join(', ')} \u00b7 ${fileSize(backup.size)}`, title: backup.worlds.join(', ') })),
-            restore, remove)
-    }))
-}
-
-function askRestore(backup){
-    const title = Lang.queryJS('settings.restoreTitle')
-    const instanceDir = selectedInstanceDir()
-    setOverlayContent(title, Lang.queryJS('settings.restoreContent'), Lang.queryJS('settings.restore'), Lang.queryJS('landing.cancel'))
-    setOverlayExtras({ choices: backup.worlds.map(world => ({ value: world, label: world })), chosen: backup.worlds[0] })
-    setOverlayHandler(async () => {
-        const world = overlayChoice()
-        const why = savesBusy(instanceDir)
-        if(why) return tellSettings(title, Lang.queryJS(why), { tone: 'warning' })
-        tellSettings(title, Lang.queryJS('settings.restoring'), { busy: true })
-        try {
-            const name = await changeMods(() => DropinModUtil.restoreWorld(instanceDir, backup.name, world))
-            drawContinue()
-            tellSettings(title, Lang.queryJS('settings.restored'), { tone: 'success', items: [[Lang.queryJS('settings.restoredAs'), name]] })
-        } catch(err) {
-            console.error('Could not restore the world', err)
-            tellSettings(title, Lang.queryJS('settings.restoreFailed'), { tone: 'error', detail: err.message.split(',')[0] })
-        }
-    })
-    setDismissHandler(null)
-    toggleOverlay(true, true)
-}
-
-function askDeleteBackup(backup){
-    const title = Lang.queryJS('settings.deleteBackupTitle')
-    setOverlayContent(title, Lang.queryJS('settings.deleteBackupContent'), Lang.queryJS('settings.deleteBackup'), Lang.queryJS('landing.cancel'))
-    setOverlayExtras({ tone: 'warning', items: [[Lang.queryJS('settings.backupOf'), backupDate(backup.name)]] })
-    setOverlayHandler(async () => {
-        toggleOverlay(false)
-        try {
-            await DropinModUtil.trash(backup.dir)
-        } catch(err) {
-            console.error('Could not delete the backup', err)
-            tellSettings(title, Lang.queryJS('settings.deleteBackupFailed'), { tone: 'error', detail: err.message.split(',')[0] })
-        }
-        await prepareBackupList()
-    })
-    setDismissHandler(null)
-    toggleOverlay(true, true)
-}
-
-document.getElementById('settingsBackupButton').onclick = async () => {
-    const title = Lang.queryJS('settings.backupTitle')
-    const instanceDir = selectedInstanceDir()
-    const why = savesBusy(instanceDir)
-    if(why) return tellSettings(title, Lang.queryJS(why), { tone: 'warning' })
-
-    try {
-        const count = await DropinModUtil.countWorlds(instanceDir)
-        if(count === 0) return tellSettings(title, Lang.queryJS('settings.backupNone'))
-
-        tellSettings(title, Lang.queryJS('settings.backupWorking'), { busy: true })
-        const folder = await changeMods(async () => {
-            const made = await DropinModUtil.backupWorlds(instanceDir)
-            if(ConfigManager.getPruneBackups()){
-                // To the trash, so a backup cleared this way can still be had back.
-                for(const old of (await DropinModUtil.listBackups(instanceDir)).filter(backup => !backup.auto).slice(BACKUPS_KEPT)){
-                    await DropinModUtil.trash(old.dir).catch(err => console.warn('Could not clear an old backup', err))
-                }
-            }
-            return made
-        })
-        await prepareBackupList()
-
-        setOverlayContent(title, Lang.queryJS('settings.backupDone'), Lang.queryJS('settings.backupOpen'), Lang.queryJS('settings.ok'))
-        setOverlayExtras({ tone: 'success', items: [[Lang.queryJS('settings.backupCount'), count]] })
-        setOverlayHandler(() => {
-            shell.openPath(folder)
-            toggleOverlay(false)
-        })
-        setDismissHandler(null)
-        toggleOverlay(true, true)
-    } catch(err) {
-        console.error('Could not back up the worlds', err)
-        // Keep the reason, such as ENOSPC: no space left on device, and drop the long file paths.
-        tellSettings(title, Lang.queryJS('settings.backupFailed'), { tone: 'error', detail: err.message.split(',')[0] })
-    }
 }
 
 // Downloaded maps.
@@ -1274,6 +1176,7 @@ async function offerMaps(sources){
         try {
             await changeMods(() => DropinModUtil.addWorlds(path.join(ConfigManager.getInstanceDirectory(), id), worlds))
             drawContinue()
+            await prepareWorldsTab()
             tellSettings(title, Lang.queryJS('settings.mapAdded'), { tone: 'success', items: [worldRow, intoRow] })
         } catch(err) {
             console.error('Could not add the map', err)
@@ -1357,7 +1260,7 @@ function saveLanguageSettings(){
         Lang.selectLanguage(sel)
         ConfigManager.setLanguage(sel)
         // These rows are written from code, so the page's language pass skips them.
-        prepareBackupList().catch(err => console.warn('Could not list the backups', err))
+        prepareWorldsTab()
     }
 }
 
@@ -1993,8 +1896,8 @@ async function prepareSettings(first = false) {
         await prepareCopySettings()
         prepareOwnLaunch()
         prepareGallery().catch(err => console.warn('Could not list the screenshots', err))
-        // Not awaited, measuring large backups must not hold the settings back.
-        prepareBackupList().catch(err => console.warn('Could not list the backups', err))
+        // Not awaited, measuring large worlds must not hold the settings back.
+        prepareWorldsTab()
         await prepareImport()
     }
     await initSettingsValues()
