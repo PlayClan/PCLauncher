@@ -1,4 +1,4 @@
-require('dotenv').config();
+require('dotenv').config({ override: true }); // An old password can linger in the shell.
 
 exports.default = async function notarizing(context) {
   const { electronPlatformName, appOutDir } = context;  
