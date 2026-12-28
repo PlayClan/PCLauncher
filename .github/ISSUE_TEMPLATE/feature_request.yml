@@ -1,0 +1,16 @@
+name: Feature request
+description: A new feature or an improvement for the launcher.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What would it help with?
+      description: What do you want to do that is hard or not possible now?
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: How should it work?
+      description: You can attach a drawing or a picture.

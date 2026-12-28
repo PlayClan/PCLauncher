@@ -21,10 +21,16 @@ extraResources:
 win: 
   target: 
     - target: 'nsis'
-      arch: 'x64'
+      arch:
+        - 'x64'
+        - 'arm64'
+  # The updater finds a computer's own file by the arch in its name.
+  artifactName: 'PlayClan-Launcher-setup-${version}-${arch}.${ext}'
 
 # Windows Installer Configuration
 nsis:
+  # One installer for each arch, in place of one with both inside.
+  buildUniversalInstaller: false
   oneClick: false
   perMachine: false
   allowElevation: true

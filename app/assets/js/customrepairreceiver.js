@@ -16,6 +16,15 @@ class SavedFileProcessor extends MojangIndexProcessor {
         return await super.loadContentWithRemoteFallback(url, file, hash)
             ?? (await fs.pathExists(file) ? fs.readJson(file) : null)
     }
+
+    // helios-core would ask for an ARM file on Windows on ARM, which these old libraries never had.
+    validateLibraries(versionJson){
+        const libraries = versionJson.libraries.map(lib => lib.natives == null ? lib : {
+            ...lib,
+            natives: Object.fromEntries(Object.entries(lib.natives).map(([os, name]) => [os, name.replace('${arch}', '64')]))
+        })
+        return super.validateLibraries({ ...versionJson, libraries })
+    }
 }
 
 class VanillaReceiver extends FullRepairReceiver {

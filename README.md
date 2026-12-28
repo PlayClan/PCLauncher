@@ -2,6 +2,8 @@
 
 <h1 align="center">PlayClan Launcher</h1>
 
+<p align="center"><b>Magyar</b> | <a href="README.en.md">English</a></p>
+
 <em><h5 align="center">(A <a href="https://github.com/dscalzi/HeliosLauncher">Helios Launcher</a> alapján)</h5></em>
 
 
@@ -65,13 +67,14 @@ A PlayClan nem áll kapcsolatban a Mojanggal, a Microsofttal, a Modrinthtel vagy
 
 ## Letöltés
 
-A launcher Windowsra, macOS-re és Linuxra érhető el. [Töltsd le a legújabb kiadást](https://github.com/PlayClan/PCLauncher/releases).
+A launcher Windowsra, macOS-re és Linuxra érhető el. [Töltsd le a legújabb kiadást](https://client.playclan.net/download).
 
 **Támogatott platformok**
 
 | Platform | Fájl |
 | -------- | ---- |
-| Windows x64 | `PlayClan-Launcher-setup-VERZIÓ.exe` |
+| Windows x64 | `PlayClan-Launcher-setup-VERZIÓ-x64.exe` |
+| Windows arm64 | `PlayClan-Launcher-setup-VERZIÓ-arm64.exe` |
 | macOS x64 | `PlayClan-Launcher-setup-VERZIÓ-x64.dmg` |
 | macOS arm64 | `PlayClan-Launcher-setup-VERZIÓ-arm64.dmg` |
 | Linux x64 | `PlayClan-Launcher-VERZIÓ-x86_64.AppImage` |
@@ -138,7 +141,7 @@ Telepítő készítése más platformokra
 
 | Platform    | Parancs              |
 | ----------- | -------------------- |
-| Windows x64 | `npm run dist:win`   |
+| Windows     | `npm run dist:win`   |
 | macOS       | `npm run dist:mac`   |
 | Linux       | `npm run dist:linux` |
 

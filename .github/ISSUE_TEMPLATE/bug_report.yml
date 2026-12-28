@@ -1,0 +1,56 @@
+name: Bug report
+description: Something in the launcher does not work.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: The report is public, so leave out passwords, email addresses and other personal data.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: Also say what you expected instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How can we make it happen?
+      placeholder: |
+        1. 
+        2. 
+        3. 
+    validations:
+      required: true
+  - type: input
+    id: launcher
+    attributes:
+      label: Launcher version
+      description: You can find it in Settings → About.
+      placeholder: 1.5.0
+    validations:
+      required: true
+  - type: dropdown
+    id: system
+    attributes:
+      label: System
+      options:
+        - Windows x64 (Intel, AMD)
+        - Windows ARM (Snapdragon)
+        - macOS, Apple chip
+        - macOS, Intel
+        - Linux x64
+        - Linux ARM
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Minecraft version and mod loader
+      description: If the bug belongs to one version.
+      placeholder: 26.2, Fabric
+  - type: textarea
+    id: log
+    attributes:
+      label: Log or screenshot
+      description: After a crash, the "Share log" button gives you an mclo.gs link. Paste it here.

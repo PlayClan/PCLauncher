@@ -909,7 +909,7 @@ async function asyncSystemScan(effectiveJavaOptions, launchAfter = true){
     setLaunchWaiting()
 
     // No Intel Java runs without Rosetta, so neither looking nor downloading would help.
-    if(effectiveJavaOptions.intel && !await JavaRuntime.hasRosetta()){
+    if(effectiveJavaOptions.intel && !await JavaRuntime.canRunIntel()){
         showLaunchFailure(Lang.queryJS('landing.rosettaTitle'), Lang.queryJS('landing.rosettaContent'))
         return
     }

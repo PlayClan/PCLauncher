@@ -101,10 +101,12 @@ async function main(){
     // What may be offered.
     const manifest = { versions: ['26.4.1', '1.19', '1.18.2', '1.8', '1.7.10', '1.7.9', '1.6.4'].map(id => ({ id, type: 'release' })).concat({ id: '25w14craftmine', type: 'snapshot' }) }
     assert.deepStrictEqual(CustomVersions.playableReleases(manifest), ['26.4.1', '1.19', '1.18.2', '1.8', '1.7.10'])
-    // Only an Apple Silicon Mac needs another kind of Java, for releases Mojang never built for it.
+    // ARM Macs and Windows computers need another kind of Java, for releases Mojang never built for them.
     assert.deepStrictEqual(['26.4.1', '1.19', '1.18.2', '1.7.10'].map(v => CustomVersions.needsIntelJava(v, 'darwin', 'arm64')), [false, false, true, true])
     assert.strictEqual(CustomVersions.needsIntelJava('1.7.10', 'darwin', 'x64'), false)
-    assert.strictEqual(CustomVersions.needsIntelJava('1.7.10', 'win32', 'arm64'), false)
+    assert.deepStrictEqual(['26.4.1', '1.19', '1.18.2'].map(v => CustomVersions.needsIntelJava(v, 'win32', 'arm64')), [false, false, true])
+    assert.strictEqual(CustomVersions.needsIntelJava('1.7.10', 'win32', 'x64'), false)
+    assert.strictEqual(CustomVersions.needsIntelJava('1.7.10', 'linux', 'arm64'), false)
 
     for(const [versionJson, java] of [[{ javaVersion: { majorVersion: 25 } }, 25], [{ javaVersion: { majorVersion: 16 } }, 17], [{}, 8]]){
         assert.strictEqual(CustomVersions.javaMajor(versionJson), java)
@@ -226,6 +228,9 @@ async function intelJava(){
     Object.assign(jvms, { intelOld: jvm('17.0.2', 'x86_64'), intelNew: jvm('17.0.12', 'x86_64') })
     assert.strictEqual((await JavaRuntime.discover(tmp, options)).path, 'intelNew')
     assert.strictEqual((await JavaRuntime.validate('intelOld', options)).semver.major, 17)
+    // Windows has its own name for the same kind.
+    Object.assign(jvms, { windows: jvm('17.0.12', 'amd64') })
+    assert.strictEqual((await JavaRuntime.validate('windows', options)).semver.major, 17)
 }
 
 // NeoForge is fetched and run. Forge is only run once the player handed over the published file.

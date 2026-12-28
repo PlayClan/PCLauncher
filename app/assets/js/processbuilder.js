@@ -800,9 +800,9 @@ class ProcessBuilder {
 
                 // Pre-1.19 has a natives object.
                 if(lib.natives != null) {
-                    // Extract the native library.
+                    // Extract the native library. These releases only have Intel ones for Windows.
                     const exclusionArr = lib.extract != null ? lib.extract.exclude : ['META-INF/']
-                    const artifact = lib.downloads.classifiers[lib.natives[getMojangOS()].replace('${arch}', process.arch.replace('x', ''))]
+                    const artifact = lib.downloads.classifiers[lib.natives[getMojangOS()].replace('${arch}', '64')]
 
                     // Location of native zip.
                     const to = path.join(this.libPath, artifact.path)

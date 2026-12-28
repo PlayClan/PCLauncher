@@ -18,8 +18,8 @@ const LOADER_VERSION = /^(?!\.+$)[\w.+-]+$/
 const LOADERS = { vanilla: 'Vanilla', fabric: 'Fabric', quilt: 'Quilt', neoforge: 'NeoForge', forge: 'Forge' }
 // Older releases lay their assets out in a way the launcher does not build.
 const OLDEST = '1.7.10'
-// Mojang ships no Apple Silicon libraries before this one, older releases run on an Intel Java there.
-const OLDEST_APPLE_SILICON = '1.19'
+// Mojang ships no ARM libraries for macOS and Windows before this one, older releases run on an Intel Java there.
+const OLDEST_ARM = '1.19'
 // Releases from here on carry a logging library without the Log4Shell hole.
 const PATCHED_LOG4J = '1.18.1'
 
@@ -82,7 +82,7 @@ exports.playableReleases = manifest => manifest.versions
     .map(v => v.id)
 
 exports.needsIntelJava = (minecraft, platform = process.platform, arch = process.arch) =>
-    platform === 'darwin' && arch === 'arm64' && !mcVersionAtLeast(OLDEST_APPLE_SILICON, minecraft)
+    (platform === 'darwin' || platform === 'win32') && arch === 'arm64' && !mcVersionAtLeast(OLDEST_ARM, minecraft)
 
 exports.javaMajor = function(versionJson){
     const major = versionJson.javaVersion?.majorVersion ?? 8
