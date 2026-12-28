@@ -1067,6 +1067,21 @@ async function importFrom(dir, title){
 
 document.getElementById('settingsImportButton').onclick = () => importFrom(DropinModUtil.officialMinecraftDir(), Lang.queryJS('settings.importTitle'))
 
+document.getElementById('settingsImportAppButton').onclick = async e => {
+    const button = e.currentTarget
+    // An import that runs already has the form.
+    if(packInstall) return toggleServerSelection(true)
+    button.disabled = true
+    try {
+        await prepareServerSelectionList()
+        // Where Back leads from the form.
+        showVersionPane('custom')
+        await openInstances(true)
+    } finally {
+        button.disabled = false
+    }
+}
+
 document.getElementById('settingsImportFolderButton').onclick = async () => {
     const title = Lang.queryJS('settings.importFolderTitle')
     const { filePaths: [picked] } = await remote.dialog.showOpenDialog(remote.getCurrentWindow(), {
@@ -1959,6 +1974,8 @@ function bindInstantSave(){
 async function prepareSettings(first = false) {
     settlePlayTime()
     preparePlayTime()
+    // Needs no selected version, as it makes a new one.
+    document.getElementById('settingsImportAppContainer').hidden = !ModrinthApp.findDir()
     if(first){
         setupSettingsTabs()
         initSettingsValidators()

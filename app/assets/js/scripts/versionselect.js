@@ -382,8 +382,8 @@ function showNeeds(wanted){
 
 /* The Modrinth App. */
 
-/** Offers what the app has. */
-async function openInstances(){
+/** Offers what the app has. From the settings, the version select is not open yet. */
+async function openInstances(fromSettings = false){
     let instances
     try {
         instances = ModrinthApp.listInstances(ModrinthApp.findDir())
@@ -398,6 +398,7 @@ async function openInstances(){
         setOverlayContent(overlayText('importTitle'), overlayText(instances ? 'importNone' : 'importUnreadable'), overlayText('deleteBack'))
         setOverlayExtras({ tone: instances ? 'info' : 'error' })
         setOverlayHandler(async () => {
+            if(fromSettings) return toggleOverlay(false)
             await toggleServerSelection(true)
             showVersionPane(pane)
         })
@@ -405,6 +406,7 @@ async function openInstances(){
         return
     }
     await openCustomForm(null, { instances })
+    if(fromSettings) toggleOverlay(true, true, 'serverSelectContent')
     versionElement('customInstance').replaceChildren(...instances.map((instance, i) => {
         const option = new Option(instance.loader ? instance.name : `${instance.name} (${overlayText('importUnsupported')})`, i)
         option.disabled = !instance.loader
@@ -879,7 +881,7 @@ versionElement('versionTabOfficial').onclick = () => showVersionPane('official')
 versionElement('versionTabCustom').onclick = () => showVersionPane('custom')
 versionElement('customNew').onclick = () => openCustomForm()
 versionElement('customInstance').onchange = showInstance
-for(const button of document.querySelectorAll('.importApp')) button.onclick = openInstances
+for(const button of document.querySelectorAll('.importApp')) button.onclick = () => openInstances()
 versionElement('customBack').onclick = () => packInstall ? packInstall.abort() : showVersionPane(versionPane)
 versionElement('customPackPick').onclick = () => versionElement('customPackFile').click()
 versionElement('customPackFile').onchange = async e => {
