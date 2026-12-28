@@ -1,55 +1,71 @@
-<p align="center"><img src="./app/assets/images/SealCircle.png" width="150px" height="150px" alt="aventium softworks"></p>
+<p align="center"><img src="./app/assets/images/SealCircle.png" width="150px" height="150px" alt="PlayClan Launcher"></p>
 
 <h1 align="center">PlayClan Launcher</h1>
 
-<em><h5 align="center">(A [Helios Launcher][fork]-ből forkolva)</h5></em>
+<em><h5 align="center">(A <a href="https://github.com/dscalzi/HeliosLauncher">Helios Launcher</a> alapján)</h5></em>
 
 
-<p align="center">Csatlakozz a PlayClan szerverére pár kattintással!</p>
+<p align="center">Ingyenes, nyílt forráskódú Minecraft launcher, magyarul.</p>
 
 
 <div align="center"><img src="https://img.shields.io/github/release/PlayClan/PCLauncher.svg?style=for-the-badge&label=STABIL%20VERZI%C3%93" alt="stabil verzió"> <img src="https://img.shields.io/github/release/PlayClan/PCLauncher/all.svg?style=for-the-badge&label=B%C3%89TA%20VERZI%C3%93" alt="béta verzió"></p></div>
 
-![Képernyőkép 1](https://i.imgur.com/qZCvq88.png)
-![Képernyőkép 2](https://i.imgur.com/pWjPicJ.png)
-![Képernyőkép 3](https://i.imgur.com/Aad2VPQ.png)
+![Főképernyő](docs/images/fokepernyo.jpg)
+![Verzióválasztó](docs/images/verziok.jpg)
+![Modok beállításai](docs/images/modok.jpg)
+
+A PlayClan szerver bezárt. A launcher tovább él, és bármelyik szerverhez vagy egyjátékos módhoz használhatod.
 
 ## Funkciók
 
-* 🔒 Teljes fiók kezelés.
-  * Több fiók hozzáadása és váltás egy kattintással a fiókok között.
-  * Microsoft bejelentkezés, eredeti fiókok számára.
-    * A bejelentkezési adatokat nem tároljuk, egyből továbbítjuk a Microsoftnak/Mojangnak.
-  * PlayClan fiók bejelentkezés.
-    * Automatikus bejelentkezés a szerverre.
-    * Automatikus IP levédés amennyiben van beállítva a fiókodon.
-    * Shop megnyitása egy kattintással
-* 📂 Hatékony fájl kezelés.
-  * Automatikusan megkapod a kliens frissítéseket, amikor kiadjuk azokat.
-  * A fájlok ellenőrizve vannak indítás előtt. A hibás fájlokat újra letöltjük.
-* ☕ **Automatikus Java ellenőrzés.**
-  * Ha nem kompatibilis Java verzió van telepítve, akkor automatikus letöltjük a megfelelő verziót *neked*.
-  * Nem kell Java-t telepítened a kliens futtatásához.
-* 📰 A PlayClan hírek csatorna natívan bele van építve a kliensbe.
-* ⚙️ Intuitív beállítások kezelés, beleértve a Java beállítások módosítását.
-* 📝 Több Minecraft verzió.
-  * Válassz másik Minecraft verziót egy kattintással.
-* 🖥️ Automatikus kliens frissítések. A háttérben frissül a kliens.
-* 🚀 Launcher automatikus indítása a rendszerrel.
-* 🎮 Kiválasztott Minecraft verzió automatikus elindítása.
-* 🌍 PlayClan szerverek státuszainak megtekintése.
-* 🛜 Offline mód támogatás.
-* 🌐 Választható alkalmazás nyelv
-  * Magyar
-  * Angol 
+**Verziók**
 
-De ez még nem minden! Töltsd le és telepítsd a kliensünket, hogy felfedezd, mit kínál még!
+* Kész PlayClan verziók, előre összeválogatott modokkal.
+* Saját verziók 1.7.10-től a legújabb kiadásig, Vanilla, Fabric, Quilt, NeoForge vagy Forge betöltővel. A Forge telepítőjét neked kell letöltened, a többit a launcher intézi.
+* Modrinth modcsomagok telepítése és frissítése, `.mrpack` fájlból is.
+* Saját verzió megosztása egyetlen fájlban.
+* Importálás a Modrinth Appból, valamint világok és beállítások átmásolása a hivatalos launcherből vagy egy másik verzióból.
 
-#### Segítségre van szükséged? [Csatlakozz Discord szerverünkre](https://dc.playclan.net)
+**Modok, shaderek és textúracsomagok**
+
+* Keresés, telepítés és frissítés a Modrinthről.
+* Figyelmeztetés indítás előtt, ha a Fabric modok nem férnek össze egymással.
+
+**Világok és képernyőképek**
+
+* Világok indítása, mentése, visszaállítása és törlése egy helyen.
+* Automatikus mentés indítás előtt, ha változtak a modok vagy a modbetöltő.
+* Letöltött pályák hozzáadása behúzással.
+* Képernyőképek böngészése és másolása.
+
+**Szerverek**
+
+* Magyar szerverek böngészése az mc-szerverek.hu adataival.
+* Csatlakozás egy kattintással, a szerverhez illő verzióval.
+
+**Fiók és kinézet**
+
+* Több Microsoft fiók, gyors váltással. A jelszavadat a launcher nem látja, mert a Microsoft oldalán jelentkezel be.
+* Skin és köpeny cseréje, forgatható 3D előnézettel.
+
+**Ha valami elromlik**
+
+* A hibás játékfájlokat a launcher indítás előtt újra letölti.
+* A megfelelő Javát a launcher telepíti, ha hiányzik.
+* Összeomlás után megmutatja a lehetséges okot, és modok nélkül is elindítja a játékot.
+* A hibanaplót megoszthatod az mclo.gs oldalon. A launcher előbb kiveszi belőle a felismert személyes adatokat.
+* A felesleges játékfájlokat törli, hogy helyet szabadítson fel.
+* Internet nélkül is elindítja a már letöltött verziókat.
+
+A launcher magyarul és angolul használható, és automatikusan frissül.
+
+A PlayClan nem áll kapcsolatban a Mojanggal, a Microsofttal, a Modrinthtel vagy az mclo.gs-szel.
+
+#### Segítségre van szükséged? [Írj nekünk a GitHubon](https://github.com/PlayClan/PCLauncher/issues).
 
 ## Letöltés
 
-A klienst letudod tölteni [innen](https://github.com/PlayClan/PCLauncher/releases).
+A launcher Windowsra, macOS-re és Linuxra érhető el. [Töltsd le a legújabb kiadást](https://github.com/PlayClan/PCLauncher/releases).
 
 **Támogatott platformok**
 
@@ -175,7 +191,7 @@ Ez lehetővé teszi az Electron [főfolyamatának][mainprocess] debugolását. A
 
 #### Renderelő folyamat debugolása
 
-Ez lehetővé teszi az Electron [renderelő folyamat][rendererprocess] debugolását. Ehhez telepítenie kell a [Debugger for Chrome][chromedebugger] bővítményt.
+Ez lehetővé teszi az Electron [renderelő folyamat][rendererprocess] debugolását. Ehhez telepítened kell a [Debugger for Chrome][chromedebugger] bővítményt.
 
 Vedd figyelembe, hogy **nem** nyithatsz meg DevTools ablakot, miközben ezt a debug konfigurációt használod. A Chromium csak egy debugolót engedélyez, egy másik megnyitása után összeomlik a program.
 
@@ -183,7 +199,7 @@ Vedd figyelembe, hogy **nem** nyithatsz meg DevTools ablakot, miközben ezt a de
 
 ### Megjegyzés a harmadik fél általi használathoz
 
-Kérjük, nevezze meg az eredeti készítőt, és adjon meg egy linket az eredeti forráshoz. Ez egy ingyenes szoftver, kérjük, legalább ennyit tegyen meg. <small>*(Az [eredeti készítő][fork] kérése)*</small>
+Kérjük, nevezd meg az eredeti készítőt, és adj meg egy linket az eredeti forráshoz. Ez egy ingyenes szoftver, kérjük, legalább ennyit tegyél meg. <small>*(Az [eredeti készítő][fork] kérése)*</small>
 
 A Microsoft Authentication beállításához lásd: https://github.com/PlayClan/PCLauncher/blob/master/docs/MicrosoftAuth.md.
 
@@ -195,20 +211,11 @@ A Microsoft Authentication beállításához lásd: https://github.com/PlayClan/
 * [Helios Launcher Wiki][wiki]
 * [Nebula (Distribution.json fájl készítése)][nebula]
 
-Ha bármiben elkadtál, csatlakozz Discord szerverünkre, ahol segíthetünk.
-
-[![discord](https://discordapp.com/api/guilds/216941565002645504/embed.png?style=banner3)][discord]
-
----
-
-### Találkozunk a szerveren.
-
 [nodejs]: https://nodejs.org/en/ 'Node.js'
 [vscode]: https://code.visualstudio.com/ 'Visual Studio Code'
 [mainprocess]: https://electronjs.org/docs/tutorial/application-architecture#main-and-renderer-processes 'Main Process'
 [rendererprocess]: https://electronjs.org/docs/tutorial/application-architecture#main-and-renderer-processes 'Renderer Process'
 [chromedebugger]: https://marketplace.visualstudio.com/items?itemName=msjsdiag.debugger-for-chrome 'Debugger for Chrome'
-[discord]: https://dc.playclan.net 'Discord'
 [wiki]: https://github.com/dscalzi/HeliosLauncher/wiki 'wiki'
 [fork]: https://github.com/dscalzi/HeliosLauncher 'fork'
 [nebula]: https://github.com/dscalzi/Nebula 'dscalzi/Nebula'

@@ -267,6 +267,11 @@ function settingsTabScrollListener(e){
     }
 }
 
+/** The browser gives a page its old position back when it is shown, and ignores this while it is hidden. */
+function scrollSettingsToTop(){
+    document.getElementById(selectedSettingsTab).scrollTop = 0
+}
+
 /**
  * Bind functionality for the settings navigation items.
  */
@@ -309,6 +314,7 @@ function settingsNavItemListener(ele, fade = true){
             $(`#${selectedSettingsTab}`).fadeIn({
                 duration: 250,
                 start: () => {
+                    scrollSettingsToTop()
                     settingsTabScrollListener({
                         target: document.getElementById(selectedSettingsTab)
                     })
@@ -320,6 +326,7 @@ function settingsNavItemListener(ele, fade = true){
             $(`#${selectedSettingsTab}`).show({
                 duration: 0,
                 start: () => {
+                    scrollSettingsToTop()
                     settingsTabScrollListener({
                         target: document.getElementById(selectedSettingsTab)
                     })
@@ -1627,7 +1634,7 @@ async function populateJavaExecDetails(execPath){
 }
 
 function populateJavaReqDesc(server) {
-    settingsJavaReqDesc.innerHTML = `${Lang.queryJS('settings.javaRequired')} ${server.effectiveJavaOptions.suggestedMajor} x64.`
+    settingsJavaReqDesc.innerHTML = `${Lang.queryJS('settings.javaRequired')} ${server.effectiveJavaOptions.suggestedMajor} ${JavaRuntime.arch(server.effectiveJavaOptions)}.`
 }
 
 function populateJvmOptsLink(server) {

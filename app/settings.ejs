@@ -131,17 +131,18 @@
                     <button class="settingsFolderButton" id="settingsOwnLaunchClear"><span data-lang='settings.minecraft.ownLaunchClear'></span></button>
                 </div>
             </div>
-            <!-- <div class="settingsFieldContainer">
+            <div class="settingsFieldContainer">
                 <div class="settingsFieldLeft">
-                    <span class="settingsFieldTitle">Játék elindítása teljes képernyőn.</span>
+                    <span class="settingsFieldTitle" id="title-Fullscreen"><span data-lang='settings.minecraft.fullscreen'></span></span>
+                    <span class="settingsFieldDesc"><span data-lang='settings.minecraft.fullscreenDesc'></span></span>
                 </div>
                 <div class="settingsFieldRight">
                     <label class="toggleSwitch">
-                        <input type="checkbox" cValue="Fullscreen">
+                        <input type="checkbox" cValue="Fullscreen" aria-labelledby="title-Fullscreen">
                         <span class="toggleSwitchSlider"></span>
                     </label>
                 </div>
-            </div> -->
+            </div>
             <div class="settingsFieldContainer">
                 <div class="settingsFieldLeft">
                     <span class="settingsFieldTitle" id="title-AutoConnect"><span data-lang='settings.minecraft.autoconnect'></span></span>
@@ -667,7 +668,7 @@
                     <a href="https://github.com/PlayClan/PCLauncher" id="settingsAboutSourceButton" class="settingsAboutButton"><span data-lang='settings.about.source'></span></a>
                     <!-- The following must be included in third-party usage. -->
                     <a href="https://github.com/dscalzi/HeliosLauncher" id="settingsAboutSourceButton" class="settingsAboutButton"><span data-lang='settings.about.originalSource'></span></a>
-                    <a href="https://dc.playclan.net" id="settingsAboutSupportButton" class="settingsAboutButton"><span data-lang='settings.about.help'></span></a>
+                    <a href="https://github.com/PlayClan/PCLauncher/issues" id="settingsAboutSupportButton" class="settingsAboutButton"><span data-lang='settings.about.help'></span></a>
                     <a href="#" id="settingsAboutDevToolsButton" class="settingsAboutButton"><span data-lang='settings.about.devtools'></span></a>
                 </div>
             </div>

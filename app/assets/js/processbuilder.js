@@ -519,7 +519,9 @@ class ProcessBuilder {
                             if(this.launch.fullscreen ?? ConfigManager.getFullscreen()){
                                 args[i].value = [
                                     '--fullscreen',
-                                    'true'
+                                    'true',
+                                    // For Cubes Without Borders, which ignores the one above. The game skips what it does not know.
+                                    '--borderless'
                                 ]
                             }
                             checksum++

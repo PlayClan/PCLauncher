@@ -930,7 +930,7 @@ async function asyncSystemScan(effectiveJavaOptions, launchAfter = true){
                 //$('#overlayDismiss').toggle(false)
                 setOverlayContent(
                     Lang.queryJS('landing.javaManualTitle'),
-                    Lang.queryJS('landing.javaManualContent1') + ' ' + effectiveJavaOptions.suggestedMajor +  ' ' + Lang.queryJS('landing.javaManualContent2'),
+                    Lang.queryJS('landing.javaManualContent1') + ' ' + effectiveJavaOptions.suggestedMajor + ` (${JavaRuntime.arch(effectiveJavaOptions)}) ` + Lang.queryJS('landing.javaManualContent2'),
                     Lang.queryJS('landing.javaManualButton'),
                     Lang.queryJS('landing.javaManualButtonAlt')
                 )

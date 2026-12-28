@@ -62,3 +62,6 @@ exports.discover = async (dataDir, options) => {
 exports.latest = (dataDir, options) => options.intel
     ? latestIntel(options.suggestedMajor, dataDir)
     : java.latestOpenJDK(options.suggestedMajor, dataDir, options.distribution)
+
+/** The kind of Java a version needs, as download pages name it. */
+exports.arch = options => options.intel ? 'x64' : process.arch

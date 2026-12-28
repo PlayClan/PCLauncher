@@ -1515,9 +1515,9 @@ input:checked + .toggleSwitchSlider:before {
 
 /* Description for the file selector. */
 .settingsFileSelDesc {
-    font-size: 10px;
+    font-size: 12px;
     margin: 20px 0px;
-    color: lightgrey;
+    color: rgba(255, 255, 255, .95);
     width: 89%;
 }
 .settingsFileSelDesc strong {
@@ -2669,16 +2669,14 @@ input:checked + .toggleSwitchSlider:before {
 
 /* Description for memory management. */
 #settingsMemoryDesc {
-    font-size: 10px;
+    font-size: 12px;
     margin: 20px 0px;
-    color: lightgrey;
-    font-weight: bold;
+    color: rgba(255, 255, 255, .95);
 }
 
 /* Status text which displays details on the selected executable. */
 #settingsJavaExecDetails {
-    font-weight: bold;
-    color: grey;
+    color: rgba(255, 255, 255, .95);
     font-size: 12px;
 }
 
@@ -2711,10 +2709,9 @@ input:checked + .toggleSwitchSlider:before {
 
 /* Description for the JVM options setting. */
 #settingsJVMOptsDesc {
-    font-size: 10px;
+    font-size: 12px;
     margin: 20px 0px;
-    color: lightgrey;
-    font-weight: bold;
+    color: rgba(255, 255, 255, .95);
     width: 89%;
 }
 
@@ -6376,7 +6373,6 @@ input:checked + .toggleSwitchSlider:before {
 [data-off~="serverStatus"] #mojangStatusWrapper,
 [data-off~="socialLinks"] #externalMedia,
 [data-off~="socialLinks"] #internalMedia + .mediaDivider,
-[data-off~="socialLinks"] #settingsAboutSupportButton,
 [data-off~="serverConnect"] .settingsFieldContainer:has(input[cValue="AutoConnect"]),
 [data-off~="serverConnect"] .settingsFieldContainer:has(input[cValue="AllowIPProtection"]) {
     display: none !important;

@@ -48,6 +48,7 @@ function switchView(current, next, currentFadeTime = 500, nextFadeTime = 500, on
         $(`${next}`).fadeIn(nextFadeTime, async () => {
             await onNextFade()
         })
+        if(next === VIEWS.settings) scrollSettingsToTop()
     })
 }
 
