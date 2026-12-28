@@ -336,7 +336,8 @@
                 <div class="modWarning modStart" id="modLoaderNote" hidden><span></span><button type="button" class="modBtn" id="modLoaderUpdate"></button><button type="button" class="modBtn" id="modLoaderRevert"></button></div>
                 <input type="file" id="modForgeInstaller" accept=".jar" hidden>
                 <div id="modInstalledPane">
-                    <p class="modNotice"><span data-lang='settings.mods.installedNotice'></span></p>
+                    <div class="modWarning modPlain modStart checksOff" hidden><span data-lang='settings.mods.checksOff'></span><button type="button" class="modBtn" id="modCheckNow"><span data-lang='settings.mods.checkNow'></span></button></div>
+                    <div class="modWarning modPlain modStart modrinthOff"><span data-lang='settings.mods.modrinthOff'></span><button type="button" class="modBtn"><span data-lang='settings.mods.turnOn'></span></button></div>
                     <div class="modToolbar">
                         <input type="search" class="modSearch" id="modInstalledSearch">
                         <button class="modBtn" id="modUpdateAll" hidden></button>
@@ -358,7 +359,6 @@
                     </div>
                 </div>
                 <div id="modBrowsePane" hidden>
-                    <div class="modWarning"><span data-lang='settings.mods.browseNotice'></span></div>
                     <div class="modToolbar">
                         <input type="search" class="modSearch" id="modBrowseSearch">
                         <div class="settingsSelectContainer modSort">
@@ -409,7 +409,8 @@
                 <div class="modWarning modStart" id="packStartNote" hidden><span></span><button type="button" class="modBtn"></button></div>
                 <div class="modWarning modStart" id="packIrisNote" hidden><span></span><button type="button" class="modBtn"></button></div>
                 <div id="packInstalledPane" role="tabpanel">
-                    <p class="modNotice"><span data-lang='settings.packs.installedNotice'></span></p>
+                    <div class="modWarning modPlain modStart checksOff" hidden><span data-lang='settings.mods.checksOff'></span><button type="button" class="modBtn" id="packCheckNow"><span data-lang='settings.mods.checkNow'></span></button></div>
+                    <div class="modWarning modPlain modStart modrinthOff"><span data-lang='settings.mods.modrinthOff'></span><button type="button" class="modBtn"><span data-lang='settings.mods.turnOn'></span></button></div>
                     <p class="modStatus" id="packInstalledStatus" aria-live="polite"></p>
                     <button class="modBtn" id="packUpdateAll" hidden></button>
                     <div id="settingsShadersContainer">
@@ -426,7 +427,6 @@
                     </div>
                 </div>
                 <div id="packBrowsePane" role="tabpanel" hidden>
-                    <div class="modWarning"><span data-lang='settings.packs.browseNotice'></span></div>
                     <div class="packKinds">
                         <button class="modBtn" data-pack-kind="shader" aria-pressed="true"><span data-lang='settings.mods.shaders'></span></button>
                         <button class="modBtn" data-pack-kind="texture" aria-pressed="false"><span data-lang='settings.mods.resourcepacks'></span></button>
@@ -559,6 +559,30 @@
                 <div class="settingsFieldRight">
                     <label class="toggleSwitch">
                         <input type="checkbox" cValue="AllowPrerelease" aria-labelledby="title-AllowPrerelease">
+                        <span class="toggleSwitchSlider"></span>
+                    </label>
+                </div>
+            </div>
+            <div class="settingsFieldContainer">
+                <div class="settingsFieldLeft">
+                    <span class="settingsFieldTitle" id="title-Modrinth"><span data-lang='settings.launcher.modrinth'></span></span>
+                    <span class="settingsFieldDesc"><span data-lang='settings.launcher.modrinthDesc'></span></span>
+                </div>
+                <div class="settingsFieldRight">
+                    <label class="toggleSwitch">
+                        <input type="checkbox" id="settingsModrinth" aria-labelledby="title-Modrinth">
+                        <span class="toggleSwitchSlider"></span>
+                    </label>
+                </div>
+            </div>
+            <div class="settingsFieldContainer">
+                <div class="settingsFieldLeft">
+                    <span class="settingsFieldTitle" id="title-ModUpdates"><span data-lang='settings.launcher.modUpdates'></span></span>
+                    <span class="settingsFieldDesc"><span data-lang='settings.launcher.modUpdatesDesc'></span></span>
+                </div>
+                <div class="settingsFieldRight">
+                    <label class="toggleSwitch">
+                        <input type="checkbox" id="settingsModUpdates" aria-labelledby="title-ModUpdates">
                         <span class="toggleSwitchSlider"></span>
                     </label>
                 </div>

@@ -302,7 +302,8 @@ async function offerBringOver(dist, target){
  * @param {{title: string, content: string, yes: string, no: string, failed?: string}} text The question.
  * @returns {Promise<'copied'|'declined'|false>} False when the question was left unanswered.
  */
-async function askToBring(dist, source, target, { title, content, yes, no, failed = Lang.queryJS('landing.bringOverFailed') }){
+async function askToBring(dist, source, target, text){
+    const { title, content, yes, no, failed = Lang.queryJS('landing.bringOverFailed') } = text
     const items = [
         [Lang.queryJS('landing.bringOverWorlds'), await DropinModUtil.countWorlds(source.dir)],
         [Lang.queryJS('landing.bringOverScreenshots'), await DropinModUtil.countScreenshots(source.dir)]
@@ -311,8 +312,13 @@ async function askToBring(dist, source, target, { title, content, yes, no, faile
         items.push([Lang.queryJS('landing.bringOverSettings'), '\u2713'])
     }
     const from = dist.getServerById(source.id)
-    const mods = modsToBring(from, target)
-    if(mods.length){
+    let mods = modsToBring(from, target)
+    // Mods for another Minecraft are looked up on Modrinth.
+    const needsModrinth = mods.length > 0 && !modrinthOn() && from.rawServer.minecraftVersion !== target.rawServer.minecraftVersion
+    if(needsModrinth){
+        mods = []
+        items.push([Lang.queryJS('landing.bringOverMods'), modText('bringOff')])
+    } else if(mods.length){
         const version = target.rawServer.minecraftVersion
         items.push([Lang.queryJS('landing.bringOverMods'), from.rawServer.minecraftVersion === version ? mods.length : modText('bringCount', { count: mods.length, version })])
     }
@@ -342,7 +348,12 @@ async function askToBring(dist, source, target, { title, content, yes, no, faile
 
         setOverlayContent(title, content, yes, no)
         watchReplaced()
-        setOverlayExtras({ items, option: Lang.queryJS('settings.copyPacks') })
+        const turnOn = async () => {
+            setOverlayReplacedHandler(null)
+            const answer = await askForModrinth()
+            resolve(answer !== null && askToBring(dist, source, target, text))
+        }
+        setOverlayExtras({ items, option: Lang.queryJS('settings.copyPacks'), other: needsModrinth ? { label: modText('turnOn'), run: turnOn } : null })
         setOverlayHandler(async () => {
             const packs = isOverlayOptionTicked()
             // An open world would be copied half-written.

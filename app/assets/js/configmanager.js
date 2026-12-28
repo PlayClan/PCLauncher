@@ -94,6 +94,8 @@ const DEFAULT_CONFIG = {
             startupVersion: 'noversion',
             language: 'hu_HU',
             languageAsked: false,
+            useModrinth: false,
+            checkModUpdates: true,
             launcherVersion: null,
             dataDirectory: dataPath
         }
@@ -1011,6 +1013,24 @@ exports.getAllowPrerelease = function(def = false){
  */
 exports.setAllowPrerelease = function(allowPrerelease){
     config.settings.launcher.allowPrerelease = allowPrerelease
+}
+
+/** Whether the player has agreed to use Modrinth. Nothing asks it for anything before that. */
+exports.getUseModrinth = function(def = false){
+    return !def ? config.settings.launcher.useModrinth : DEFAULT_CONFIG.settings.launcher.useModrinth
+}
+
+exports.setUseModrinth = function(useModrinth){
+    config.settings.launcher.useModrinth = useModrinth
+}
+
+/** Whether updates of mods, packs and modpacks are looked for without being asked to. */
+exports.getCheckModUpdates = function(def = false){
+    return !def ? config.settings.launcher.checkModUpdates : DEFAULT_CONFIG.settings.launcher.checkModUpdates
+}
+
+exports.setCheckModUpdates = function(checkModUpdates){
+    config.settings.launcher.checkModUpdates = checkModUpdates
 }
 
 exports.getAllowDiscord = function(def = false){

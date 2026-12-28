@@ -15,7 +15,10 @@ const nodeCrypto = require('crypto')
 
 const loggerMods = LoggerUtil.getLogger('Mods')
 const userAgent = `PlayClan/PCLauncher/${remote.app.getVersion()} (github.com/PlayClan/PCLauncher)`
-const modrinth = Modrinth.createClient({ userAgent })
+const modrinthOn = () => ConfigManager.getUseModrinth()
+// Whether updates are looked for without the player asking.
+const checksItself = () => modrinthOn() && ConfigManager.getCheckModUpdates()
+const modrinth = Modrinth.createClient({ userAgent, allowed: modrinthOn })
 const loaderClients = {}
 const loaderClient = type => loaderClients[type] ??=
     (CustomVersions.usesInstaller(type) ? InstallerLoader : FabricLoader).createClient({ userAgent, type })
@@ -286,7 +289,7 @@ function offerDownload(serverId){
     toggleOverlay(true, true)
 }
 
-const ERRORS = { offline: 'errorOffline', ratelimit: 'errorBusy', gone: 'errorGone', http: 'errorServer', notfound: 'errorServer' }
+const ERRORS = { off: 'errorOff', offline: 'errorOffline', ratelimit: 'errorBusy', gone: 'errorGone', http: 'errorServer', notfound: 'errorServer' }
 const errorText = err => modText(ERRORS[err?.code] ?? 'errorOther')
 
 function modError(err){
@@ -296,6 +299,64 @@ function modError(err){
     setOverlayExtras({ tone: 'error', detail: known ? '' : err.message })
     setOverlayHandler(null)
     toggleOverlay(true)
+}
+
+/* The player's agreement to use Modrinth */
+
+/**
+ * Tell what using Modrinth means and ask for it, unless the player has agreed already.
+ *
+ * @returns {Promise<boolean|null>} Whether it may be used. Null when another dialog took the place of the question.
+ */
+function askForModrinth(){
+    if(modrinthOn()) return Promise.resolve(true)
+    return new Promise(resolve => {
+        setOverlayContent(modText('agreeTitle'), modText('agreeContent'), modText('agreeYes'), modText('agreeNo'))
+        setOverlayReplacedHandler(() => resolve(null))
+        const answer = yes => {
+            setOverlayReplacedHandler(null)
+            toggleOverlay(false)
+            if(yes) useModrinth(true)
+            resolve(yes)
+        }
+        setOverlayHandler(() => answer(true))
+        setDismissHandler(() => answer(false))
+        toggleOverlay(true, true)
+    })
+}
+
+function showModrinthState(){
+    byId('settingsModrinth').checked = modrinthOn()
+    byId('settingsModUpdates').checked = ConfigManager.getCheckModUpdates()
+    for(const note of document.querySelectorAll('.modrinthOff')) note.hidden = modrinthOn()
+    for(const note of document.querySelectorAll('.checksOff')) note.hidden = !modrinthOn() || checksItself()
+}
+
+function useModrinth(on){
+    ConfigManager.setUseModrinth(on)
+    ConfigManager.save()
+    showModrinthState()
+    if(!on){
+        // What it said is not offered any more, and an answer still on its way is dropped.
+        const forget = view => ({
+            ...view, online: null, checking: false, waiting: null, latestLoader: null, irisBuild: null,
+            items: view.items.map(item => ({ ...item, current: undefined, update: undefined, held: undefined }))
+        })
+        modView = { ...forget(modView), generation: modView.generation + 1 }
+        packView = { ...forget(packView), generation: ++packScan }
+        selectPane('mod', 'Installed')
+        selectPane('pack', 'Installed')
+    }
+    refreshUpdates()
+}
+
+/** Look at the tabs and the badge again after one of the switches changed. */
+function refreshUpdates(){
+    if(modView.ctx) refreshModsTab()
+    if(packView.ctx) refreshPacksTab()
+    // Not null, which stands for a badge that was cleared already.
+    badgeFor = undefined
+    DistroAPI.getDistribution().then(distro => checkForBadge(distro.getServerById(ConfigManager.getSelectedServer())))
 }
 
 function reasonText(problem, names = new Map()){
@@ -313,7 +374,7 @@ const modNames = items => new Map(items.filter(i => i.meta).map(i => [i.meta.id,
 /** Dependencies that Modrinth can supply for mods that are missing one. */
 async function findMissingDownloads(ctx, items, problems){
     const missing = problems.filter(p => p.kind === 'missing')
-    if(missing.length === 0) return { versions: [], solved: new Set() }
+    if(missing.length === 0 || !modrinthOn()) return { versions: [], solved: new Set() }
     const versions = new Map(), solved = new Set()
     try {
         const known = await identify(items)
@@ -435,7 +496,7 @@ async function selectedModContext(){
  * Read the mods of the selected version and draw them. Modrinth is only asked
  * while the tab is on screen.
  */
-async function refreshModsTab(){
+async function refreshModsTab(check = false){
     const ctx = await selectedModContext()
     const changed = modView.ctx?.serv.rawServer.id !== ctx.serv.rawServer.id
     if(!changed && modBusy) return
@@ -455,7 +516,7 @@ async function refreshModsTab(){
         await refreshModsTab()
     })
     // Not awaited, opening the settings must not wait for the network.
-    if(byId('settingsTabMods').offsetParent) checkForUpdates()
+    if((check || checksItself()) && byId('settingsTabMods').offsetParent) checkForUpdates()
 }
 
 /** Which installed mods have a newer version, and the Fabric Loader one of them waits for. */
@@ -508,13 +569,13 @@ function showBadge(ctx, items, latestLoader){
 /** Asked when the launcher opens and the version changes, so nobody has to open the settings to find out. */
 async function checkForBadge(serv){
     // Every launch refreshes the distribution and lands here again.
-    const key = serv ? badgeKey(serv) : null
+    const key = serv && checksItself() ? badgeKey(serv) : null
     if(key === badgeFor) return
     badgeFor = key
     const check = ++badgeCheck
     badge = { updates: 0, loader: null }
     drawSettingsBadge()
-    if(!serv) return
+    if(!key) return
     try {
         const ctx = modContext(serv)
         ModStore.prune(ctx.instanceDir, serv.modules)
@@ -761,7 +822,8 @@ async function runModTask(task){
         modBusy = false
         byId('settingsModsContainer').removeAttribute('busy')
         showModProgress()
-        await refreshModsTab()
+        // Once the player has asked, the answer is kept right after each change.
+        await refreshModsTab(modView.online)
     }
 }
 
@@ -1388,7 +1450,7 @@ function clearOnEscape(box){
 }
 
 byId('modTabInstalled').onclick = () => selectPane('mod', 'Installed', modBrowser)
-byId('modTabBrowse').onclick = () => selectPane('mod', 'Browse', modBrowser)
+byId('modTabBrowse').onclick = async () => await askForModrinth() && selectPane('mod', 'Browse', modBrowser)
 byId('modInstalledSearch').oninput = filterInstalled
 clearOnEscape(byId('modInstalledSearch'))
 byId('modUpdateAll').onclick = () => updateMods(modView.items.filter(offered).map(i => i.key))
@@ -1396,6 +1458,21 @@ byId('modRevertAll').onclick = () => {
     const keys = modView.items.filter(i => i.updated).map(i => i.key)
     runModTask(ctx => ModStore.revert(ctx.instanceDir, keys))
 }
+
+for(const button of document.querySelectorAll('.modrinthOff button')) button.onclick = askForModrinth
+byId('modCheckNow').onclick = () => modBusy || modView.checking || checkForUpdates()
+byId('settingsModUpdates').onchange = e => {
+    ConfigManager.setCheckModUpdates(e.target.checked)
+    ConfigManager.save()
+    showModrinthState()
+    refreshUpdates()
+}
+byId('settingsModrinth').onchange = async e => {
+    if(!e.target.checked) return useModrinth(false)
+    await askForModrinth()
+    showModrinthState()
+}
+showModrinthState()
 
 // Ask Modrinth again each time the tab comes on screen.
 new IntersectionObserver(([entry]) => {

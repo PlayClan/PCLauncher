@@ -17,7 +17,7 @@ const CLIENT_ENVIRONMENTS = [
 
 class ModrinthError extends Error {
     /**
-     * @param {'offline'|'gone'|'ratelimit'|'notfound'|'http'|'badfile'} code
+     * @param {'off'|'offline'|'gone'|'ratelimit'|'notfound'|'http'|'badfile'} code
      * @param {string} message
      */
     constructor(code, message){
@@ -45,11 +45,13 @@ async function readJson(res){
     return JSON.parse(Buffer.concat(chunks).toString('utf8'))
 }
 
-function createClient({ userAgent, request = httpsRequest, now = Date.now }){
+/** @param {() => boolean} [options.allowed] Nothing is sent while this says no. */
+function createClient({ userAgent, request = httpsRequest, now = Date.now, allowed = () => true }){
     const cache = new Map()
     let blockedUntil = 0
 
     async function send(url, options){
+        if(!allowed()) throw new ModrinthError('off', 'Modrinth is turned off.')
         if(now() < blockedUntil){
             throw new ModrinthError('ratelimit', 'Too many requests to Modrinth.')
         }

@@ -81,7 +81,7 @@ async function missingIris(serv){
  * Read the packs of the selected version and draw them. Modrinth is only asked
  * while the tab is on screen.
  */
-async function refreshPacksTab(){
+async function refreshPacksTab(check = false){
     const scan = ++packScan
     const ctx = await packContext()
     const changed = packView.ctx?.serv.rawServer.id !== ctx.serv.rawServer.id
@@ -110,7 +110,7 @@ async function refreshPacksTab(){
         })
     }
     // Not awaited, opening the settings must not wait for the network.
-    if(byId('settingsTabPacks').offsetParent) checkPackUpdates()
+    if((check || checksItself()) && byId('settingsTabPacks').offsetParent) checkPackUpdates()
 }
 
 async function checkPackUpdates(){
@@ -309,7 +309,7 @@ async function runPackTask(task){
         packBusy = false
         byId('settingsPacksContainer').removeAttribute('busy')
         showPackProgress()
-        await refreshPacksTab()
+        await refreshPacksTab(packView.online)
     }
 }
 
@@ -423,7 +423,8 @@ const packBrowser = createBrowser('pack', {
 })
 
 byId('packTabInstalled').onclick = () => selectPane('pack', 'Installed', packBrowser)
-byId('packTabBrowse').onclick = () => selectPane('pack', 'Browse', packBrowser)
+byId('packTabBrowse').onclick = async () => await askForModrinth() && selectPane('pack', 'Browse', packBrowser)
+byId('packCheckNow').onclick = () => packBusy || packView.checking || checkPackUpdates()
 byId('packUpdateAll').onclick = () => updatePacks(packView.items.filter(i => i.update).map(i => i.key))
 for(const button of document.querySelectorAll('[data-pack-kind]')){
     button.onclick = () => {

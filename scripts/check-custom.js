@@ -47,7 +47,7 @@ async function loaders(){
     let needs = '>=0.18.4'
     const fabricSites = url => {
         if(url.host === 'meta.fabricmc.net') return JSON.stringify(entries({ '0.20.1': '0.17.5', '0.20.0': '0.17.5', '0.18.4': '0.17.0', '0.18.3': '0.16.5', '0.1.0.48': '0.7.11' }).map(e => ({ ...e, loader: { ...e.loader, stable: e.loader.version === '0.20.1' } })))
-        if(url.host === 'api.modrinth.com') return JSON.stringify(url.searchParams.get('game_versions') === '["26.2"]' ? [{ version_number: '0.161.2+26.2' }, { version_number: '0.1.0+26.2' }] : [])
+        if(url.pathname.endsWith('/fabric-api/maven-metadata.xml')) return '<versions><version>0.1.0+26.2</version><version>0.161.2+26.2</version><version>0.170.1+26.4.1</version></versions>'
         if(url.href === 'https://raw.githubusercontent.com/FabricMC/fabric-api/0.161.2%2B26.2/src/main/resources/fabric.mod.json') return needs && JSON.stringify({ depends: { fabricloader: needs } })
     }
     let asked = 0
@@ -70,6 +70,7 @@ async function loaders(){
         Object.assign(require('stream').Readable.from([Buffer.from(fabricSites(url) || '')]), { statusCode: fabricSites(url) ? 200 : 404 })
     }).versions(gameVersion)).map(v => v.version)
     assert.deepStrictEqual(await fabricVersions('26.2'), ['0.20.1', '0.20.0', '0.18.4'])
+    assert.deepStrictEqual(await fabricVersions('26.2.7'), ['0.20.1', '0.20.0', '0.18.4'], 'a hotfix without a build of its own')
     needs = '>=0.20.0'
     assert.deepStrictEqual(await fabricVersions('26.2'), ['0.20.1', '0.20.0'])
     assert.deepStrictEqual((await client().versions('26.2')).map(v => v.version), ['0.31.0-beta.1', '0.30.2'], 'the newest Quilts when all are behind Fabric')
@@ -383,6 +384,11 @@ function packUpdates(){
     const rawServer = CustomVersions.toRawServer({ ...CustomVersions.newRecord('26.2', 'a', 25), modpack: { number: '<b>1', icon: 'https://cdn.modrinth.com/a.png"onerror="x' } })
     assert.deepStrictEqual([rawServer.version, rawServer.icon], ['b1', CustomVersions.BLOCK_ICON], 'both go into HTML')
 }
+
+// The window's scripts share one scope, where a second function of the same name silently replaces the first.
+const scripts = path.join(__dirname, '..', 'app', 'assets', 'js', 'scripts')
+const names = fs.readdirSync(scripts).flatMap(file => [...fs.readFileSync(path.join(scripts, file), 'utf8').matchAll(/^(?:async )?function\*? (\w+)/gm)].map(m => m[1]))
+assert.deepStrictEqual(names.filter((name, i) => names.indexOf(name) !== i), [], 'function names used twice')
 
 packUpdates()
 main().finally(() => fs.removeSync(tmp)).catch(err => {

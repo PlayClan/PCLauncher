@@ -78,6 +78,15 @@ async function client(){
     const offline = createClient({ userAgent: 'check', request: async () => { throw new Error('ENOTFOUND') } })
     await rejects(offline.version('x'), 'offline')
 
+    let agreed = false
+    const asked = fakeClient({ '/version': { id: 'x' }, 'icon.png': Buffer.from('png') }, { allowed: () => agreed })
+    await rejects(asked.client.version('x'), 'off')
+    await rejects(asked.client.image('https://cdn.modrinth.com/icon.png'), 'off')
+    assert.strictEqual(asked.calls.length, 0, 'nothing is sent before the player agrees')
+    agreed = true
+    await asked.client.version('x')
+    assert.strictEqual(asked.calls.length, 1)
+
     let time = 0
     const limited = fakeClient({ '/version': () => answer(429, {}, { 'x-ratelimit-reset': '30' }) }, { now: () => time })
     await rejects(limited.client.version('a'), 'ratelimit')

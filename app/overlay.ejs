@@ -21,6 +21,7 @@
         <div id="modpackBrowsePane" role="tabpanel" hidden>
             <div id="modpackInstalled">
                 <div class="settingsModsHeader"><span data-lang='overlay.yourPacks'></span></div>
+                <div class="modWarning modPlain modStart checksOff" hidden><span id="modpackCheckText" role="status"></span><button type="button" class="modBtn" id="modpackCheckNow"><span data-lang='settings.mods.checkNow'></span></button></div>
                 <div id="modpackInstalledList"></div>
             </div>
             <div class="settingsModsHeader" id="modpackHeader">
@@ -40,7 +41,6 @@
                     </div>
                 </div>
                 <p class="modStatus" id="modpackBrowseStatus" aria-live="polite"></p>
-                <div class="modWarning"><span data-lang='overlay.browseNotice'></span></div>
                 <div id="modpackBrowseResults"></div>
                 <button class="modBtn" id="modpackBrowseMore" hidden><span data-lang='settings.mods.more'></span></button>
             </div>

@@ -28,7 +28,7 @@ const LOADERS = {
     }
 }
 // Fabric's own mod library names the oldest loader it runs on, for each Minecraft version.
-const FABRIC_API = 'https://api.modrinth.com/v2/project/fabric-api/version'
+const FABRIC_API = 'https://maven.fabricmc.net/net/fabricmc/fabric-api/fabric-api/maven-metadata.xml'
 const FABRIC_API_SOURCE = 'https://raw.githubusercontent.com/FabricMC/fabric-api'
 const STATE = 'fabric-loader.json'
 const VERSION = /^[\w.+-]+$/
@@ -78,8 +78,13 @@ function createClient({ userAgent, request = httpsRequest, type = 'fabric' }){
     /** The Fabric loaders the newest Fabric API for a Minecraft version accepts, like ">=0.20.0". Null when nobody says. */
     async function neededFabric(gameVersion){
         try {
-            const [newest] = await json(`${FABRIC_API}?loaders=["fabric"]&game_versions=["${encodeURIComponent(gameVersion)}"]`)
-            const { depends } = await json(`${FABRIC_API_SOURCE}/${encodeURIComponent(newest.version_number)}/src/main/resources/fabric.mod.json`)
+            const list = (await get(request, userAgent, FABRIC_API)).toString('utf8')
+            const builds = [...list.matchAll(/<version>([^<]+)<\/version>/g)].map(([, version]) => version)
+            // Up to 1.18 one build served a release and its hotfixes, under the name of the first.
+            const newest = [gameVersion, gameVersion.replace(/\.\d+$/, '')]
+                .map(game => builds.findLast(version => version.endsWith(`+${game}`))).find(Boolean)
+            if(!newest) return null
+            const { depends } = await json(`${FABRIC_API_SOURCE}/${encodeURIComponent(newest)}/src/main/resources/fabric.mod.json`)
             return depends.fabricloader ?? null
         } catch(err) {
             console.warn(`Could not ask which loader Minecraft ${gameVersion} needs`, err)
